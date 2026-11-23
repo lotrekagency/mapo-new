@@ -51,10 +51,12 @@ A filled value is either **verified** or **to check**, and the difference matter
 | `src/runtime/server/providers/`   | The provider interface, the registry, the mock and the providers for cloud and local models                                  |
 | `src/runtime/server/readers/`     | The readers of files, their registry, and the `read` route's request and operation                                           |
 | `src/runtime/server/links/`       | The pages of links: the rules, Mapo's fetcher on Node with the guard of the network, the app's fetcher, the operation        |
+| `src/runtime/server/media/check/` | The checks of a media file: its type from its bytes, an image cleaned without re-encoding, a document's code                 |
 | `src/runtime/server/keys/`        | The chain of keys, the admins' assignments in one sealed record, the users' own tokens, the key routes' wiring               |
 | `src/runtime/server/settings/`    | The settings page's server: the preference, the check of a connection, the admins' settings                                  |
 | `src/runtime/server/usage/`       | The usage and the changes, read from the audit and summed when read; their costs                                             |
 | `src/runtime/server/body.ts`      | A request's body read up to a bound, for `run`, `read`, `read/link` and the routes of the keys                               |
+| `src/runtime/server/zip.ts`       | A ZIP's directory, and one part unzipped within a bound: for the XLSX reader and the checks of media                         |
 | `src/runtime/server/prompts/`     | Mapo's base rules and the prompt in layers                                                                                   |
 | `src/runtime/server/storage/`     | The sealed storage of the gateway's state                                                                                    |
 | `src/runtime/server/plugins/`     | When the server starts: the storage's checks and sweeps, the providers `run` will not call                                   |
@@ -68,6 +70,7 @@ A filled value is either **verified** or **to check**, and the difference matter
 | `src/runtime/shared/gateway.ts`   | The gateway's response types and the contract version                                                                        |
 | `src/runtime/shared/fill.ts`      | The browser's half of `run`: the request, the answer read, what goes into the form                                           |
 | `src/runtime/shared/read.ts`      | The browser's half of `read` and `read/link`: the file sent as a form, the link as JSON, the answers read                    |
+| `src/runtime/shared/media.ts`     | The kinds of media, why the checks refuse a file, what the cleaning of an image takes away                                   |
 | `src/runtime/shared/settings.ts`  | The settings page's reading of the backend's users and groups, as DRF lists them                                             |
 | `src/runtime/composables/`        | `useMapoAiFill()`: an answer applied to a detail form, with marks, undo and errors; `useMapoAiRead()`: a file sent to `read` |
 | `src/runtime/components/`         | `MapoAiSettings` and its parts, with Nuxt UI; `settingsClient.ts` in `composables/` is their client                          |
@@ -639,6 +642,50 @@ Links are on wherever `mapo.ai` is, as every reader is: an operator expects to g
 - **`allow` opens a host whole**: its addresses are no longer checked, so it is for hosts the app owns; a wildcard opens every name under it.
 - **The page's address goes to the provider** with the text, query included: a link with a token in it gives the token to the AI's provider too.
 
+## Media checks
+
+A source may refer to images, videos and documents that the record's media fields could take: the checks stand between such a file and the media library. A file passes only by what its bytes make, and an image leaves without what does not show it. `checkMediaFile()` is the operation; the routes of a source's media will call it.
+
+| File                                        | Role                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/media/check/check.ts`   | The operation, `checkMediaFile()`: the type, the kind the file says it is, the limits, then the cleaning or the check     |
+| `src/runtime/server/media/check/sniff.ts`   | The type from the bytes: `file-type` for binary formats, markup and scripts read here; what passes, why the rest does not |
+| `src/runtime/server/media/check/jpeg.ts`    | The cleaning of a JPEG, segment by segment; `png.ts`, `gif.ts` and `webp.ts` do the same with their chunks and blocks     |
+| `src/runtime/server/media/check/isobmff.ts` | The cleaning of an AVIF or HEIC image in place, through the positions its `iloc` box writes                               |
+| `src/runtime/server/media/check/exif.ts`    | The orientation and the position an Exif block holds, and the Exif block that keeps the orientation alone                 |
+| `src/runtime/server/media/check/pdf.ts`     | The names of a PDF, each object read from its own header, its object streams unzipped                                     |
+| `src/runtime/server/media/check/office.ts`  | The code an Office document or an OpenDocument carries, and what it loads from outside; `rtf.ts`, an RTF's                |
+| `src/runtime/server/media/check/bytes.ts`   | Bytes read within bounds, a stream unzipped within a bound                                                                |
+
+### The type from the bytes
+
+A file's name and the type its server declares are hints at most: a CDN serves a WebP at an address that ends in `.jpg`, and a page can put anything behind an `<img>` tag. `file-type` reads the binary formats: it knows hundreds, tells a Word document from one with macros by the type its `[Content_Types].xml` declares, and bounds what it reads and unzips of a file it does not trust (a megabyte for an entry of a ZIP). Markup (SVG, HTML, XML) and scripts (`#!`) are text, which it does not read, so they are read here, first. What passes is a list: JPEG, PNG, GIF, WebP, AVIF and HEIC; MP4, QuickTime, 3GP, WebM, Matroska and Ogg; MP3, AAC, M4A, WAV, FLAC and Ogg audio; PDF, Word, Excel, PowerPoint, OpenDocument text, spreadsheet and presentation, RTF. A file that says it is one kind (`image`, `video`, `audio`, `document`) and whose bytes make another is refused (`not-image`…); within its kind it takes the type its bytes make, so a `.jpg` that is a WebP passes as a WebP. The rest is refused with its reason: what can run code, archives, images of other formats, the old Office format, and, for anything Mapo does not know, `unknown`.
+
+### Cleaning without re-encoding
+
+Decoding an image and encoding it again would clean it most thoroughly, and write a new file: Mapo creates no media, and a decoder is the largest surface an image offers to an attack. The cleaners read the structure every format keeps around its pixels, blocks with a type and a length, and leave out the blocks that do not show the image; the image data passes byte for byte.
+
+- **JPEG**: out go Exif, XMP, IPTC and Photoshop's blocks, comments, the other programs' blocks and whatever follows the end of the image (the second image of an MPO, a file appended to it); JFIF, the color profile, Adobe's color transform, the tables and the scans stay, a progressive JPEG's scans included.
+- **PNG**: out go the text chunks, Exif, the time, the chunks no decoder needs and whatever follows `IEND`; the image data, the palette, the transparency, the color chunks and an APNG's animation stay, with their CRCs. An unknown critical chunk is refused: no decoder would show the image as it was meant.
+- **GIF**: out go comments, plain text, the other programs' blocks (XMP among them) and whatever follows the trailer; the frames, their timing and the loop stay.
+- **WebP**: out go `EXIF`, `XMP ` and unknown chunks; the extended header stops announcing them, and the RIFF its old size. A WebP without image data is refused.
+- **AVIF and HEIC**: their boxes write the positions of other boxes, so taking a box away would mean writing every position again. The Exif and XMP items are written over instead, in place, with neutral bytes of the same length: an empty Exif, an empty XMP packet padded with spaces. Nothing moves, in `mdat` or in `idat`, and it is written range by range, never built at the item's length. An item made of other items is refused, and so are metadata that overlap themselves or another item's data (written over, they would cost more than the file, or change the image) and an id given to two items. The boxes other programs keep their data in (`uuid`, and `udta` and `meta` in a sequence's `moov` and tracks) become `free` boxes of the same length, filled with zeros.
+
+The orientation stays: an Exif block with the orientation alone takes the place of a JPEG's, a PNG's or a WebP's Exif when the image is turned, and AVIF and HEIC keep theirs in their own properties. The headers give the size and the frames, refused past 50 megapixels and 500 frames: a decompression bomb is a small file that says it is huge, and the browser and the backend's thumbnails would decode it.
+
+### Documents, videos and sounds
+
+They are checked, never changed, so they keep their metadata (a PDF's author, the position of a phone's video). A PDF is read object by object, each from its own header (`12 0 obj`) and the trailer from its keyword, as a reader that goes to each object by its position does: a lexer that read the file from its start could be led astray by a string left open or a false `endstream`, and miss the objects after it. Inside an object comments and strings are skipped and a name written with `#xx` codes is read as the name it makes. An object stream, which holds objects, is unzipped (Flate, up to 64 MB in all) and each of its objects read from the position its header gives; its count and first position must be integers its dictionary writes, not references. Readings that overlap read bytes again: together they may read the file four times over, or it is refused. The names that make a PDF act on its own refuse it (JavaScript, a program launched, embedded or attached files, rich media, an XFA form); `/Encrypt` refuses it before its object streams are read, since an encrypted PDF hides them, even one that opens without a password. An Office document is refused when its ZIP holds macros under any type, ActiveX controls, embedded OLE objects, embedded documents with macros or Excel 4 macro sheets, an OpenDocument when it holds Basic or scripts, an RTF when it embeds or links an object (`macros`). An Office document is `external` when one of its relationships loads, as it opens, a template, an object, a frame, a subdocument, a picture or another workbook from anything but a local path (`C:\…`, `file:///C:/…`), read with XML's references decoded, or a workbook keeps a DDE or OLE link (`xl/externalLinks/`); an RTF is when it names a template at all, since RTF writes a path in too many ways to tell a local one. Links and media played on demand pass. Not read: a document's fields (`DDEAUTO`, `INCLUDEPICTURE`), an OpenDocument's events, the actions a PDF reader asks about before following them. A video or a sound passes by its type.
+
+### Strengths and weaknesses
+
+- **The pixels are the bytes they were**: a cleaning cannot lose quality, change colors or add an artifact.
+- **One small dependency**, `file-type`, and the same code on every runtime: web APIs only, no decoder, no process.
+- **What cannot be checked does not pass**: a damaged file that a viewer would forgive, an encrypted PDF, an image of a format Mapo cannot clean. The media library takes them from the operator's own upload.
+- **Videos, sounds and documents keep their metadata**: only their type and their code are checked.
+- **The PDF check reads names, not behaviour**: a PDF that names JavaScript where no reader would run it is refused too, and an object stream through a filter other than Flate is refused as unreadable.
+- **The documents' checks are a list**: fields, an OpenDocument's events and a PDF's links and forms are not read.
+
 ## Keys
 
 A provider that calls its server with a key gets, for each call, the key nearest the user: their own token, where an admin's assignment allows one; a key the AI's admins assigned to the user, to one of their groups or to everyone; the project's, from the environment. The admins' assignments also narrow the models. The browser never gets a key: `status` says the level and the last four characters.
@@ -921,6 +968,7 @@ The whole core, the storage and the gateway run without network or UI, with Vite
 | `providers.test.ts` | The providers the log names at start, as they will not be called, and the models a server does not list; the providers' settings and key           |
 | `module.test.ts`    | The module on a mocked kit: the secret private and empty, the warning, the default mount, the registrations, the options and what each warns about |
 | `readers.test.ts`   | Mapo's readers on files written in the test: encodings, Markdown, JSON, HTML's cases, CSV's delimiters and quotes, workbooks and their bound       |
+| `media.test.ts`     | The checks of media on files written in the test: each cleaning, the type from the bytes, PDF, Office, RTF, files built to hold the server         |
 | `read.test.ts`      | `read` on a bare h3 app: who calls it, the form and its bounds, every answer, the app's readers and hooks, the operation, the registry             |
 
 The browser's half, also run in Node:
@@ -948,6 +996,7 @@ The providers that call a server: the local ones on the answers Ollama 0.40.13 s
 | `cloud.test.ts`            | The cap with the reasoning's room, the key a call needs, the counts, refused parameters, stream errors, enum case   |
 
 - `expectPortable()`, in `portable.ts`, walks a schema and fails on anything outside the portable subset; every contract test runs it.
+- `jpegFile()`, `pngFile()`, `gifFile()`, `webpFile()`, `heifFile()` and `pdfFile()`, in `mediaFiles.ts`, write media files byte by byte with the metadata a test asks for: a file built without its metadata is what the cleaning of the same file with them must give, so a test compares whole files.
 - `workbook()`, in `workbooks.ts`, writes an XLSX from its sheets, a ZIP stored without compression, so a test shows what a workbook holds instead of carrying a binary file; `zip()` can declare other sizes than the entries have, as a ZIP that unzips into more than it weighs.
 - A bug fix leaves a regression test that fails on the previous version.
 - Answers recorded from real models are reduced to minimal cases and kept as tests, so the rules are checked against what models actually write, not only against answers written by hand.
@@ -1038,6 +1087,12 @@ Add it to `SECRET_ENDINGS`, to `SECRET_WORDS` for a whole word, or to `SECRET_PA
 ### Change the guard of links
 
 The ranges are `SPECIAL_IPV4` and `SPECIAL_IPV6` in `links/node.ts`, the rules before any connection `refusalOf()` in `links/rules.ts`. A change to either gets cases in `links.test.ts`, for an address written in the link, for a name the lookup resolves and for a redirect. Never let the HTTP client follow redirects, nor share a connection with an agent: each hop goes through the rules, and the lookup is the connection's own. A new reason to refuse or to fail is a value of `MapoAiLinkBlock` or `MapoAiLinkFailure` in `shared/gateway.ts`, read in `shared/read.ts` and `links/link.ts`, with a label under `mapo.ai.magicFill.linkReasons` in both catalogs.
+
+### Add a media format
+
+1. Add it to `MEDIA_FORMATS` and to `ACCEPTED` in `media/check/sniff.ts`, by the extension `file-type` gives it; a format `file-type` does not know is read in `sniffMedia()`, before it.
+2. An image gets a cleaner in `media/check/`, which returns a `CleanedImage` and never re-encodes, and its place in `CLEANERS` in `check.ts`; a document that can carry code gets its check in `checkMediaFile()`.
+3. Test it in `media.test.ts` on a file written in the test (`mediaFiles.ts`): with and without its metadata, and with the blocks that point past its end.
 
 ### Change a base rule
 
