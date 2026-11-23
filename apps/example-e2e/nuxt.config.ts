@@ -93,8 +93,10 @@ export default defineNuxtConfig({
       settings: { path: false },
       // Links are on, and the gateway refuses the server's own addresses:
       // in development it may read this app's own pages, as the AI panels'
-      // sample link does (app/components/ai/AiSourceFile.vue). Another
-      // port: NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
+      // sample link does (app/components/ai/AiSourceFile.vue), and fetch the
+      // media of those pages, as /ai/media does with the museum's page
+      // (public/ai-files/media/). Another port:
+      // NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
       ...(isDevelopment ? { web: { allow: ["localhost:3000"] } } : {}),
     },
 
