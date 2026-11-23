@@ -353,6 +353,10 @@ export default defineNuxtModule<MapoAiOptions>({
         from: resolver.resolve("./runtime/composables/useMapoAiRead"),
       },
       {
+        name: "useMapoAiMedia",
+        from: resolver.resolve("./runtime/composables/useMapoAiMedia"),
+      },
+      {
         name: "useMapoAiMagicFill",
         from: resolver.resolve("./runtime/composables/useMapoAiMagicFill"),
       },
@@ -381,6 +385,18 @@ export default defineNuxtModule<MapoAiOptions>({
       route: `${MAPO_AI_GATEWAY_PATH}/read/link`,
       method: "post",
       handler: resolver.resolve("./runtime/server/routes/read-link.post"),
+    });
+    // A source's medium, fetched for its ticket, and an operator's file,
+    // both checked and cleaned before the browser gets them.
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/media`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/media.post"),
+    });
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/media/check`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/media-check.post"),
     });
     addServerHandler({
       route: `${MAPO_AI_GATEWAY_PATH}/run`,

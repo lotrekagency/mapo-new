@@ -104,6 +104,8 @@ export function readMapoAiStatus(value: unknown): MapoAiStatus | undefined {
     status.readers = value.readers.map(readerOf).filter(isPresent);
   }
   if (value.links === true) status.links = true;
+  if (value.media === true) status.media = true;
+  if (value.mediaFiles === true) status.mediaFiles = true;
   return status;
 }
 
@@ -229,6 +231,8 @@ function limitsOf(value: unknown): MapoAiLimits | undefined {
     // A gateway that does not say it reads no link, and gives no media.
     linksPerUserPerMinute: countOf(value.linksPerUserPerMinute) ?? 0,
     mediaPerSource: countOf(value.mediaPerSource) ?? 0,
+    mediaPerUserPerMinute: countOf(value.mediaPerUserPerMinute) ?? 0,
+    mediaMemory: countOf(value.mediaMemory) ?? 0,
   };
 }
 

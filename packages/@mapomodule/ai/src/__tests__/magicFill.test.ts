@@ -67,11 +67,15 @@ const STATUS = {
     maxFileBytes: 1000,
     linksPerUserPerMinute: 20,
     mediaPerSource: 50,
+    mediaPerUserPerMinute: 60,
+    mediaMemory: 268435456,
   },
   readers: [
     { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },
   ],
   links: true,
+  media: true,
+  mediaFiles: true,
 };
 
 function text(value: string, name?: string): MapoAiSourcePart {

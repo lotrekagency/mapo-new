@@ -192,13 +192,22 @@ export interface MapoAiWebOptions {
   userAgent: string;
   /** Seconds a page may take, its redirects included. */
   timeout: number;
+  /** Seconds a source's medium may take to fetch, its redirects included. */
+  mediaTimeout: number;
 }
 
 /** Seconds a page may take, its redirects included, unless `mapo.ai.web.timeout` says otherwise. */
 export const DEFAULT_WEB_TIMEOUT = 20;
+/**
+ * Seconds a source's medium may take, unless `mapo.ai.web.mediaTimeout`
+ * says otherwise: a video of 100 MB needs more than a page.
+ */
+export const DEFAULT_MEDIA_TIMEOUT = 120;
 /** What the requests for a page name as their client, unless `mapo.ai.web.userAgent` says otherwise. */
 export const DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; MapoAI/1.0)";
 const MAX_WEB_TIMEOUT = 120;
+/** The most seconds a source's medium may take: a large video on a slow server. */
+const MAX_MEDIA_TIMEOUT = 600;
 const MAX_HOSTS = 200;
 const MAX_USER_AGENT = 200;
 
@@ -242,6 +251,8 @@ export const DEFAULT_LIMITS: Readonly<MapoAiLimits> = Object.freeze({
   maxFileBytes: 10 * 1024 * 1024,
   linksPerUserPerMinute: 20,
   mediaPerSource: 50,
+  mediaPerUserPerMinute: 60,
+  mediaMemory: 256 * 1024 * 1024,
 });
 /** Days an audit record is kept, unless `mapo.ai.audit.retentionDays` says otherwise. */
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -762,17 +773,18 @@ function webOf(
     deny: [],
     userAgent: DEFAULT_USER_AGENT,
     timeout: DEFAULT_WEB_TIMEOUT,
+    mediaTimeout: DEFAULT_MEDIA_TIMEOUT,
   };
   if (value === undefined || value === null) return web;
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.web is not { allow?, deny?, userAgent?, timeout? }, so read/link reads no page.",
+      "mapo.ai.web is not { allow?, deny?, userAgent?, timeout?, mediaTimeout? }, so read/link reads no page.",
     );
     return { ...web, deny: ["*"] };
   }
   unknownKeys(
     value,
-    ["allow", "deny", "userAgent", "timeout"],
+    ["allow", "deny", "userAgent", "timeout", "mediaTimeout"],
     "mapo.ai.web",
     warn,
   );
@@ -814,6 +826,19 @@ function webOf(
     else {
       warn(
         `mapo.ai.web.timeout is not a number of seconds above 0, up to ${MAX_WEB_TIMEOUT}, so it is ${DEFAULT_WEB_TIMEOUT}.`,
+      );
+    }
+  }
+  const mediaTimeout = value.mediaTimeout;
+  if (mediaTimeout !== undefined) {
+    const isUsable =
+      typeof mediaTimeout === "number" &&
+      mediaTimeout > 0 &&
+      mediaTimeout <= MAX_MEDIA_TIMEOUT;
+    if (isUsable) web.mediaTimeout = mediaTimeout;
+    else {
+      warn(
+        `mapo.ai.web.mediaTimeout is not a number of seconds above 0, up to ${MAX_MEDIA_TIMEOUT}, so it is ${DEFAULT_MEDIA_TIMEOUT}.`,
       );
     }
   }
@@ -869,7 +894,7 @@ function limitsOf(
   const names = Object.keys(DEFAULT_LIMITS) as (keyof MapoAiLimits)[];
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource? }, so every limit is 0: run takes no call, read no file, read/link no page, and no source gives media.",
+      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory? }, so every limit is 0: run takes no call, read no file, read/link no page, and no medium is given or fetched.",
     );
     for (const name of names) limits[name] = 0;
     return limits;

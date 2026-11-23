@@ -88,10 +88,16 @@ export type {
   MapoAiReadResult,
 } from "./runtime/server/readers/types";
 export type {
+  MapoAiMediaAnswer,
   MapoAiMediaCandidate,
+  MapoAiMediaCleaned,
   MapoAiMediaFound,
   MapoAiMediaKind,
+  MapoAiMediaOutcome,
+  MapoAiMediaRefusal,
 } from "./runtime/shared/media";
+export type { MapoAiMediaContext } from "./runtime/server/media/types";
+export type { MapoAiMedia } from "./runtime/composables/useMapoAiMedia";
 export type {
   MapoAiFetchedPage,
   MapoAiFetcher,
@@ -323,8 +329,9 @@ export interface MapoAiOptions {
    * of `allow` that cannot be read is left out, and a `deny` that cannot
    * be read keeps out every host. `userAgent` is what the requests name as
    * their client, `timeout` the seconds a page may take, its redirects
-   * included (up to 120).
-   * @default { allow: [], deny: [], userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)", timeout: 20 }
+   * included (up to 120), `mediaTimeout` those a source's medium may take
+   * (up to 600). A source's medium is fetched by the same rules.
+   * @default { allow: [], deny: [], userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)", timeout: 20, mediaTimeout: 120 }
    * @example { allow: ["wiki.intranet.example"], deny: ["api.example.org"] }
    */
   web?: {
@@ -332,6 +339,7 @@ export interface MapoAiOptions {
     deny?: string[];
     userAgent?: string;
     timeout?: number;
+    mediaTimeout?: number;
   };
   /**
    * The limits of `run`, `read` and `read/link`: the calls one user may
@@ -340,9 +348,12 @@ export interface MapoAiOptions {
    * into more), those of the operator's own instructions (`0` lets
    * operators send none), the bytes of a file `read` takes and of a page
    * `read/link` fetches (`0` takes none), the pages one user may read from
-   * their links in a minute (`0` reads none), and the media one source
-   * gives at most (`0` gives none).
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50 }
+   * their links in a minute (`0` reads none), the media one source gives
+   * at most (`0` gives none), the media one user may have the gateway fetch
+   * or check in a minute (`0` none), and the bytes the media a server
+   * process fetches or checks may hold together, each counted three times
+   * its weight.
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456 }
    */
   limits?: Partial<MapoAiLimits>;
   /**

@@ -86,6 +86,18 @@ export interface MapoAiStatus {
    * be read. For a user the app lets in.
    */
   links?: boolean;
+  /**
+   * Whether sources give their media and `media` fetches them: the app has
+   * not turned `media` off (`mapo.ai.readers`), links are on, its limits
+   * let one be given and fetched, and a secret signs their tickets.
+   */
+  media?: boolean;
+  /**
+   * Whether `media/check` checks the operator's files: on unless the app
+   * turns `media` off or its limits fetch none. Links do not count: a file
+   * needs no network.
+   */
+  mediaFiles?: boolean;
 }
 
 /** A format `read` takes, as `status` lists it. */
@@ -588,6 +600,17 @@ export interface MapoAiLimits {
    * the rest are left out. `0` gives none.
    */
   mediaPerSource: number;
+  /**
+   * Media one user may have the gateway fetch, or check, in a minute, in
+   * one server process; `0` fetches none.
+   */
+  mediaPerUserPerMinute: number;
+  /**
+   * Bytes the media the server is fetching or checking may hold together,
+   * in one server process, each counted three times its weight: one more
+   * waits, or is told to come back.
+   */
+  mediaMemory: number;
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────

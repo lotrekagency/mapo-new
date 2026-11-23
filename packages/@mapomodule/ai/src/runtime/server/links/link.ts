@@ -141,9 +141,9 @@ export async function readSourceLink(
  * What a fetcher answered, read as outside data: the page, its bytes no
  * more than `maxBytes` and its address one of the web's (the link's
  * otherwise); or why there is none. An answer that is neither is
- * `unreachable`, and the log says so.
+ * `unreachable`, and the log says so. A source's media are read the same.
  */
-function pageOf(
+export function pageOf(
   value: unknown,
   requested: URL,
   maxBytes: number,

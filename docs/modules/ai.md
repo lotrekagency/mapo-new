@@ -20,14 +20,14 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - The providers `run` may call are the ones `providers` enables: Mapo's `mock`, which answers from fixtures, from lines such as `Title: About us`, or with a failure on command; `openai`, OpenAI's models through its Responses API; `anthropic`, Claude through Anthropic's Messages API; `ollama`, a model served by Ollama; `openai-compatible`, a model served by LM Studio, vLLM, llama.cpp or another server that speaks OpenAI's Chat Completions API; and the ones an app registers with `registerMapoAiProvider()`.
 - `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV and XLSX. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
 - `POST /_mapo/ai/read/link` fetches the page of a link, as a stranger would, and reads it the same way: an address of the server itself or of a private network is refused, and so are the redirects that lead there. Links are on wherever `mapo.ai` is; `readers: { link: false }` turns them off, `web` opens or closes hosts, and `registerMapoAiFetcher()` fetches the pages the app's own way. In the browser, `useMapoAiRead().readLink()` sends a link.
-- A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `readers: { media: false }` turns them off.
+- A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `POST /_mapo/ai/media` fetches one for its ticket, and `POST /_mapo/ai/media/check` takes a file of the operator's: both check it by its bytes, clean an image without re-encoding it, and give it back to the browser; in the app's pages, `useMapoAiMedia()`. `readers: { media: false }` turns them off.
 - The prompt is composed in layers: Mapo's base rules, the app's (`instructions`, and the `mapo-ai:prompt` hook), the entity's context, the operator's instructions, then the source, which is data and never instructions.
 - The app sets the verification rules (`verification`) and the limits (`limits`): calls per user per minute, the length of a source and of the operator's instructions, the size of a file.
 - Every call that reaches a provider is audited in the storage: who, when, which provider and model answered, the tokens (those of the provider's prompt cache among them) and the outcome, never the contents, for 90 days by default (`audit`).
 - **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
 - `useMapoAiFill()`, auto-imported in the app's components, fills a detail form through `run`: it sends the form's fields and the backend's schema from `OPTIONS`, finds the related records the AI names on the backend, with the operator's session, writes each value a quote verifies into an empty field, and marks the others on their fields, each with the words of the source that prove it, for the operator to apply, pick or ignore. `undo()` puts back what it wrote; nothing is saved until the operator saves.
 - The gateway has an encrypted storage on the server, the Nitro mount `mapo-ai`, sealed with the secret `NUXT_MAPO_AI_SECRET`. The server checks the secret and the mount when it starts, and sweeps expired records every hour.
-- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`), of `read` (`MapoAiReadResponse`, `MapoAiReader`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiMediaFound`, `MapoAiMediaKind`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiReadContext`).
+- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`), of `read` (`MapoAiReadResponse`, `MapoAiReader`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
 
 How the module is built, what its shared core already does and what comes next are described, for people who work on Mapo, in [Working on the AI module](/contributing/ai-module).
 
@@ -71,6 +71,7 @@ The gateway is a set of routes on your app's own Nitro server, under `/_mapo/ai/
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /_mapo/ai/status` | The version of the gateway's contract, whether the app lets the user use the AI and whether they administer it; to a user the app lets in, the `providers` with their models, the `default`, the `limits` and the `readers`; to an admin, also `storage` |
 | `POST /_mapo/ai/read`  | The text of a file, as `run` takes it, or why there is none ([Read a file](#read-a-file)); `read/link`, the text of the page of a link ([Read a web page](#read-a-web-page))                                                                             |
+| `POST /_mapo/ai/media` | A medium a source refers to, fetched for its ticket, checked and cleaned, or why there is none; `media/check`, a file of the operator's, checked and cleaned ([The media of a source](#the-media-of-a-source))                                           |
 | `POST /_mapo/ai/run`   | What the AI proposes for a record, or for the records of a source, read field by field ([Ask the AI](#ask-the-ai)); `run/preview`, what a call would send, calling nothing ([Preview a call](#preview-a-call))                                           |
 | `/_mapo/ai/keys`       | For the AI's admins: the keys they assign to everyone, a group or a user, the models they open, and the order of the groups ([Keys](#keys))                                                                                                              |
 | `/_mapo/ai/token`      | The user's own token for a provider, where an admin's assignment allows one ([Personal tokens](#personal-tokens))                                                                                                                                        |
@@ -86,7 +87,7 @@ import type { MapoAiStatus } from "mapomodule/types";
 const status = await $fetch<MapoAiStatus>("/_mapo/ai/status");
 ```
 
-To a user the app lets in, `providers` lists what `run` may call for them, with the models they may ask for and, for a provider that calls with a key, where their key comes from (`key`, [Keys](#keys)), `default` what it calls when a request names nothing (the user's `preference` when they may still call it, [AI settings](#ai-settings)), `limits` the limits of `run` and `read` ([Limits](#limits)), `readers` the formats `read` takes, the app's readers first ([Read a file](#read-a-file)), and `links` whether `read/link` reads the pages of links ([Read a web page](#read-a-web-page)). An empty `providers`, and no `default`, means `run` has no provider to call. To an admin, `storage` says whether the gateway can read and write its state, and why not, never the secret itself:
+To a user the app lets in, `providers` lists what `run` may call for them, with the models they may ask for and, for a provider that calls with a key, where their key comes from (`key`, [Keys](#keys)), `default` what it calls when a request names nothing (the user's `preference` when they may still call it, [AI settings](#ai-settings)), `limits` the limits of `run` and `read` ([Limits](#limits)), `readers` the formats `read` takes, the app's readers first ([Read a file](#read-a-file)), `links` whether `read/link` reads the pages of links ([Read a web page](#read-a-web-page)), `media` whether sources give their media and `media` fetches them, and `mediaFiles` whether `media/check` checks the operator's files ([The media of a source](#the-media-of-a-source)). An empty `providers`, and no `default`, means `run` has no provider to call. To an admin, `storage` says whether the gateway can read and write its state, and why not, never the secret itself:
 
 ```json
 {
@@ -110,7 +111,9 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "maxInstructionsChars": 2000,
     "maxFileBytes": 10485760,
     "linksPerUserPerMinute": 20,
-    "mediaPerSource": 50
+    "mediaPerSource": 50,
+    "mediaPerUserPerMinute": 60,
+    "mediaMemory": 268435456
   },
   "readers": [
     {
@@ -126,7 +129,9 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
       "types": ["text/csv", "text/tab-separated-values"]
     }
   ],
-  "links": true
+  "links": true,
+  "media": true,
+  "mediaFiles": true
 }
 ```
 
@@ -733,6 +738,8 @@ export default defineNuxtConfig({
 | `userAgent` | What the requests name as their client: `Mozilla/5.0 (compatible; MapoAI/1.0)` unless set; one line, up to 200 characters                                                                                                                                                                                |
 | `timeout`   | The seconds a page may take, its redirects included: 20 unless set, up to 120                                                                                                                                                                                                                            |
 
+`mediaTimeout` gives a source's medium its own time, its redirects included: 120 seconds unless set, up to 600, since a video of 100 MB takes longer than a page ([Fetch a medium](#fetch-a-medium)); the rules and the user agent are those of links.
+
 A host is written as the address of a page writes it, without a scheme or a path: `example.org`, `[::1]:8080`; a final dot changes nothing, `example.org.` is `example.org`. A host of `deny` with a port keeps out that port only, one without a port every port. A host of `allow` that cannot be read is left out, and `"*"` there too, since it would open every host; a `deny` that cannot be read whole keeps out every host. The build warns about each.
 
 ### Turn links off
@@ -838,9 +845,101 @@ The AI reads the marks with the text, so it knows which paragraph an image belon
 
 A reader the app registers may return `{ parts, media }` instead of its parts alone, its text marking a medium's place with the medium's `ref`; a `ref` it leaves out, or that another medium has, gets one of the gateway's. The `mapo-ai:read` hook gets the media found in `context.media`, the reader's and then the addresses of the text: it takes one away (one the operator must not get), or adds one. What both give is read as outside data: a medium needs an address of the web and a kind, and the rest is text, cut to 300 characters.
 
+### Fetch a medium
+
+`POST /_mapo/ai/media` fetches a source's medium for its ticket and gives it to the browser, checked and cleaned; in the app's pages, `useMapoAiMedia().fetchMedium(candidate)` sends it. The page sends `{ ticket }`, and the gateway, in order:
+
+1. reads the ticket: the user's, and not past its seven days;
+2. applies the rules of links of now ([What the gateway refuses](#what-the-gateway-refuses)): a host `deny` closed after the reading stays closed, and a host `allow` opens is reached only for the media of a file the operator gave and for the media on the very host of the page a link led to;
+3. counts it against `limits.mediaPerUserPerMinute`, then waits for room in the server's memory for media (`limits.mediaMemory`), three times its kind's weight, up to `web.timeout` seconds;
+4. fetches it as `read/link` fetches a page, with the app's fetcher or Mapo's and its guard, asking for media, within its kind's weight and `web.mediaTimeout` seconds;
+5. checks it by its bytes and cleans it ([What the checks refuse](#what-the-checks-refuse)), and lets the app's `mapo-ai:media` hooks refuse it ([Add the app's checks](#add-the-app-s-checks)).
+
+A medium comes back as its bytes: `Content-Type` the type its bytes make, `Content-Disposition` its name with the extension those bytes make (a `.jpg` that is a WebP comes back as a `.webp`), `X-Mapo-Ai-Media-Cleaned` what the cleaning took away, and `X-Content-Type-Options: nosniff`. Any other outcome comes back as JSON with a 200, so a page that asks for many media goes on with the others, and `$mapoFetch` shows no error for a medium the checks refused:
+
+| `status`      | What it means                                                                        |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `off`         | The app gives no media of sources, or the gateway has no secret to read tickets with |
+| `invalid`     | The ticket is not one, or it is another user's                                       |
+| `expired`     | The ticket's seven days are over: read the source again                              |
+| `blocked`     | The rules of links refuse the address now: `reason`, as for a link                   |
+| `unreachable` | Its server did not answer: `reason`, as for a link                                   |
+| `http-error`  | Its server answered an error: `httpStatus`                                           |
+| `too-large`   | It has more bytes than its kind may: `maxBytes`                                      |
+| `refused`     | The checks refused it: `reason`                                                      |
+
+The errors are the request's: 401 without a session; 403 for a user the app keeps out; 400 for a body without a ticket; 429 past `limits.mediaPerUserPerMinute`, and 503 when the server's memory for media stays full, both with `Retry-After`. A medium's weight is the one uikit's media library takes (`mapo.uikit.media.maxImageSize`, `maxVideoSize` and `maxDefaultSize`, in MB): 10 MB for an image, 100 MB for a video, 10 MB for anything else, the same without uikit. The gateway keeps nothing of a medium.
+
+```ts
+// In a page: the first medium of a read, uploaded by the operator's own hand.
+const { fetchMedium } = useMapoAiMedia();
+const answer = await fetchMedium(read.media[0]);
+if (answer.status === "ready") {
+  await useMediaStore().uploadMedia({ file: answer.file });
+}
+```
+
+### Check the operator's files
+
+`POST /_mapo/ai/media/check` takes a file of the operator's, as the field `file` of a form, checks and cleans it as it does a source's medium, and gives it back, or says why not (`off`, `too-large`, `refused`); `useMapoAiMedia().checkFile(file)` sends it. The file's name tells the kind it says it is. It goes on the network for nothing, so it stays on when links are off. The user's limit and the server's memory for media count it, room for three times the file reserved before the file is read; a file larger than the largest medium gets a 413.
+
+### What the checks refuse
+
+A medium's bytes decide what it is: never its name, nor the type its server declares. What passes is a list: JPEG, PNG, GIF, WebP, AVIF and HEIC; MP4, QuickTime, 3GP, WebM, Matroska and Ogg; MP3, AAC, M4A, WAV, FLAC and Ogg audio; PDF, Word, Excel, PowerPoint, OpenDocument text, spreadsheet and presentation, and RTF. A refused medium says why:
+
+| `reason`                                              | Why                                                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `not-image`, `not-video`, `not-audio`, `not-document` | It says it is one kind (its tag in the page, its name) and its bytes make another                          |
+| `active`                                              | It can run code: SVG, HTML or XML, a script, a program, Flash                                              |
+| `archive`                                             | ZIP, RAR, 7z and the like: Mapo does not check what they hold                                              |
+| `image-format`                                        | An image of a format Mapo cannot clean: TIFF, BMP, ICO, JPEG XL, a camera's raw file…                      |
+| `office-legacy`                                       | An Office document in the old format                                                                       |
+| `macros`                                              | A document with macros, ActiveX controls or embedded objects                                               |
+| `external`                                            | A document that loads a template, an object or a picture from a server as it opens, or keeps a DDE link    |
+| `pdf-active`                                          | A PDF with JavaScript, actions that launch programs, embedded or attached files, rich media or an XFA form |
+| `pdf-encrypted`                                       | An encrypted PDF, even one that opens without a password: its objects cannot be checked                    |
+| `pixels`, `frames`                                    | More than 50 megapixels, or than 500 frames, as its header says                                            |
+| `unreadable`, `empty`, `unknown`                      | Damaged, empty, or of no type Mapo knows: what cannot be checked does not pass                             |
+| `app`                                                 | The app's checks refused it                                                                                |
+
+A PDF is read object by object, each from its own header, as a reader that goes to each object by its position does: a string left open or a false end of a stream before an object hides nothing. An Office document's links pass, and so does a template on its author's own disk; a template, an object, a frame or a picture on a server, on a share or at a relative path is `external`, as is a workbook's DDE or OLE link, and an RTF that names a template. Not read: a document's fields (`DDEAUTO`, `INCLUDEPICTURE`), an OpenDocument's events, and the actions a PDF reader asks about before it follows them (a link, a form that sends its fields, another file). An app that needs more adds its checks ([Add the app's checks](#add-the-app-s-checks)).
+
+An image is cleaned without being decoded or encoded again: the blocks that do not show it leave, its pixels are the bytes they were, and its orientation stays. AVIF and HEIC keep their structure: their Exif and XMP are written over in place, the boxes other programs keep their data in become empty boxes of the same length, and metadata that overlaps the image's data is refused. Videos, sounds and documents are checked, never changed: they keep their metadata. `cleaned` says what left:
+
+| `cleaned`         | What left                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `exif`            | The Exif block: the camera, the date, the thumbnail, all but the orientation                     |
+| `gps`             | The position the Exif block held                                                                 |
+| `xmp`             | The XMP metadata                                                                                 |
+| `iptc`            | The IPTC and Photoshop metadata                                                                  |
+| `comment`, `text` | Comments, and text blocks                                                                        |
+| `trailing`        | What followed the end of the image, such as a second image or a hidden file                      |
+| `other`           | Other blocks that do not show the image: thumbnails, content credentials, other programs' blocks |
+
+### Add the app's checks
+
+The `mapo-ai:media` hook runs for every medium the gateway is about to give, a source's or the operator's own, once Mapo's checks let it through and cleaned it: an antivirus, or the app's own rules, refuse it with `context.reject()`. A refusal stays, a hook that throws refuses too, and the operator hears that the app's checks refused the medium (`app`); the reason goes to the server's log only.
+
+```ts
+// server/plugins/mapo-ai-media.ts
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook("mapo-ai:media", async (context) => {
+    const verdict = await scan(context.media.bytes); // the app's antivirus
+    if (verdict.infected) context.reject(verdict.name);
+  });
+});
+```
+
+| Field             | What it holds                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `event`           | The request                                                                                                                                |
+| `user`, `admin`   | Who asked, as the gateway reads them, and whether they administer the AI                                                                   |
+| `media`           | The medium, as the operator would get it: `name`, `type`, `kind`, `size`, `bytes` (a copy: no hook changes them), and `url` for a source's |
+| `reject(reason?)` | Refuses the medium; `reason` goes to the log                                                                                               |
+
 ### Turn the media off
 
-`readers: { media: false }` turns them off, and so does `NUXT_MAPO_AI_READERS_MEDIA=false` in the server's environment, when it starts; so does anything that turns links off, since the media of sources share their guard, and `limits.mediaPerSource: 0`. A source then gives its text alone, without marks, as it does without a usable secret. `media` is no reader's id: `registerMapoAiReader()` refuses it.
+`readers: { media: false }` turns them off, and so does `NUXT_MAPO_AI_READERS_MEDIA=false` in the server's environment, when it starts; so does anything that turns links off, since the media of sources share their guard, and `limits.mediaPerSource: 0`, `limits.mediaPerUserPerMinute: 0` or `limits.mediaMemory: 0`. A source then gives its text alone, without marks, `media` answers `off`, and `status.media` is `false`, as it is without a usable secret. The operator's files need no network: with links off, `media/check` still checks them, until `readers: { media: false }`, `limits.mediaPerUserPerMinute: 0` or `limits.mediaMemory: 0` (`status.mediaFiles`). `media` is no reader's id: `registerMapoAiReader()` refuses it.
 
 ## Providers
 
@@ -1426,6 +1525,8 @@ export default defineNuxtConfig({
         maxFileBytes: 10485760,
         linksPerUserPerMinute: 20,
         mediaPerSource: 50,
+        mediaPerUserPerMinute: 60,
+        mediaMemory: 268435456,
       },
     },
   },
@@ -1438,6 +1539,8 @@ export default defineNuxtConfig({
 - `maxFileBytes`: the bytes of a file `read` takes, and of a page `read/link` fetches, 10 MB (10485760) by default; `0` takes none, and reads no link.
 - `linksPerUserPerMinute`: the pages one user may read from their links in the last sixty seconds, counted as `run`'s calls are; `0` reads none. A link the gateway refuses before fetching its page does not count; one past the limit gets a 429 with `Retry-After`.
 - `mediaPerSource`: the media a file or a page gives at most, the first it shows; the answer says how many were left out (`mediaLeftOut`). `0` gives none ([The media of a source](#the-media-of-a-source)).
+- `mediaPerUserPerMinute`: the media one user may have the gateway fetch or check in the last sixty seconds, counted as `run`'s calls are; one past the limit gets a 429 with `Retry-After`. `0` fetches and checks none, and a source then gives no media.
+- `mediaMemory`: the bytes the media a server process is fetching or checking may hold together, 256 MB (268435456) by default. Each medium counts three times its kind's weight while it is fetched and checked (the operator's file, three times its size), since the server holds its bytes as they arrive, as it checks them and as it cleans them; one that does not fit waits for room, up to `web.timeout` seconds, then gets a 503 with `Retry-After`. One medium alone always passes.
 
 Past either length of `run` the request gets a 413. Besides the source and the instructions, a body of `run` may have 2 MB for the entities' descriptions. A larger one gets a 413 too: at once when its `Content-Length` says so, otherwise as soon as what has arrived passes the bound, before the rest is read. A request of `read` is bounded the same way: its body may have `maxFileBytes` bytes and 16 KB more for the form's own headers, and a file larger than `maxFileBytes` gets a 413, as does any file when it is `0`.
 
@@ -1543,7 +1646,7 @@ Setting `mapo.ai` (or `mapoAi`) installs the module and turns the gateway on. It
 | `secretWords`  | `string[]`                                                                                                     | `[]`                                   | Words that name a secret field ([How the AI works](#how-the-ai-works))                   |
 | `verification` | `{ dateYear?, bareHours?, timeZones?, oneWordQuotes?, richTextLinks?, soleNumber? }`                           | The prudent defaults                   | What a quote must hold for a value to be verified ([Verification](#verification))        |
 | `readers`      | `Record<string, boolean>`                                                                                      | `{}`: every reader on                  | The readers of `read` turned off, or on, by id ([Turn a format off](#turn-a-format-off)) |
-| `web`          | `{ allow?: string[]; deny?: string[]; userAgent?: string; timeout?: number }`                                  | No host opened, 20 seconds             | How `read/link` fetches a page ([Read a web page](#read-a-web-page))                     |
+| `web`          | `{ allow?: string[]; deny?: string[]; userAgent?: string; timeout?: number; mediaTimeout?: number }`           | No host opened, 20 and 120 seconds     | How `read/link` and `media` fetch ([Read a web page](#read-a-web-page))                  |
 | `limits`       | `Partial<MapoAiLimits>`: whole numbers from 0, for calls, characters, bytes, pages and the media of any source | As in [Limits](#limits)                | The limits of `run`, `read`, `read/link` and a source's media                            |
 | `audit`        | `{ retentionDays?: number }`                                                                                   | `{ retentionDays: 90 }`                | How long an audit record is kept ([The audit](#the-audit))                               |
 | `prices`       | `{ currency?: string; providers: Record<string, Record<string, MapoAiModelPrice>> }`                           | None: tokens only                      | The prices of the app's models, for the usage's costs ([Usage](#usage))                  |

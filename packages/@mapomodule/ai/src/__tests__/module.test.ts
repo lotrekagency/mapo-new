@@ -27,6 +27,7 @@ const RUN_DEFAULTS = {
     deny: [],
     userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)",
     timeout: 20,
+    mediaTimeout: 120,
   },
   limits: {
     perUserPerMinute: 20,
@@ -35,6 +36,8 @@ const RUN_DEFAULTS = {
     maxFileBytes: 10 * 1024 * 1024,
     linksPerUserPerMinute: 20,
     mediaPerSource: 50,
+    mediaPerUserPerMinute: 60,
+    mediaMemory: 256 * 1024 * 1024,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },
@@ -303,6 +306,16 @@ describe("the module", () => {
         handler: "resolved:./runtime/server/routes/read-link.post",
       },
       {
+        route: "/_mapo/ai/media",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/media.post",
+      },
+      {
+        route: "/_mapo/ai/media/check",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/media-check.post",
+      },
+      {
         route: "/_mapo/ai/run",
         method: "post",
         handler: "resolved:./runtime/server/routes/run.post",
@@ -423,6 +436,10 @@ describe("the module", () => {
       {
         name: "useMapoAiRead",
         from: "resolved:./runtime/composables/useMapoAiRead",
+      },
+      {
+        name: "useMapoAiMedia",
+        from: "resolved:./runtime/composables/useMapoAiMedia",
       },
       {
         name: "useMapoAiMagicFill",

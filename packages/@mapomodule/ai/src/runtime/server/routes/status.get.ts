@@ -3,6 +3,7 @@ import { MAPO_AI_CONTRACT_VERSION } from "../../shared/gateway";
 import type { MapoAiStatus } from "../../shared/gateway";
 import { readMapoAiCaller } from "../auth/nitro";
 import { mapoAiLinksAreOn } from "../links/nitro";
+import { mapoAiMediaAreOn, mapoAiMediaFilesAreOn } from "../media/nitro";
 import { mapoAiReaderStatuses } from "../readers/nitro";
 import { mapoAiPreference, mapoAiUserPolicy } from "../run/nitro";
 import { providerStatuses } from "../run/policy";
@@ -12,8 +13,10 @@ import { mapoAiStorageState } from "../storage/nitro";
  * `GET /_mapo/ai/status`: what the gateway offers the signed-in user: the
  * providers `run` may call for them, with their models and, for those that
  * call with a key, where their key comes from (never the key); the
- * defaults, the limits, the formats `read` takes and whether `read/link`
- * reads the pages of links; to the AI's admins
+ * defaults, the limits, the formats `read` takes, whether `read/link`
+ * reads the pages of links, whether sources give their media and `media`
+ * fetches them, and whether `media/check` checks the operator's files; to
+ * the AI's admins
  * also the state of its storage. Like every route of the gateway it
  * answers 401 without a session, and 503 when the admins' keys are stored
  * and cannot be read.
@@ -44,5 +47,7 @@ export default defineEventHandler(async (event): Promise<MapoAiStatus> => {
   status.limits = { ...policy.options.limits };
   status.readers = mapoAiReaderStatuses(event);
   status.links = mapoAiLinksAreOn(event);
+  status.media = mapoAiMediaAreOn(event);
+  status.mediaFiles = mapoAiMediaFilesAreOn(event);
   return status;
 });

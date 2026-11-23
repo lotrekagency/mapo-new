@@ -1,10 +1,11 @@
 /**
  * The Nitro hooks the gateway calls, typed for the app's server code: one
  * for every authenticated request, one for every prompt, one for every
- * file read. The module adds this file to the app's server types, so a
+ * file read, one for every medium the gateway gives. The module adds this file to the app's server types, so a
  * Nitro plugin gets the hooks' names and contexts checked.
  */
 
+import type { MapoAiMediaContext } from "../media/types";
 import type { MapoAiReadContext } from "../readers/types";
 import type { MapoAiPromptContext } from "../run/run";
 import type { MapoAiUserContext } from "./user";
@@ -36,6 +37,15 @@ interface MapoAiRuntimeHooks {
    * `run` itself never goes through it.
    */
   "mapo-ai:read": (context: MapoAiReadContext) => void | Promise<void>;
+  /**
+   * Called for every medium the gateway is about to give the operator's
+   * browser, a source's (`media`) or the operator's own file
+   * (`media/check`), once Mapo's checks let it through and cleaned it.
+   * Call `context.reject()` to refuse it, as an antivirus would: the
+   * operator hears that the app's checks refused it. A hook that throws
+   * refuses it too, and a later hook cannot undo a refusal.
+   */
+  "mapo-ai:media": (context: MapoAiMediaContext) => void | Promise<void>;
 }
 
 declare module "nitropack/types" {

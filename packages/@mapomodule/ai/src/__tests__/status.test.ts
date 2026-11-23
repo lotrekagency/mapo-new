@@ -231,8 +231,35 @@ describe("GET /_mapo/ai/status", () => {
       limits: DEFAULT_LIMITS,
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("says whether sources give their media, and whether the operator's files are checked", async () => {
+    const flags = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return { media: body.media, mediaFiles: body.mediaFiles };
+    };
+
+    expect(await flags({ secret: SECRET, readers: { link: false } })).toEqual({
+      media: false,
+      mediaFiles: true,
+    });
+    expect(await flags({ secret: SECRET, readers: { media: false } })).toEqual({
+      media: false,
+      mediaFiles: false,
+    });
+    expect(await flags({})).toEqual({ media: false, mediaFiles: true });
+    expect(
+      await flags({ secret: SECRET, limits: { mediaPerUserPerMinute: 0 } }),
+    ).toEqual({ media: false, mediaFiles: false });
   });
 
   it("lists the providers the app enables, with their models and the defaults", async () => {
@@ -260,6 +287,8 @@ describe("GET /_mapo/ai/status", () => {
       limits: { ...DEFAULT_LIMITS, perUserPerMinute: 5 },
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
     });
   });
 
@@ -316,6 +345,8 @@ describe("GET /_mapo/ai/status", () => {
       limits: DEFAULT_LIMITS,
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
     });
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });

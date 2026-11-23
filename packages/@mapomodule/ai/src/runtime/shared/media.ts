@@ -5,6 +5,8 @@
  * browser, which says why one was refused. Pure.
  */
 
+import { MAPO_AI_GATEWAY_PATH } from "./gateway";
+import type { MapoAiLinkBlock, MapoAiLinkFailure } from "./gateway";
 import { isRecord } from "./guards";
 
 /** A family of media files, as a media field takes them (its `mime`). */
@@ -33,7 +35,8 @@ export type MapoAiMediaKind = "image" | "video" | "audio" | "document";
  *   kind of file (its name, its tag in a page) and its bytes make another;
  * - `pixels`: more pixels than the limit;
  * - `frames`: more frames than the limit;
- * - `unreadable`: it is damaged, or built so that it cannot be checked.
+ * - `unreadable`: it is damaged, or built so that it cannot be checked;
+ * - `app`: the app's own checks refused it (the `mapo-ai:media` hook).
  */
 export type MapoAiMediaRefusal =
   | "empty"
@@ -52,7 +55,8 @@ export type MapoAiMediaRefusal =
   | "not-document"
   | "pixels"
   | "frames"
-  | "unreadable";
+  | "unreadable"
+  | "app";
 
 /**
  * What the cleaning of an image took away, without touching its pixels:
@@ -258,4 +262,236 @@ function mapoAiMediaUrl(address: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ─── Fetching and checking a medium ──────────────────────────────────────────
+
+/** Every refusal: one the type adds and this leaves out fails the type check. */
+const REFUSAL_NAMES: Record<MapoAiMediaRefusal, true> = {
+  empty: true,
+  unknown: true,
+  active: true,
+  archive: true,
+  "image-format": true,
+  "office-legacy": true,
+  macros: true,
+  external: true,
+  "pdf-active": true,
+  "pdf-encrypted": true,
+  "not-image": true,
+  "not-video": true,
+  "not-audio": true,
+  "not-document": true,
+  pixels: true,
+  frames: true,
+  unreadable: true,
+  app: true,
+};
+const REFUSALS = new Set<string>(Object.keys(REFUSAL_NAMES));
+const BLOCKS = new Set<string>([
+  "scheme",
+  "credentials",
+  "port",
+  "address",
+  "denied",
+]);
+const FAILURES = new Set<string>([
+  "dns",
+  "connection",
+  "tls",
+  "timeout",
+  "redirects",
+]);
+
+/**
+ * Why the gateway gives no file for a medium, as `media` and `media/check`
+ * answer it:
+ * - `off`: the app gives no media of sources (`media`), or checks no
+ *   operator's file (`media/check`);
+ * - `invalid`: the ticket is not one, or not the user's;
+ * - `expired`: the ticket's seven days are over: read the source again;
+ * - `blocked`: the rules of links refuse its address (`reason`);
+ * - `unreachable`: its server did not answer (`reason`);
+ * - `http-error`: its server answered an error (`httpStatus`);
+ * - `too-large`: it has more bytes than its kind may (`maxBytes`);
+ * - `refused`: the checks refused it (`reason`).
+ */
+export type MapoAiMediaOutcome =
+  | { status: "off" }
+  | { status: "invalid" }
+  | { status: "expired" }
+  | { status: "blocked"; reason: MapoAiLinkBlock }
+  | { status: "unreachable"; reason: MapoAiLinkFailure }
+  | { status: "http-error"; httpStatus: number }
+  | { status: "too-large"; maxBytes: number }
+  | { status: "refused"; reason: MapoAiMediaRefusal };
+
+/** A medium the gateway fetched, or the operator's file it checked, or why there is none. */
+export type MapoAiMediaAnswer =
+  | {
+      status: "ready";
+      /** The file, cleaned, named with the extension its bytes make. */
+      file: File;
+      /** What the cleaning took away. */
+      cleaned: MapoAiMediaCleaned[];
+    }
+  | MapoAiMediaOutcome;
+
+/** The answer of `media` or `media/check` that is no file, read as outside data; `undefined` when it is none. */
+export function readMapoAiMediaOutcome(
+  value: unknown,
+): MapoAiMediaOutcome | undefined {
+  const answer = isRecord(value) ? value : {};
+  const { status, reason } = answer;
+  if (status === "off" || status === "invalid" || status === "expired") {
+    return { status };
+  }
+  if (status === "blocked" && isBlock(reason)) return { status, reason };
+  if (status === "unreachable" && isFailure(reason)) return { status, reason };
+  if (status === "refused" && isRefusal(reason)) return { status, reason };
+  const isCount = (count: unknown, min: number, max: number) =>
+    Number.isInteger(count) && Number(count) >= min && Number(count) <= max;
+  if (status === "http-error" && isCount(answer.httpStatus, 100, 599)) {
+    return { status, httpStatus: Number(answer.httpStatus) };
+  }
+  if (
+    status === "too-large" &&
+    isCount(answer.maxBytes, 0, Number.MAX_SAFE_INTEGER)
+  ) {
+    return { status, maxBytes: Number(answer.maxBytes) };
+  }
+  return undefined;
+}
+
+function isBlock(value: unknown): value is MapoAiLinkBlock {
+  return typeof value === "string" && BLOCKS.has(value);
+}
+
+function isFailure(value: unknown): value is MapoAiLinkFailure {
+  return typeof value === "string" && FAILURES.has(value);
+}
+
+function isRefusal(value: unknown): value is MapoAiMediaRefusal {
+  return typeof value === "string" && REFUSALS.has(value);
+}
+
+/** What the browser's half needs from the app. */
+export interface MapoAiMediaDependencies {
+  /**
+   * Posts a body to a path of the app's server and resolves with the
+   * answer: its bytes and the headers that say what they are. It rejects
+   * on an error status. In a Mapo app: `$mapoFetch.raw` with
+   * `responseType: "blob"`.
+   */
+  post(
+    path: string,
+    body: { ticket: string } | FormData,
+    options: { signal?: AbortSignal },
+  ): Promise<{ body: Blob; headers: Headers }>;
+}
+
+/** The server answered something that is no answer of `media` or `media/check`. */
+export class MapoAiMediaAnswerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MapoAiMediaAnswerError";
+  }
+}
+
+/**
+ * Asks the gateway for a medium a source refers to, by its ticket: the
+ * gateway fetches it with the guard of links, checks it and cleans it.
+ * The file comes back in the browser, for the operator to upload or to
+ * keep; the gateway keeps nothing of it.
+ * @throws The rejection of `post` (429 past the user's limit, 503 when
+ *   the server's memory for media is full, both with `Retry-After`; 401,
+ *   403), or {@link MapoAiMediaAnswerError} for an answer that cannot be
+ *   read.
+ */
+export async function fetchMapoAiMedium(
+  candidate: { ticket: string },
+  dependencies: MapoAiMediaDependencies,
+  options: { signal?: AbortSignal } = {},
+): Promise<MapoAiMediaAnswer> {
+  const answer = await dependencies.post(
+    `${MAPO_AI_GATEWAY_PATH}/media`,
+    { ticket: candidate.ticket },
+    options,
+  );
+  return readMediaAnswer(answer);
+}
+
+/**
+ * Sends a file of the operator's to the gateway, which checks it and cleans
+ * it as it does a source's media, and gives it back.
+ * @throws As {@link fetchMapoAiMedium}, and 413 for a file larger than
+ *   the largest medium.
+ */
+export async function checkMapoAiMediaFile(
+  file: Blob,
+  dependencies: MapoAiMediaDependencies,
+  options: { name?: string; signal?: AbortSignal } = {},
+): Promise<MapoAiMediaAnswer> {
+  const form = new FormData();
+  const name = options.name ?? (file instanceof File ? file.name : "file");
+  form.append("file", file, name);
+  const answer = await dependencies.post(
+    `${MAPO_AI_GATEWAY_PATH}/media/check`,
+    form,
+    { signal: options.signal },
+  );
+  return readMediaAnswer(answer);
+}
+
+/** A file, or an outcome in JSON: told apart by the answer's type. */
+async function readMediaAnswer(answer: {
+  body: Blob;
+  headers: Headers;
+}): Promise<MapoAiMediaAnswer> {
+  const type = (answer.headers.get("content-type") ?? "")
+    .split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (type === "application/json") {
+    let value: unknown;
+    try {
+      value = JSON.parse(await answer.body.text());
+    } catch {
+      value = undefined;
+    }
+    const outcome = readMapoAiMediaOutcome(value);
+    if (!outcome) {
+      throw new MapoAiMediaAnswerError(
+        "The server's answer is no answer of media",
+      );
+    }
+    return outcome;
+  }
+  if (!type)
+    throw new MapoAiMediaAnswerError("The server's answer has no type");
+  const name = fileNameOf(answer.headers.get("content-disposition") ?? "");
+  const cleaned = (answer.headers.get("x-mapo-ai-media-cleaned") ?? "")
+    .split(",")
+    .map((what) => what.trim())
+    .filter((what): what is MapoAiMediaCleaned =>
+      (MAPO_AI_MEDIA_CLEANED as readonly string[]).includes(what),
+    );
+  return {
+    status: "ready",
+    file: new File([answer.body], name || "medium", { type }),
+    cleaned,
+  };
+}
+
+/** The name a `Content-Disposition` gives: its UTF-8 one first. */
+function fileNameOf(disposition: string): string {
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      // A name that does not decode falls back to the plain one.
+    }
+  }
+  return /filename\s*=\s*"([^"]*)"/i.exec(disposition)?.[1] ?? "";
 }

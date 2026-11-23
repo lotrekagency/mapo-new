@@ -782,6 +782,7 @@ describe("the options of links", () => {
       deny: [],
       userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)",
       timeout: 20,
+      mediaTimeout: 120,
     });
     expect(options.limits.linksPerUserPerMinute).toBe(20);
     expect(linksAreOn(options)).toBe(true);
