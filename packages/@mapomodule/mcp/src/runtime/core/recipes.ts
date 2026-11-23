@@ -823,6 +823,28 @@ export const RECIPES: Recipe[] = [
       "Experimental: useMapoAiRead().readLink(url) posts { url } to POST /_mapo/ai/read/link, which fetches the page from the app's server as a stranger would (no cookie, no Authorization) and reads it with the reader of its format, as read reads a file; Magic Fill's panel has a field for links where status.links is true. Links are on by default; the guard refuses non-http(s) addresses, credentials, ports other than 80 and 443, the hosts of mapo.ai.web.deny, and any host that leads to the server itself, a private network or a cloud's metadata, checked by the connection's own lookup and again at each redirect (five at most). mapo.ai.web: { allow (hosts opened, \"localhost:3000\" for development), deny (\"*\" keeps every host out), userAgent, timeout (20 s) }; limits.linksPerUserPerMinute (20) and limits.maxFileBytes bound the pages; mapo.ai.readers.link: false or NUXT_MAPO_AI_READERS_LINK=false turns links off. The answer: read (with url), off, blocked (reason), unreachable (reason), http-error (httpStatus), too-large, or read's own. registerMapoAiFetcher({ fetch }) in a Nitro plugin replaces Mapo's fetcher, which runs on Node, and its guard of the network.",
   },
   {
+    id: "ai-media",
+    task: "Get the images, videos and documents a source refers to, checked and cleaned, for the media library",
+    keywords: [
+      "media",
+      "image",
+      "images",
+      "photo",
+      "video",
+      "metadata",
+      "exif",
+      "gps",
+      "antivirus",
+      "useMapoAiMedia",
+      "mapo-ai:media",
+      "experimental",
+    ],
+    doc: "modules/ai.md",
+    heading: "The media of a source",
+    summary:
+      "Experimental: read and read/link answer, after the parts, the media a source refers to (media: ref, url, kind, alt, caption, part, ticket): a page's images (the largest srcset version), videos and sounds in its main content, its og:image and JSON-LD, and the addresses of any text whose path ends with a medium's extension; the text marks a page's medium where it stands, ![alt](M1). Mapo creates no medium. useMapoAiMedia().fetchMedium(candidate) posts the ticket to POST /_mapo/ai/media, which fetches it with the guard of links (a host of mapo.ai.web.allow only for the operator's own files and that host's pages), checks it by its bytes and cleans an image without re-encoding it (Exif with GPS, XMP, comments, trailing data go; AVIF and HEIC written over in place), and answers the file (Content-Disposition, X-Mapo-Ai-Media-Cleaned) or an outcome as JSON with a 200: off, invalid, expired, blocked, unreachable, http-error, too-large, refused (reason: active, archive, image-format, macros, external, pdf-active, pdf-encrypted, not-image…). useMapoAiMedia().checkFile(file) posts an operator's file to POST /_mapo/ai/media/check, on even with links off. The mapo-ai:media hook in a Nitro plugin refuses a medium with context.reject(), as an antivirus. limits.mediaPerSource (50), mediaPerUserPerMinute (60), mediaMemory (256 MB), web.mediaTimeout (120 s); the weights are uikit's media library's; mapo.ai.readers.media: false turns them off; status.media and status.mediaFiles say what applies. The operator uploads a medium with the app's own useMediaStore(): the gateway never writes to the backend.",
+  },
+  {
     id: "ai-readers",
     task: "Replace how the AI gateway reads a file format, add a format, or turn one off",
     keywords: [
@@ -839,7 +861,7 @@ export const RECIPES: Recipe[] = [
     doc: "modules/ai.md",
     heading: "Replace or add a reader",
     summary:
-      "Experimental: in a Nitro plugin, registerMapoAiReader({ id, extensions, types?, read(file) }) puts the app's reader in place of Mapo's with the same id (text, markdown, json, html, csv, xlsx) or adds a format; the id link is taken, by links. The mapo-ai:read hook touches up the parts any reader read (context.parts), of files and of pages read from links (context.file.url), never pasted text; mapo.ai.readers turns a reader off by id ({ xlsx: false }, or NUXT_MAPO_AI_READERS_XLSX=false), and links with link: false.",
+      "Experimental: in a Nitro plugin, registerMapoAiReader({ id, extensions, types?, read(file) }) puts the app's reader in place of Mapo's with the same id (text, markdown, json, html, csv, xlsx) or adds a format; the ids link and media are taken, by links and by a source's media. A reader may return { parts, media } to give the media a file refers to. The mapo-ai:read hook touches up the parts any reader read (context.parts), of files and of pages read from links (context.file.url), never pasted text; mapo.ai.readers turns a reader off by id ({ xlsx: false }, or NUXT_MAPO_AI_READERS_XLSX=false), and links with link: false.",
   },
   {
     id: "ai-providers",

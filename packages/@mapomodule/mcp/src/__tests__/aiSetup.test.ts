@@ -218,6 +218,13 @@ describe("mapo_ai_setup: the files of the app", () => {
     expect(digits).toContain('id: "format-7z"');
     expect(digits).toContain('extensions: ["7z"]');
     expect(named).toContain('id: "format-text"');
+    // The ids that turn links and a source's media off are taken too.
+    expect(run({ providers: ["openai"], ownFormat: "link" })).toContain(
+      'id: "format-link"',
+    );
+    expect(run({ providers: ["openai"], ownFormat: "media" })).toContain(
+      'id: "format-media"',
+    );
   });
 
   it("drafts no reader for a format Mapo reads, which it would replace", () => {
