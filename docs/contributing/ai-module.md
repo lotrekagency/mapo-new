@@ -51,6 +51,7 @@ A filled value is either **verified** or **to check**, and the difference matter
 | `src/runtime/server/providers/`   | The provider interface, the registry, the mock and the providers for cloud and local models                                  |
 | `src/runtime/server/readers/`     | The readers of files, their registry, and the `read` route's request and operation                                           |
 | `src/runtime/server/links/`       | The pages of links: the rules, Mapo's fetcher on Node with the guard of the network, the app's fetcher, the operation        |
+| `src/runtime/server/media/`       | A source's media found, their tickets, whether they are on                                                                   |
 | `src/runtime/server/media/check/` | The checks of a media file: its type from its bytes, an image cleaned without re-encoding, a document's code                 |
 | `src/runtime/server/keys/`        | The chain of keys, the admins' assignments in one sealed record, the users' own tokens, the key routes' wiring               |
 | `src/runtime/server/settings/`    | The settings page's server: the preference, the check of a connection, the admins' settings                                  |
@@ -642,6 +643,40 @@ Links are on wherever `mapo.ai` is, as every reader is: an operator expects to g
 - **`allow` opens a host whole**: its addresses are no longer checked, so it is for hosts the app owns; a wildcard opens every name under it.
 - **The page's address goes to the provider** with the text, query included: a link with a token in it gives the token to the AI's provider too.
 
+## Finding a source's media
+
+`read` and `read/link` give, with a source's text, the media it refers to: what its reader found (a page's images, videos and sounds) and the addresses of its text that point to a medium. They are found, never fetched: a reading calls no other address. The gateway will fetch one only for its ticket, and check and clean it before the browser gets it.
+
+| File                                  | Role                                                                                                                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/readers/html.ts`  | A page's media: an image's largest version, a player's playable source, a figure's caption, what the head names; each one's place marked in the text                  |
+| `src/runtime/server/media/find.ts`    | The addresses of a text that point to a medium (`addressMedia()`); one candidate for each address, a reference each, the limit, the marks that stay (`settleMedia()`) |
+| `src/runtime/server/media/ticket.ts`  | The tickets, issued and read: an HMAC with a key derived from the secret                                                                                              |
+| `src/runtime/server/media/options.ts` | Whether the media are on                                                                                                                                              |
+| `src/runtime/server/media/nitro.ts`   | The wiring: the switch, the limit, the tickets for the request's user                                                                                                 |
+| `src/runtime/shared/media.ts`         | The candidates, the extensions of a medium, the marks, the candidates read in the browser                                                                             |
+
+### The marks
+
+The text keeps a medium's place with a mark, `![alt](M3)`: Markdown's image, with the medium's reference for its address. The model reads which paragraph an image belongs to, and an answer can name a medium by its reference, never by an address it would invent. The marks come out where they would mislead: of the source the quotes are searched in (an image's alternative text is not the page's text), of the rich text the model writes, and of the text of a source that gives no media. An address in a text stays as it is written, since a link field takes it and its quote must be found.
+
+### One candidate for each address
+
+The same image may appear twice on a page, or be its Open Graph image too: one candidate for each address, the first met, with the reference of its first mark. The reader of HTML numbers the media in the order it meets them; the gateway gives a reference to an app's medium without one, and to one whose reference another medium took. Past `limits.mediaPerSource` the rest are left out, with their marks.
+
+### The tickets
+
+A medium's address is outside data: a page chooses it, and a fetch of it reaches whatever it points to. So the gateway will fetch for a ticket, never for an address (R172): for each candidate it signs the user, the address, the kind, where it was found and when it expires, with an HMAC whose key HKDF derives from the module's secret, with a purpose of its own (`mapo-ai/media-ticket`). A ticket proves itself, and the gateway keeps nothing: a draft can hold a candidate for days, and so will an Import AI batch (R176). It opens nothing alone: the fetch checks the session, the permission and the rules of links of its own moment, so a host that `deny` closes after the ticket was given stays closed. Where it was found (`OPERATOR_ORIGIN`, `#operator`, a value no host can be, or a page's host) lets `allow` open a host for the operator's own files and for the pages of that host only, as `isHopOpened()` does for redirects.
+
+### Strengths and weaknesses
+
+- **No network while reading**: a medium is found, never fetched, and a reading costs what it did.
+- **The model names media, never addresses**: an answer cannot point the gateway to an address no source gave.
+- **No state**: a ticket needs no storage, and every process of a server reads every ticket. A new secret makes them all invalid.
+- **A ticket shows its facts**: base64url JSON, readable by the user it was given to, who knows them already.
+- **What a script writes into a page is not seen**, as its text is not (an image a script adds, a CSS background); an app's fetcher that renders pages finds them.
+- **An address without an extension stays a link**, as some CDNs write them: telling would take a request for every link.
+
 ## Media checks
 
 A source may refer to images, videos and documents that the record's media fields could take: the checks stand between such a file and the media library. A file passes only by what its bytes make, and an image leaves without what does not show it. `checkMediaFile()` is the operation; the routes of a source's media will call it.
@@ -970,6 +1005,7 @@ The whole core, the storage and the gateway run without network or UI, with Vite
 | `readers.test.ts`   | Mapo's readers on files written in the test: encodings, Markdown, JSON, HTML's cases, CSV's delimiters and quotes, workbooks and their bound       |
 | `media.test.ts`     | The checks of media on files written in the test: each cleaning, the type from the bytes, PDF, Office, RTF, files built to hold the server         |
 | `read.test.ts`      | `read` on a bare h3 app: who calls it, the form and its bounds, every answer, the app's readers and hooks, the operation, the registry             |
+| `tickets.test.ts`   | The tickets of a source's media: valid for their user until they expire, invalid for anyone or anything else                                       |
 
 The browser's half, also run in Node:
 

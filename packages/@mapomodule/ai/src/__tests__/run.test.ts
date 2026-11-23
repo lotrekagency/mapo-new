@@ -702,6 +702,39 @@ describe("POST /_mapo/ai/run — an answer of the mock", () => {
     expect(body.result.fields.title).toMatchObject({ value: "About us" });
   });
 
+  it("verifies no quote in the mark of a medium: its alternative text is not the page's text", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "alt",
+        answer: {
+          values: { title: "Duomo di Milano", summary: "", status: "" },
+          evidence: [{ field: "title", quote: "Duomo di Milano", where: "" }],
+        },
+      },
+      {
+        name: "text",
+        answer: {
+          values: { title: "La cupola si apre", summary: "", status: "" },
+          evidence: [{ field: "title", quote: "La cupola si apre", where: "" }],
+        },
+      },
+    ]);
+    const title = async (fixture: string) => {
+      const source = `#mock:fixture=${fixture}\nLa cupola ![Duomo di Milano](M1) si apre.`;
+      const body = await json(
+        await (
+          await gateway()
+        )(runRequest(fillBody(source))),
+      );
+      if (body.status !== "answered" || body.task !== "fill") throw new Error();
+      return body.result.fields.title;
+    };
+
+    expect(await title("alt")).toMatchObject({ verified: false });
+    expect(await title("text")).toMatchObject({ verified: true });
+  });
+
   it("passes the app's verification rules to the sanitizer", async () => {
     const { registerMapoAiMockFixtures } = await providers();
     registerMapoAiMockFixtures([

@@ -7,6 +7,7 @@
 
 import type { JSONSchema } from "@mapomodule/utils";
 import type { AiChoice } from "./entity";
+import type { MapoAiMediaCandidate } from "./media";
 import type {
   AiExtractResult,
   AiFillResult,
@@ -582,6 +583,11 @@ export interface MapoAiLimits {
    * process; `0` reads none.
    */
   linksPerUserPerMinute: number;
+  /**
+   * Media one source gives at most, in the order it shows them; past them
+   * the rest are left out. `0` gives none.
+   */
+  mediaPerSource: number;
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────
@@ -816,8 +822,20 @@ export type MapoAiReadResponse =
       status: "read";
       /** The reader that read it: `csv`, or the id of the app's own. */
       reader: string;
-      /** The parts read: one at least, each with the file's name. */
+      /**
+       * The parts read: one at least, each with the file's name. Where a
+       * part shows a medium, its place is marked with the medium's
+       * reference: `![alt](M3)`.
+       */
       parts: MapoAiSourcePart[];
+      /**
+       * The media the file refers to, each with its ticket: a page's
+       * images, videos and sounds, the addresses of its text that point to
+       * a medium. Absent when it refers to none, or the app gives none.
+       */
+      media?: MapoAiMediaCandidate[];
+      /** The media past `limits.mediaPerSource`, left out. */
+      mediaLeftOut?: number;
     }
   | { status: "unsupported" }
   | { status: "empty"; reader: string }
@@ -889,8 +907,15 @@ export type MapoAiReadLinkResponse =
   | {
       status: "read";
       reader: string;
-      /** The parts read: one at least, each named after the page's address. */
+      /**
+       * The parts read: one at least, each named after the page's address,
+       * a medium's place marked as in `read`'s.
+       */
       parts: MapoAiSourcePart[];
+      /** The media the page refers to, each with its ticket, as `read` gives them. */
+      media?: MapoAiMediaCandidate[];
+      /** The media past `limits.mediaPerSource`, left out. */
+      mediaLeftOut?: number;
       /** The page's address, after its redirects. */
       url: string;
     }

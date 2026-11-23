@@ -226,8 +226,9 @@ function limitsOf(value: unknown): MapoAiLimits | undefined {
     maxSourceChars,
     maxInstructionsChars,
     maxFileBytes,
-    // A gateway that does not say it reads no link.
+    // A gateway that does not say it reads no link, and gives no media.
     linksPerUserPerMinute: countOf(value.linksPerUserPerMinute) ?? 0,
+    mediaPerSource: countOf(value.mediaPerSource) ?? 0,
   };
 }
 

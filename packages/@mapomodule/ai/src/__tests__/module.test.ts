@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isRecord } from "../runtime/shared/guards";
 import { DEFAULT_VERIFICATION_RULES } from "../runtime/shared/sanitize";
 
-/** Mapo's readers and links, each on, as the module writes them when the app turns none off. */
+/** Mapo's readers, links and media, each on, as the module writes them when the app turns none off. */
 const READERS_ON = {
   text: true,
   markdown: true,
@@ -11,6 +11,7 @@ const READERS_ON = {
   csv: true,
   xlsx: true,
   link: true,
+  media: true,
 };
 
 /** The options of `run` and `read` the module writes when the app sets none of them. */
@@ -33,6 +34,7 @@ const RUN_DEFAULTS = {
     maxInstructionsChars: 2_000,
     maxFileBytes: 10 * 1024 * 1024,
     linksPerUserPerMinute: 20,
+    mediaPerSource: 50,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },

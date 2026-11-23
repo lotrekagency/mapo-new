@@ -123,6 +123,19 @@ describe("markdownToHtml — everything else is text", () => {
   });
 });
 
+describe("markdownToHtml — images", () => {
+  it("leaves an image out, a source's mark of a medium as any other, and keeps the links around it", () => {
+    const markdown =
+      "La cupola ![La cupola di notte](M1) si apre. ![x](https://a.example/x.jpg) [Il programma](https://museo.example/p.pdf)";
+
+    expect(markdownToHtml(markdown)).toBe(
+      '<p>La cupola  si apre.  <a href="https://museo.example/p.pdf">Il programma</a></p>',
+    );
+    expect(markdownToText(markdown)).toBe("La cupola  si apre.  Il programma");
+    expect(markdownLinks(markdown)).toEqual(["https://museo.example/p.pdf"]);
+  });
+});
+
 describe("markdownToHtml — size", () => {
   it("stays linear on a text full of brackets", () => {
     const started = performance.now();

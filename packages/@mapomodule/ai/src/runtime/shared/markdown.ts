@@ -4,8 +4,9 @@
  *
  * Only these constructs become tags, from a closed list: `p`, `ul`, `ol`,
  * `li`, `strong`, `em` and `a` with an `http` or `https` address. Everything
- * else is text, escaped, so no HTML the model writes can reach the page.
- * The rich text editor accepts every one of these tags.
+ * else is text, escaped, so no HTML the model writes can reach the page;
+ * an image (`![alt](address)`) is left out. The rich text editor accepts
+ * every one of these tags.
  */
 
 type Inline = "html" | "text";
@@ -27,6 +28,9 @@ const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
  */
 const LINK =
   /^\[([^\]\n]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
+/** An image: an alternative text of up to 500 characters, an address as a link's. */
+const IMAGE =
+  /^!\[[^\]\n]{0,500}\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
 /** Markup outside the restricted set, dropped from the start of a line. */
 const LINE_MARKUP = /^\s*(?:#{1,6}\s+|>\s?|```.*$)/;
 
@@ -140,6 +144,14 @@ function renderInline(
       );
       out += mode === "html" ? `<em>${inner}</em>` : inner;
       index = italicEnd + 1;
+      continue;
+    }
+
+    // An image (`![alt](address)`) is not written: the rich text has no
+    // image of its own, and a mark of a source's medium means nothing in it.
+    const image = IMAGE.exec(rest);
+    if (image) {
+      index += image[0].length;
       continue;
     }
 

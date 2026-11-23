@@ -85,7 +85,13 @@ export type {
   MapoAiReadContext,
   MapoAiReader,
   MapoAiReadFile,
+  MapoAiReadResult,
 } from "./runtime/server/readers/types";
+export type {
+  MapoAiMediaCandidate,
+  MapoAiMediaFound,
+  MapoAiMediaKind,
+} from "./runtime/shared/media";
 export type {
   MapoAiFetchedPage,
   MapoAiFetcher,
@@ -292,12 +298,15 @@ export interface MapoAiOptions {
   /**
    * The readers `read` reads files with, by id, each `true` or `false`:
    * Mapo's (`text`, `markdown`, `json`, `html`, `csv`, `xlsx`) and those the
-   * app registers with `registerMapoAiReader()`; and `link`, the pages of
-   * links `read/link` fetches. Every reader is on unless turned off here,
-   * or in the environment (`NUXT_MAPO_AI_READERS_XLSX=false`,
-   * `NUXT_MAPO_AI_READERS_LINK=false`). A file of a format that is off is
-   * `unsupported`; with `link` off, `read/link` answers `off`.
-   * @default {} (every reader on, links included)
+   * app registers with `registerMapoAiReader()`; `link`, the pages of links
+   * `read/link` fetches; and `media`, the media a source refers to (its
+   * images, videos, sounds and documents), which links turn off too. Every
+   * reader is on unless turned off here, or in the environment
+   * (`NUXT_MAPO_AI_READERS_XLSX=false`, `NUXT_MAPO_AI_READERS_LINK=false`,
+   * `NUXT_MAPO_AI_READERS_MEDIA=false`). A file of a format that is off is
+   * `unsupported`; with `link` off, `read/link` answers `off`; with `media`
+   * off, a source gives no media.
+   * @default {} (every reader on, links and media included)
    * @example { xlsx: false, link: false }
    */
   readers?: Record<string, boolean>;
@@ -330,9 +339,10 @@ export interface MapoAiOptions {
    * process), the characters of a source (`read` reads no file or page
    * into more), those of the operator's own instructions (`0` lets
    * operators send none), the bytes of a file `read` takes and of a page
-   * `read/link` fetches (`0` takes none), and the pages one user may read
-   * from their links in a minute (`0` reads none).
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20 }
+   * `read/link` fetches (`0` takes none), the pages one user may read from
+   * their links in a minute (`0` reads none), and the media one source
+   * gives at most (`0` gives none).
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50 }
    */
   limits?: Partial<MapoAiLimits>;
   /**

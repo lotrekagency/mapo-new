@@ -14,6 +14,7 @@ import type {
   MapoAiSourcePart,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { readMapoAiMediaCandidates } from "./media";
 
 /** What {@link readMapoAiFile} needs from the app. */
 export interface MapoAiReadDependencies {
@@ -102,7 +103,17 @@ export function readMapoAiReadResponse(
     const name = typeof part.name === "string" ? { name: part.name } : {};
     return [{ kind: "text", text: String(part.text), ...name }];
   });
-  return parts.length ? { status: "read", reader, parts } : undefined;
+  if (!parts.length) return undefined;
+  const media = readMapoAiMediaCandidates(answer.media);
+  const leftOut = answer.mediaLeftOut;
+  const isLeftOut = Number.isInteger(leftOut) && Number(leftOut) > 0;
+  return {
+    status: "read",
+    reader,
+    parts,
+    ...(media.length ? { media } : {}),
+    ...(media.length && isLeftOut ? { mediaLeftOut: Number(leftOut) } : {}),
+  };
 }
 
 // ─── read/link ───────────────────────────────────────────────────────────────

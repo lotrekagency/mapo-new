@@ -25,6 +25,7 @@ import type {
   MapoAiUsage,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
+import { withoutMediaMarks } from "../../shared/media";
 import {
   sanitizeExtractAnswer,
   sanitizeFillAnswer,
@@ -474,7 +475,10 @@ function answered(
       result: ReturnType<typeof sanitizeExtractAnswer>;
     } {
   const options = {
-    source: request.parts.map((part) => part.text).join("\n\n"),
+    // A medium's mark is no text a person reads: no quote is found in it.
+    source: withoutMediaMarks(
+      request.parts.map((part) => part.text).join("\n\n"),
+    ),
     rules: policy.options.verification,
   };
   return contract.task === "fill"

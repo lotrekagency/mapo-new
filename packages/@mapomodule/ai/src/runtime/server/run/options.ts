@@ -241,6 +241,7 @@ export const DEFAULT_LIMITS: Readonly<MapoAiLimits> = Object.freeze({
   maxInstructionsChars: 2_000,
   maxFileBytes: 10 * 1024 * 1024,
   linksPerUserPerMinute: 20,
+  mediaPerSource: 50,
 });
 /** Days an audit record is kept, unless `mapo.ai.audit.retentionDays` says otherwise. */
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -868,7 +869,7 @@ function limitsOf(
   const names = Object.keys(DEFAULT_LIMITS) as (keyof MapoAiLimits)[];
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute? }, so every limit is 0: run takes no call, read no file and read/link no page.",
+      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource? }, so every limit is 0: run takes no call, read no file, read/link no page, and no source gives media.",
     );
     for (const name of names) limits[name] = 0;
     return limits;

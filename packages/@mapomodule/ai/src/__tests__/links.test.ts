@@ -874,4 +874,18 @@ describe("registerMapoAiFetcher", () => {
       }),
     ).toThrow("turns links off");
   });
+
+  it("keeps the id media for the media of sources: no reader takes it", async () => {
+    vi.resetModules();
+    const { registerMapoAiReader } =
+      await import("../runtime/server/readers/registry");
+
+    expect(() =>
+      registerMapoAiReader({
+        id: "media",
+        extensions: ["jpg"],
+        read: () => [],
+      }),
+    ).toThrow("turns the media of sources off");
+  });
 });

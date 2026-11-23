@@ -42,8 +42,13 @@ function fileOf(
 }
 
 async function textOf(reader: MapoAiReader, file: MapoAiReadFile) {
-  const parts = await reader.read(file);
-  return parts.map((part) => part.text).join("\n");
+  return (await partsRead(reader, file)).map((part) => part.text).join("\n");
+}
+
+/** The parts a reader reads: alone, or with the media it found. */
+async function partsRead(reader: MapoAiReader, file: MapoAiReadFile) {
+  const read = await reader.read(file);
+  return Array.isArray(read) ? read : read.parts;
 }
 
 describe("decodeText", () => {
@@ -375,18 +380,22 @@ describe("the reader of HTML, on a page's title and address", () => {
       <a href="//cdn.example/mappa.pdf">la mappa</a>, <a href="#orari">gli orari</a>
       o <a href="javascript:go()">qui</a>.</p></main></body></html>`;
 
-    expect(await htmlReader.read(fileOf("notte.html", html))).toEqual([
-      {
-        kind: "text",
-        name: "notte.html",
-        text: [
-          "Page title: Notte dei pianeti · Museo",
-          "Page URL: https://museo.example/eventi/notte?x=1",
-          "",
-          "Vedi [i biglietti](https://museo.example/biglietti), [la mappa](https://cdn.example/mappa.pdf), gli orari o qui.",
-        ].join("\n"),
-      },
-    ]);
+    expect(await htmlReader.read(fileOf("notte.html", html))).toEqual({
+      parts: [
+        {
+          kind: "text",
+          name: "notte.html",
+          text: [
+            "Page title: Notte dei pianeti · Museo",
+            "Page URL: https://museo.example/eventi/notte?x=1",
+            "",
+            "Vedi [i biglietti](https://museo.example/biglietti), [la mappa](https://cdn.example/mappa.pdf), gli orari o qui.",
+          ].join("\n"),
+        },
+      ],
+      // The map's address is a medium's: `read` finds it in the text.
+      media: [],
+    });
   });
 
   it("reads the links against the page's <base>, itself read against the address", () => {
@@ -491,8 +500,18 @@ describe("the reader of HTML, on a page's structured data", () => {
       ].join(""),
     );
 
-    const parts = await htmlReader.read(fileOf("notte.html", html));
+    const read = await htmlReader.read(fileOf("notte.html", html));
+    const parts = Array.isArray(read) ? read : read.parts;
 
+    // Open Graph's image is a medium of the page, not a line of its data.
+    expect(Array.isArray(read) ? [] : read.media).toEqual([
+      {
+        ref: "M1",
+        url: "https://museo.example/a.jpg",
+        kind: "image",
+        part: "notte.html",
+      },
+    ]);
     expect(parts).toEqual([
       { kind: "text", name: "notte.html", text: "Page title: Notte\n\nTesto." },
       {
@@ -532,7 +551,7 @@ describe("the reader of HTML, on a page's structured data", () => {
       '<div id="app"></div><script src="/app.js"></script>',
     );
 
-    expect(await htmlReader.read(fileOf("app.html", html))).toEqual([
+    expect(await partsRead(htmlReader, fileOf("app.html", html))).toEqual([
       {
         kind: "text",
         name: "Structured data of app.html",
@@ -543,7 +562,8 @@ describe("the reader of HTML, on a page's structured data", () => {
 
   it("names the part after the page within the characters run takes", async () => {
     const name = `${"n".repeat(195)}.html`;
-    const parts = await htmlReader.read(
+    const parts = await partsRead(
+      htmlReader,
       fileOf(name, page(jsonLd({ name: "Notte" }))),
     );
 
@@ -798,5 +818,205 @@ describe("the reader of XLSX", () => {
     await expect(checkWorkbook(damaged)).rejects.toThrow(
       "directory is damaged",
     );
+  });
+});
+
+describe("the reader of HTML, on a page's media", () => {
+  const address = "https://museo.example/eventi/notte";
+  const read = (body: string, head = "") =>
+    readHtmlPage(
+      `<html><head><title>Notte</title>${head}</head><body>${body}</body></html>`,
+      { address },
+    );
+
+  it("marks each image's place in the text, and gives its address, its alternative text and its caption", () => {
+    const page = read(`<header><img src="/logo.png" alt="Logo"></header>
+      <main>
+        <p>La cupola <img src="cupola.jpg" alt="La cupola [di notte]"> si apre.</p>
+        <figure>
+          <img src="/img/telescopio.jpg" alt="Il telescopio">
+          <figcaption>Il telescopio di <b>Brera</b>, 1886.</figcaption>
+        </figure>
+        <p>Di nuovo: <img src="cupola.jpg" alt="La cupola"></p>
+      </main>`);
+
+    expect(page.text).toBe(
+      [
+        "La cupola ![La cupola di notte](M1) si apre.",
+        "![Il telescopio](M2)",
+        "Il telescopio di **Brera**, 1886.",
+        "Di nuovo: ![La cupola](M1)",
+      ].join("\n\n"),
+    );
+    expect(page.media).toEqual([
+      {
+        ref: "M1",
+        url: "https://museo.example/eventi/cupola.jpg",
+        kind: "image",
+        alt: "La cupola [di notte]",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/img/telescopio.jpg",
+        kind: "image",
+        alt: "Il telescopio",
+        caption: "Il telescopio di Brera, 1886.",
+      },
+    ]);
+  });
+
+  it("takes the largest version a srcset or a picture offers, and a lazy page's data-src", () => {
+    const page = read(`<main>
+      <img src="small.jpg" srcset="small.jpg 480w, large.jpg 1600w, medium.jpg 800w">
+      <picture>
+        <source srcset="vector.svg" type="image/svg+xml">
+        <source srcset="photo.avif 1x, photo@2x.avif 2x" type="image/avif">
+        <img src="photo.jpg">
+      </picture>
+      <img src="data:image/gif;base64,R0lGOD" data-src="lazy.webp">
+    </main>`);
+
+    expect(page.media.map((medium) => medium.url)).toEqual([
+      "https://museo.example/eventi/large.jpg",
+      "https://museo.example/eventi/photo@2x.avif",
+      "https://museo.example/eventi/lazy.webp",
+    ]);
+  });
+
+  it("leaves out tracking pixels, icons, SVG and inline images, and what lies outside the main content", () => {
+    const page = read(`<nav><img src="/menu.jpg"></nav>
+      <aside class="sidebar"><img src="/banner.jpg"></aside>
+      <main>
+        <p>Testo.</p>
+        <img src="/pixel.gif" width="1" height="1">
+        <img src="/icona.png" width="16" height="16">
+        <img src="/disegno.svg">
+        <img src="data:image/png;base64,iVBOR">
+        <img src="blob:https://museo.example/1">
+      </main>`);
+
+    expect(page.media).toEqual([]);
+    expect(page.text).toBe("Testo.");
+  });
+
+  it("finds no image whose address it cannot read against a base", () => {
+    const page = readHtmlPage(
+      "<html><body><p>Testo <img src='foto.jpg'> e <img src='https://cdn.example/a.jpg'>.</p></body></html>",
+    );
+
+    expect(page.media.map((medium) => medium.url)).toEqual([
+      "https://cdn.example/a.jpg",
+    ]);
+    expect(page.text).toBe("Testo e ![](M1) .");
+  });
+
+  it("gives a video and a sound, the playable source first, without the text for browsers that cannot play them", () => {
+    const page = read(`<main>
+      <video title="La cupola che si apre" poster="cupola.jpg">
+        <source src="cupola.webm" type="video/webm">
+        <source src="cupola.mp4" type="video/mp4">
+        Il tuo browser non riproduce video.
+      </video>
+      <audio src="/audio/intervista.mp3" aria-label="Intervista"></audio>
+    </main>`);
+
+    expect(page.media).toEqual([
+      {
+        ref: "M1",
+        url: "https://museo.example/eventi/cupola.mp4",
+        kind: "video",
+        type: "video/mp4",
+        alt: "La cupola che si apre",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/audio/intervista.mp3",
+        kind: "audio",
+        alt: "Intervista",
+      },
+    ]);
+    expect(page.text).toBe("![La cupola che si apre](M1) ![Intervista](M2)");
+  });
+
+  it("gives the media the page names for itself after those its text shows, once each", () => {
+    const head = [
+      '<meta property="og:image" content="/img/copertina.jpg">',
+      '<meta property="og:image:alt" content="La copertina">',
+      '<meta property="og:image" content="cupola.jpg">',
+      '<meta property="og:video" content="https://video.example/player?id=1">',
+      '<meta property="og:video:type" content="text/html">',
+      '<meta property="og:video" content="https://video.example/notte.mp4">',
+      '<meta property="og:video:type" content="video/mp4">',
+      `<script type="application/ld+json">${JSON.stringify({
+        "@type": "Event",
+        image: [
+          "https://museo.example/img/a.webp",
+          { "@type": "ImageObject", contentUrl: "/img/b.png" },
+        ],
+        video: {
+          "@type": "VideoObject",
+          embedUrl: "https://video.example/e/1",
+        },
+      })}</script>`,
+    ].join("");
+    const page = read('<main><img src="cupola.jpg" alt="Cupola"></main>', head);
+
+    expect(
+      page.media.map(({ ref, url, kind, alt, type }) => ({
+        ref,
+        url,
+        kind,
+        ...(alt ? { alt } : {}),
+        ...(type ? { type } : {}),
+      })),
+    ).toEqual([
+      {
+        ref: "M1",
+        url: "https://museo.example/eventi/cupola.jpg",
+        kind: "image",
+        alt: "Cupola",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/img/copertina.jpg",
+        kind: "image",
+        alt: "La copertina",
+      },
+      {
+        ref: "M3",
+        url: "https://video.example/notte.mp4",
+        kind: "video",
+        type: "video/mp4",
+      },
+      { ref: "M4", url: "https://museo.example/img/a.webp", kind: "image" },
+      { ref: "M5", url: "https://museo.example/img/b.png", kind: "image" },
+    ]);
+  });
+
+  it("gives the media with the parts, each named after the file", async () => {
+    const read = await htmlReader.read(
+      fileOf(
+        "notte.html",
+        "<main><p>Ciao <img src='https://a.example/x.jpg'></p></main>",
+      ),
+    );
+
+    expect(read).toEqual({
+      parts: [{ kind: "text", name: "notte.html", text: "Ciao ![](M1)" }],
+      media: [
+        {
+          ref: "M1",
+          url: "https://a.example/x.jpg",
+          kind: "image",
+          part: "notte.html",
+        },
+      ],
+    });
+  });
+
+  it("writes no mark where it is asked for the text alone", () => {
+    expect(
+      htmlToMarkdown("<p>Ciao <img src='https://a.example/x.jpg' alt='x'></p>"),
+    ).toBe("Ciao");
   });
 });

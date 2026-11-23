@@ -27,11 +27,13 @@ interface MapoAiRuntimeHooks {
    */
   "mapo-ai:prompt": (context: MapoAiPromptContext) => void | Promise<void>;
   /**
-   * Called for every file `read` reads, once its reader, Mapo's or the
-   * app's, has read it, and before the page gets the text. Touch up what
-   * was read through `context.parts`: change a part's text, remove parts,
-   * add some. A hook that throws makes the file `failed`. It sees only
-   * files: a text the page sends to `run` itself never goes through it.
+   * Called for every file `read` reads, and every page `read/link` reads,
+   * once its reader, Mapo's or the app's, has read it, and before the page
+   * gets the text. Touch up what was read through `context.parts`: change
+   * a part's text, remove parts, add some; and through `context.media`,
+   * the media found: take one away, add one. A hook that throws makes the
+   * file `failed`. It sees only files and pages: a text the page sends to
+   * `run` itself never goes through it.
    */
   "mapo-ai:read": (context: MapoAiReadContext) => void | Promise<void>;
 }

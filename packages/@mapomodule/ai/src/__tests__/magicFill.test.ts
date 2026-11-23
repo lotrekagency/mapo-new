@@ -66,6 +66,7 @@ const STATUS = {
     maxInstructionsChars: 20,
     maxFileBytes: 1000,
     linksPerUserPerMinute: 20,
+    mediaPerSource: 50,
   },
   readers: [
     { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },
@@ -92,6 +93,13 @@ describe("readMapoAiStatus", () => {
 
     expect(older?.links).toBeUndefined();
     expect(older?.limits?.linksPerUserPerMinute).toBe(0);
+  });
+
+  it("reads no media from a gateway whose limits do not name them", () => {
+    const { mediaPerSource: _, ...olderLimits } = STATUS.limits;
+    const older = readMapoAiStatus({ ...STATUS, limits: olderLimits });
+
+    expect(older?.limits?.mediaPerSource).toBe(0);
   });
 
   it("reads the storage an admin is told about", () => {

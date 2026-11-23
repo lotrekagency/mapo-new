@@ -18,6 +18,7 @@ import { accessRuleOption } from "./access";
 import type { MapoAiOptions } from "./index";
 import {
   MAPO_AI_LINK_READER,
+  MAPO_AI_MEDIA_READER,
   MAPO_AI_READER_IDS,
 } from "./runtime/server/readers/registry";
 import {
@@ -198,12 +199,15 @@ export default defineNuxtModule<MapoAiOptions>({
         return [id, { ...enabled, apiKey: written ?? "" }];
       }),
     );
-    // Every reader of Mapo has its place, and so do links, so the
-    // environment can turn one off at runtime (`NUXT_MAPO_AI_READERS_XLSX=false`,
-    // `NUXT_MAPO_AI_READERS_LINK=false`).
+    // Every reader of Mapo has its place, and so do links and the media of
+    // sources, so the environment can turn one off at runtime
+    // (`NUXT_MAPO_AI_READERS_XLSX=false`, `NUXT_MAPO_AI_READERS_LINK=false`,
+    // `NUXT_MAPO_AI_READERS_MEDIA=false`).
     const readers = {
       ...Object.fromEntries(
-        [...MAPO_AI_READER_IDS, MAPO_AI_LINK_READER].map((id) => [id, true]),
+        [...MAPO_AI_READER_IDS, MAPO_AI_LINK_READER, MAPO_AI_MEDIA_READER].map(
+          (id) => [id, true],
+        ),
       ),
       ...run.readers,
     };

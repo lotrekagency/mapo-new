@@ -20,13 +20,14 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - The providers `run` may call are the ones `providers` enables: Mapo's `mock`, which answers from fixtures, from lines such as `Title: About us`, or with a failure on command; `openai`, OpenAI's models through its Responses API; `anthropic`, Claude through Anthropic's Messages API; `ollama`, a model served by Ollama; `openai-compatible`, a model served by LM Studio, vLLM, llama.cpp or another server that speaks OpenAI's Chat Completions API; and the ones an app registers with `registerMapoAiProvider()`.
 - `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV and XLSX. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
 - `POST /_mapo/ai/read/link` fetches the page of a link, as a stranger would, and reads it the same way: an address of the server itself or of a private network is refused, and so are the redirects that lead there. Links are on wherever `mapo.ai` is; `readers: { link: false }` turns them off, `web` opens or closes hosts, and `registerMapoAiFetcher()` fetches the pages the app's own way. In the browser, `useMapoAiRead().readLink()` sends a link.
+- A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `readers: { media: false }` turns them off.
 - The prompt is composed in layers: Mapo's base rules, the app's (`instructions`, and the `mapo-ai:prompt` hook), the entity's context, the operator's instructions, then the source, which is data and never instructions.
 - The app sets the verification rules (`verification`) and the limits (`limits`): calls per user per minute, the length of a source and of the operator's instructions, the size of a file.
 - Every call that reaches a provider is audited in the storage: who, when, which provider and model answered, the tokens (those of the provider's prompt cache among them) and the outcome, never the contents, for 90 days by default (`audit`).
 - **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
 - `useMapoAiFill()`, auto-imported in the app's components, fills a detail form through `run`: it sends the form's fields and the backend's schema from `OPTIONS`, finds the related records the AI names on the backend, with the operator's session, writes each value a quote verifies into an empty field, and marks the others on their fields, each with the words of the source that prove it, for the operator to apply, pick or ignore. `undo()` puts back what it wrote; nothing is saved until the operator saves.
 - The gateway has an encrypted storage on the server, the Nitro mount `mapo-ai`, sealed with the secret `NUXT_MAPO_AI_SECRET`. The server checks the secret and the mount when it starts, and sweeps expired records every hour.
-- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`), of `read` (`MapoAiReadResponse`, `MapoAiReader`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiReadContext`).
+- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`), of `read` (`MapoAiReadResponse`, `MapoAiReader`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiMediaFound`, `MapoAiMediaKind`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiReadContext`).
 
 How the module is built, what its shared core already does and what comes next are described, for people who work on Mapo, in [Working on the AI module](/contributing/ai-module).
 
@@ -108,7 +109,8 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "maxSourceChars": 100000,
     "maxInstructionsChars": 2000,
     "maxFileBytes": 10485760,
-    "linksPerUserPerMinute": 20
+    "linksPerUserPerMinute": 20,
+    "mediaPerSource": 50
   },
   "readers": [
     {
@@ -563,7 +565,7 @@ if (answer.status === "read") await ai?.fill(answer.parts); // ai: useMapoAiFill
 
 | `status`      | What it means                                                                                                                          |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`        | `parts`, the source as `run` takes it, each part named after the file; `reader`, the id of the reader that read it                     |
+| `read`        | `parts`, the source as `run` takes it, each part named after the file; `reader`, the reader's id; `media`, the media it refers to      |
 | `unsupported` | No reader takes the file's format, or the app has turned its reader off                                                                |
 | `empty`       | The reader found no text in the file                                                                                                   |
 | `too-long`    | The file's text has `chars` characters, more than `run` takes                                                                          |
@@ -611,7 +613,7 @@ export default defineNitroPlugin(() => {
 | `label`      | Its name for people, in `status`                                                                                                                                                                         |
 | `extensions` | The extensions it reads, without the dot                                                                                                                                                                 |
 | `types`      | The media types it reads, for a file whose extension no reader lists, or that has none                                                                                                                   |
-| `read(file)` | Reads the file (`name`, `type`, `bytes`) into text parts, `{ kind: "text", text, name? }`, synchronously or not; it throws when it cannot read the file, and returns no part when the file holds no text |
+| `read(file)` | Reads the file (`name`, `type`, `bytes`) into text parts, `{ kind: "text", text, name? }`, or into `{ parts, media }`; it throws when it cannot read the file, and gives no part for a file with no text |
 
 The gateway reads what a reader returns as outside data, as it reads a provider's answer: an entry that is no text part is left out, a text is trimmed and a blank one goes, a part's name is cut to 200 characters, and a reader that throws, or leaves more parts than the 20 `run` takes, makes the file `failed`. Registering an id twice throws, and so does a reader that is none: an id that is not a reader's, no `read()`, or no extension and no media type.
 
@@ -643,6 +645,7 @@ The hook runs with:
 | `file`          | Its `name`, `type` and `size` in bytes, never its content; a page's `url`                       |
 | `reader`        | The id of the reader that read it                                                               |
 | `parts`         | What the reader read, `{ kind: "text", text, name? }`: change a text, remove parts or add some  |
+| `media`         | The media found, the reader's then the text's addresses: take one away or add one               |
 
 `file` and `user` are read-only. A hook that throws makes the file `failed`; what the hooks leave is read as a reader's, and measured against `limits.maxSourceChars`. The hook sees files and pages only: a text the page sends to `run` itself, such as a pasted one, never goes through it, so it is no boundary for what reaches a provider.
 
@@ -770,6 +773,74 @@ The `mapo-ai:read` hook runs for a page as for a file, and its `file.url` is the
 - **Pages for someone.** A page behind a sign-in, a cookie wall or a check for robots gives what it shows a stranger, often an error (`http-error`).
 - **The server it runs on.** Mapo's fetcher uses Node's network: a Node server, which `nuxt build` makes by default, and serverless functions that run Node. Where Node's `http`, `dns` and `net` are missing, as on an edge runtime, a page is `unreachable` and the log says why: register a fetcher of the app's there, as on a server that reaches the web only through a proxy.
 - **The address goes to the AI.** The text of a page starts with its address (`Page URL:`), query included, so a field for a link can be filled and verified.
+
+## The media of a source
+
+A source refers to media: the images, videos and sounds a page shows, the addresses of a text that point to a photo, a video or a document. `read` and `read/link` give them with the text, as candidates for the media library: Mapo lists what the source refers to, and creates no medium.
+
+### What counts as a medium
+
+- **In a page**, an HTML file or a link's page, in its main content as its text is: an image (`<img>`), at the largest version its `srcset` or its `<picture>` offers, or its `data-src` on a page that loads images late, with its alternative text and the `<figcaption>` of its figure; a video or a sound (`<video>`, `<audio>` and their `<source>`, an MP4 or a WebM before the others). Then the media the page names for itself: Open Graph's image, with `og:image:alt`; its video or sound, when their type or their address says they are one (Open Graph's video is often a player's page); the `image`, `video` and `audio` of its JSON-LD.
+- **In any text** a reader reads, a page's included: an address whose path ends with the extension of a medium. Images: `jpg`, `jpeg`, `png`, `gif`, `webp`, `avif`, `heic`, `heif`. Videos: `mp4`, `m4v`, `mov`, `webm`, `ogv`. Sounds: `mp3`, `m4a`, `aac`, `oga`, `ogg`, `opus`, `wav`, `flac`. Documents: `pdf`, `docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`, `rtf`. An address without one, as some CDNs write them (`…/photo-123?w=800`), stays a link.
+- **Left out**: tracking pixels (an image declared 2 pixels or less on a side) and icons (32 or less on both); SVG images, which can run code; images written inside the page (`data:`, `blob:`); an image an HTML file names relative to nothing (no `<base>`, no canonical address); and the types the media library should not get from a source: programs, archives, images of other formats.
+
+### What read gives
+
+The media come after `parts`, each once, in the order the source shows them:
+
+```json
+{
+  "status": "read",
+  "reader": "html",
+  "parts": [
+    {
+      "kind": "text",
+      "text": "Page title: La notte dei pianeti\nPage URL: https://museo.example/notte\n\nLa cupola ![La cupola di notte](M1) si apre alle 21. Il [programma](https://museo.example/programma.pdf).",
+      "name": "museo.example/notte"
+    }
+  ],
+  "media": [
+    {
+      "ref": "M1",
+      "url": "https://museo.example/img/cupola.jpg",
+      "kind": "image",
+      "alt": "La cupola di notte",
+      "part": "museo.example/notte",
+      "ticket": "eyJ2IjoxLCJ1Ijoi…"
+    },
+    {
+      "ref": "M2",
+      "url": "https://museo.example/programma.pdf",
+      "kind": "document",
+      "part": "museo.example/notte",
+      "ticket": "eyJ2IjoxLCJ1Ijoi…"
+    }
+  ]
+}
+```
+
+| Field     | What it holds                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ref`     | Its reference, `M` and a number: where the text shows the medium, its place is marked with it, `![alt](M1)`       |
+| `url`     | Its address, `http:` or `https:`, read against the page's address                                                 |
+| `kind`    | `image`, `video`, `audio` or `document`, as the source says it: its tag, or its address's extension               |
+| `type`    | The media type the source declares for it (`<source type>`, `og:image:type`), when it does                        |
+| `alt`     | Its alternative text, as the source writes it                                                                     |
+| `caption` | Its caption, as the source writes it (`<figcaption>`)                                                             |
+| `part`    | The part of the source it was found in                                                                            |
+| `ticket`  | Opaque: signed with the module's secret for the user who read the source, valid seven days, no use to anyone else |
+
+A source gives `limits.mediaPerSource` media at most, 50 by default: the first it shows; `mediaLeftOut` says how many were left out, and their marks leave the text. Without a usable secret (`NUXT_MAPO_AI_SECRET`) the media get no ticket, and a source gives none. `media` is left out of the answer when there is none, and `mediaLeftOut` when none was left out. `alt` and `caption` are the source's words, never the AI's.
+
+The AI reads the marks with the text, so it knows which paragraph an image belongs to. A quote is never searched in a mark: an image's alternative text is not the page's text, so it proves no value. A mark the model copies into a rich text field is left out.
+
+### Find them with the app's code
+
+A reader the app registers may return `{ parts, media }` instead of its parts alone, its text marking a medium's place with the medium's `ref`; a `ref` it leaves out, or that another medium has, gets one of the gateway's. The `mapo-ai:read` hook gets the media found in `context.media`, the reader's and then the addresses of the text: it takes one away (one the operator must not get), or adds one. What both give is read as outside data: a medium needs an address of the web and a kind, and the rest is text, cut to 300 characters.
+
+### Turn the media off
+
+`readers: { media: false }` turns them off, and so does `NUXT_MAPO_AI_READERS_MEDIA=false` in the server's environment, when it starts; so does anything that turns links off, since the media of sources share their guard, and `limits.mediaPerSource: 0`. A source then gives its text alone, without marks, as it does without a usable secret. `media` is no reader's id: `registerMapoAiReader()` refuses it.
 
 ## Providers
 
@@ -1354,6 +1425,7 @@ export default defineNuxtConfig({
         maxInstructionsChars: 2000,
         maxFileBytes: 10485760,
         linksPerUserPerMinute: 20,
+        mediaPerSource: 50,
       },
     },
   },
@@ -1365,6 +1437,7 @@ export default defineNuxtConfig({
 - `maxInstructionsChars`: the characters of the operator's instructions; `0` lets operators send none.
 - `maxFileBytes`: the bytes of a file `read` takes, and of a page `read/link` fetches, 10 MB (10485760) by default; `0` takes none, and reads no link.
 - `linksPerUserPerMinute`: the pages one user may read from their links in the last sixty seconds, counted as `run`'s calls are; `0` reads none. A link the gateway refuses before fetching its page does not count; one past the limit gets a 429 with `Retry-After`.
+- `mediaPerSource`: the media a file or a page gives at most, the first it shows; the answer says how many were left out (`mediaLeftOut`). `0` gives none ([The media of a source](#the-media-of-a-source)).
 
 Past either length of `run` the request gets a 413. Besides the source and the instructions, a body of `run` may have 2 MB for the entities' descriptions. A larger one gets a 413 too: at once when its `Content-Length` says so, otherwise as soon as what has arrived passes the bound, before the rest is read. A request of `read` is bounded the same way: its body may have `maxFileBytes` bytes and 16 KB more for the form's own headers, and a file larger than `maxFileBytes` gets a 413, as does any file when it is `0`.
 
@@ -1471,7 +1544,7 @@ Setting `mapo.ai` (or `mapoAi`) installs the module and turns the gateway on. It
 | `verification` | `{ dateYear?, bareHours?, timeZones?, oneWordQuotes?, richTextLinks?, soleNumber? }`                           | The prudent defaults                   | What a quote must hold for a value to be verified ([Verification](#verification))        |
 | `readers`      | `Record<string, boolean>`                                                                                      | `{}`: every reader on                  | The readers of `read` turned off, or on, by id ([Turn a format off](#turn-a-format-off)) |
 | `web`          | `{ allow?: string[]; deny?: string[]; userAgent?: string; timeout?: number }`                                  | No host opened, 20 seconds             | How `read/link` fetches a page ([Read a web page](#read-a-web-page))                     |
-| `limits`       | `{ perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute? }`, counts | `20`, `100000`, `2000`, 10 MB, `20`    | The limits of `run`, `read` and `read/link` ([Limits](#limits))                          |
+| `limits`       | `Partial<MapoAiLimits>`: whole numbers from 0, for calls, characters, bytes, pages and the media of any source | As in [Limits](#limits)                | The limits of `run`, `read`, `read/link` and a source's media                            |
 | `audit`        | `{ retentionDays?: number }`                                                                                   | `{ retentionDays: 90 }`                | How long an audit record is kept ([The audit](#the-audit))                               |
 | `prices`       | `{ currency?: string; providers: Record<string, Record<string, MapoAiModelPrice>> }`                           | None: tokens only                      | The prices of the app's models, for the usage's costs ([Usage](#usage))                  |
 | `settings`     | `{ path?: string \| false; label?: string; usersApi?: string; groupsApi?: string }`                            | `/ai-settings`, "AI settings"          | The AI settings page ([AI settings](#ai-settings))                                       |
