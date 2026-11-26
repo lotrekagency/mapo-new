@@ -177,7 +177,7 @@ A filled value is **verified** when a quote the model gives is found in the sour
 
 ### Finding a quote
 
-A quote is searched as whole words, once the differences a copy brings are evened out: case, Unicode forms, typographic quotes and dashes, runs of spaces, and the words a PDF splits at the end of a line. A quote that skips words with `...` is found when each of its parts is, in order. It needs at least two words or numbers, or one word that the source writes only once: `impilabile` can be found, `il` never.
+A quote is searched as whole words, once the differences a copy brings are evened out: case, Unicode forms, typographic quotes and dashes, runs of spaces, the borders of a table's cells (`|`, as the readers of sheets write a row), and the words a PDF splits at the end of a line. Without the borders a quote that takes two cells of a row was found only when the model copied the `|` too, so a value a sheet repeats in one word (a category, a status) could hardly be verified. A quote that skips words with `...` is found when each of its parts is, in order. It needs at least two words or numbers, or one word that the source writes only once: `impilabile` can be found, `il` never.
 
 ### What a found quote must hold
 

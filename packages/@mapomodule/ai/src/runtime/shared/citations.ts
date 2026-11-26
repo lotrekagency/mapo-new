@@ -2,8 +2,8 @@
  * Finding a quote of the AI in the source, and a value in a quote.
  *
  * Text is compared after the differences a copy may bring: case, Unicode
- * forms, typographic quotes, dashes and spaces, and the words a PDF splits
- * at the end of a line. Dates, times and links are read from the quote as
+ * forms, typographic quotes, dashes and spaces, the borders of a table's
+ * cells, and the words a PDF splits at the end of a line. Dates, times and links are read from the quote as
  * the source writes them.
  */
 import { markdownToText } from "./markdown";
@@ -15,6 +15,9 @@ const PLAIN_FORMS: readonly [RegExp, string][] = [
   [/[\u2010-\u2015\u2212]/g, "-"],
   [/\u2026/g, "..."],
   [/\u00AD/g, ""],
+  // A table's cell borders, as the readers of sheets write them: a quote
+  // across cells is found whether the AI copies them or not.
+  [/\|/g, " "],
 ];
 
 function plainForms(text: string): string {
@@ -30,7 +33,8 @@ function collapse(text: string): string {
 
 /**
  * Text as it is compared: Unicode compatibility forms, plain quotes and
- * dashes, one space for any run of white space, lower case.
+ * dashes, a space for a cell's border (`|`), one space for any run of
+ * white space, lower case.
  */
 export function normalizeText(text: string): string {
   return collapse(plainForms(text));

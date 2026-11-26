@@ -23,6 +23,34 @@ describe("normalizeText", () => {
   it("drops soft hyphens and reads compatibility forms", () => {
     expect(normalizeText("re­stauro ﬁne")).toBe("restauro fine");
   });
+
+  it("reads a table's cell borders as spaces", () => {
+    expect(normalizeText("| Notte | Milano |")).toBe("notte milano");
+  });
+});
+
+describe("isQuoted — a sheet's cells", () => {
+  // As the readers of CSV and Excel files write a sheet.
+  const readings = searchableSource(
+    [
+      "| Title | City | Status |",
+      "| --- | --- | --- |",
+      "| Notte bianca | Milano | Published |",
+      "| Jazz | Roma | Draft |",
+    ].join("\n"),
+  );
+
+  it.each([
+    ["across cells, without their borders", "Notte bianca Milano"],
+    ["across cells, with their borders", "Notte bianca | Milano | Published"],
+    ["of one row's two cells", "Roma Draft"],
+  ])("finds a quote %s", (_case, quote) => {
+    expect(isQuoted(readings, quote, "unique")).toBe(true);
+  });
+
+  it("does not join the last cell of a row with the first of the next as one word", () => {
+    expect(isQuoted(readings, "PublishedJazz", "unique")).toBe(false);
+  });
 });
 
 describe("isQuoted", () => {
