@@ -404,6 +404,11 @@ function configBlock(answers: AiSetupAnswers): string {
       '      settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" }, // adjust: your backend\'s users and groups, which the admins search',
     );
   }
+  if (answers.wants?.includes("media")) {
+    lines.push(
+      "      // mediaFolder: 12, // the id of the media library's folder for Magic Fill's uploads; the root without it",
+    );
+  }
   if (answers.magicFill === "own-panel") {
     lines.push("      magicFill: false, // the app's own panel instead");
   }
@@ -536,9 +541,14 @@ function formsSection(answers: AiSetupAnswers): string {
       "- **Pages without it**: `definePageMeta({ magicFill: false })`; `{ magicFill: { evidence: false } }` asks the AI for no quotes, so every value waits.",
     );
   }
+  if (answers.wants?.includes("media")) {
+    lines.push(
+      "- **Media**: Magic Fill proposes a source's media for the `media`, `media-m2m` and `enhanced-media` fields and the images of rich text, and uploads those the operator applies with uikit's media manager: its endpoints (`mapo.uikit.media.endpoints`), and the users' permissions to add and delete on its model (`mapo.uikit.media.permissionsModel`). A medium the library holds from the same address is reused. `mapo.ai.mediaFolder` names the folder of the uploads.",
+    );
+  }
   lines.push(
     "- **Drafts**: on a `MapoDetail` with `draft`, the session comes back after a reload, with Restore.",
-    '- **The fields** take an `ai` option:\n\n  ```ts\n  { key: "excerpt", type: "textarea", label: "Excerpt", ai: { hint: "One or two sentences, in the source\'s own words." } },\n  { key: "internal_notes", type: "textarea", label: "Internal notes", ai: { exclude: true } },\n  { key: "contact", type: "fks", label: "Contact", attrs: { endpoint: "/api/users/", itemText: "email" }, ai: { list: false } },\n  ```\n\n  `hint` guides the model; `exclude` keeps the field from the AI; `list: false` never lists a relation\'s records for it, which then searches the name it reads. Fields named as secrets, read-only fields and media stay out by themselves.',
+    '- **The fields** take an `ai` option:\n\n  ```ts\n  { key: "excerpt", type: "textarea", label: "Excerpt", ai: { hint: "One or two sentences, in the source\'s own words." } },\n  { key: "internal_notes", type: "textarea", label: "Internal notes", ai: { exclude: true } },\n  { key: "contact", type: "fks", label: "Contact", attrs: { endpoint: "/api/users/", itemText: "email" }, ai: { list: false } },\n  ```\n\n  `hint` guides the model; `exclude` keeps the field from the AI; `list: false` never lists a relation\'s records for it, which then searches the name it reads. Fields named as secrets, read-only fields and files stay out by themselves.',
   );
   return lines.join("\n");
 }

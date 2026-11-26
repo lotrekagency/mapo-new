@@ -74,8 +74,8 @@ export const AI_QUESTIONS: AiQuestion[] = [
       {
         label: "Texts, web pages, Markdown, CSV, Excel, JSON",
         detail:
-          "Mapo reads them all: pasted, attached or given as links in Magic Fill's panel.",
-        pass: 'wants: ["files", "links"]',
+          "Mapo reads them all: pasted, attached or given as links in Magic Fill's panel; the images and videos they refer to are proposed for the media fields.",
+        pass: 'wants: ["files", "links", "media"]',
         recommended: true,
       },
       {
@@ -236,7 +236,7 @@ export const AI_QUESTIONS: AiQuestion[] = [
     id: "forms",
     round: 3,
     question: "Where does Magic Fill show, and what must the AI never see?",
-    why: "Magic Fill is on every detail page by default. Fields named as secrets, read-only fields and media never reach the AI; others are kept out with `ai: { exclude: true }`. Rules the AI must always follow, such as the city or the tone, go in `instructions`.",
+    why: "Magic Fill is on every detail page by default. Fields named as secrets, read-only fields and files never reach the AI, and a media field only picks among the source's media, never by itself; others are kept out with `ai: { exclude: true }`. Rules the AI must always follow, such as the city or the tone, go in `instructions`.",
     fills: ["magicFill", "instructions", "wants"],
     options: [
       {

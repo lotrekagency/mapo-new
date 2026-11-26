@@ -96,6 +96,10 @@ describe("matchRecipes", () => {
     ["get the images a web page shows for the media library", "ai-media"],
     ["remove the exif and gps metadata of a photo", "ai-media"],
     ["scan the media the AI gateway fetches with an antivirus", "ai-media"],
+    [
+      "upload the images the AI picks into a folder of the media library",
+      "ai-media",
+    ],
     ["assign a different openai key to the editors group", "ai-keys"],
     ["let an operator use their own personal token for the AI", "ai-keys"],
     ["add a settings page for the AI to my backoffice", "ai-settings"],

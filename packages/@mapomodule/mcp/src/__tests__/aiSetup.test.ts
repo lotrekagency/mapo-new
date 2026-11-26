@@ -119,6 +119,17 @@ describe("mapo_ai_setup: the plan", () => {
     expect(output).toContain("magicFill: false");
   });
 
+  it("says what the media of a source need: uikit's media manager, its permissions and the folder", () => {
+    const output = run({ wants: ["fill-record", "media"] });
+
+    expect(output).toMatch(/media fields \| \*\*Yes, out of the box\*\*/);
+    expect(output).toContain("// mediaFolder: 12,");
+    expect(output).toContain("`mapo.uikit.media.endpoints`");
+    expect(output).toContain("`mapo.uikit.media.permissionsModel`");
+    // Without the need, neither the folder nor the media manager.
+    expect(run({ wants: ["fill-record"] })).not.toContain("mediaFolder");
+  });
+
   it("names the environment's variables, never with a value", () => {
     const output = run({ providers: ["openai", "anthropic", "own"] });
 

@@ -112,6 +112,7 @@ export const AI_TOPICS: AiTopic[] = [
   },
   fromRecipe("ai-read-files", "Sources"),
   fromRecipe("ai-read-links", "Sources"),
+  fromRecipe("ai-media", "Sources"),
   fromRecipe("ai-readers", "Sources"),
   fromRecipe("ai-providers", "Providers and models"),
   {
@@ -232,6 +233,7 @@ export const AI_NEED_IDS = [
   "extract-records",
   "files",
   "links",
+  "media",
   "web-search",
   "pdf-images",
   "own-format",
@@ -303,6 +305,13 @@ export const AI_NEEDS: AiNeed[] = [
     topics: ["ai-read-links"],
   },
   {
+    id: "media",
+    need: "Put the images, videos and documents of a source into the record's media fields",
+    verdict: "ready",
+    how: "Magic Fill proposes the media a source refers to (a page's images and videos, the addresses of photos in a text, the operator's own image files) for the `media`, `media-m2m` and `enhanced-media` fields and the images of rich text; each waits for the operator. Apply reuses the medium the app's media library holds from the same address, or uploads the one the gateway checked and cleaned, after one confirmation, into `mapo.ai.mediaFolder`. It needs uikit's media manager, and the users' permissions to add media (and to delete them, for the cleaning after Undo all).",
+    topics: ["ai-media", "ai-magic-fill"],
+  },
+  {
     id: "web-search",
     need: "Search the web for the source",
     verdict: "not-yet",
@@ -341,7 +350,7 @@ export const AI_NEEDS: AiNeed[] = [
     id: "exclude-fields",
     need: "Keep some fields away from the AI",
     verdict: "ready",
-    how: "`ai: { exclude: true }` on the field, or `x-mapo-ai` in the backend's schema. Fields named as secrets (Mapo's words, `mapo.ai.secretWords`, the admins' own), read-only fields and media are left out by themselves.",
+    how: "`ai: { exclude: true }` on the field, or `x-mapo-ai` in the backend's schema. Fields named as secrets (Mapo's words, `mapo.ai.secretWords`, the admins' own), read-only fields and files are left out by themselves; a media field only picks among the media of the source, and always waits.",
     topics: ["ai-field-options", "prepare-fields"],
   },
   {
