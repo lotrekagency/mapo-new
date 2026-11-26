@@ -234,6 +234,16 @@ export interface UploadedFile {
   name: string;
   type: string;
   size: number;
+  /** Its bytes, which `/media-files/<id>/<name>` serves. */
+  bytes: Uint8Array;
+}
+
+/** The bytes of the files uploaded since the server started, by medium. */
+const uploadedFiles = new Map<number, UploadedFile>();
+
+/** The file uploaded for a medium, while the server runs. */
+export function uploadedFileOf(id: number): UploadedFile | undefined {
+  return uploadedFiles.get(id);
 }
 
 /**
@@ -259,6 +269,7 @@ export async function readMediaWrite(
     name: upload.filename ?? "upload",
     type: upload.type ?? "application/octet-stream",
     size: upload.data.length,
+    bytes: new Uint8Array(upload.data),
   };
   return { data, file };
 }
@@ -284,17 +295,24 @@ export function getExplorer(opts: {
   folder?: number | null;
   search?: string;
   mime?: string | null;
+  /** The whole library, every folder, as `findMedia()` of uikit asks (`all`). */
+  all?: boolean;
 }) {
   const { page = 1, pageSize = 20, folder = null, search, mime } = opts;
 
-  let items = mockMediaItems.filter((m) => m.folder === folder);
+  let items = opts.all
+    ? [...mockMediaItems]
+    : mockMediaItems.filter((m) => m.folder === folder);
 
+  // The search reads the title, the alternative text, the description and
+  // the file's name, so Magic Fill finds a medium it uploaded from the same
+  // address (its name, then the line `Source: <address>`).
   if (search) {
     const q = search.toLowerCase();
-    items = items.filter(
-      (m) =>
-        m.title.toLowerCase().includes(q) ||
-        m.alt_text.toLowerCase().includes(q),
+    items = items.filter((m) =>
+      [m.title, m.alt_text, m.description, m.name ?? "", m.file].some((text) =>
+        text.toLowerCase().includes(q),
+      ),
     );
   }
   if (mime) {
@@ -318,7 +336,9 @@ export function getExplorer(opts: {
   };
 }
 
-// The mock stores no bytes: an upload is shown with a placeholder image.
+// A write without a file is shown with a placeholder image; an upload keeps
+// its bytes in memory, served at /media-files/<id>/<name> while the server
+// runs (server/routes/media-files).
 const placeholderUrl = () => `https://picsum.photos/seed/${Date.now()}/400/300`;
 
 export function addMediaItem(
@@ -339,6 +359,11 @@ export function addMediaItem(
   };
   applyMediaWrite(item, data);
   item.folder = data.folder ? parseInt(String(data.folder), 10) : null;
+  if (file) {
+    uploadedFiles.set(item.id, file);
+    item.name = file.name;
+    item.file = `/media-files/${item.id}/${encodeURIComponent(file.name)}`;
+  }
   mockMediaItems.push(item);
   return item;
 }
@@ -355,7 +380,11 @@ export function updateMediaItem(
     // A replacement keeps the URL only when asked to (`maintain_url` from the
     // default adapter, `same_url` from Camomilla's), like the real backends.
     const keepUrl = Boolean(data.maintain_url ?? data.same_url);
-    if (!keepUrl) existing.file = placeholderUrl();
+    uploadedFiles.set(existing.id, file);
+    existing.name = file.name;
+    if (!keepUrl) {
+      existing.file = `/media-files/${existing.id}/${encodeURIComponent(file.name)}`;
+    }
     existing.mime_type = file.type;
     existing.size = file.size;
   }
@@ -367,6 +396,7 @@ export function deleteMediaItem(id: number): boolean {
   const idx = mockMediaItems.findIndex((m) => m.id === id);
   if (idx === -1) return false;
   mockMediaItems.splice(idx, 1);
+  uploadedFiles.delete(id);
   return true;
 }
 

@@ -129,11 +129,23 @@ export const LIBRARY = {
   },
 };
 
+/** The museum's page of public/ai-files/media/, in its own words. */
+export const MUSEUM = {
+  title: "La notte della cupola",
+  opening: "Sabato 16 gennaio la cupola dell'osservatorio si apre alle 21.",
+};
+
 /**
  * The sources the Magic Fill page of blocks offers the mock
  * (app/pages/ai/magic-fill-blocks/[id].vue).
  */
 export const AI_PAGE_MOCK_SAMPLES: AiSample[] = [
+  {
+    label: "Museum media",
+    description:
+      "Fixture museum-media, for /ai/magic-fill-blocks/new: paste it, and give the link http://localhost:3000/ai-files/media/museo.html in Web pages. The AI picks the page's media for the cover, the gallery, the video, the intro's image and a hero block's image; none goes in by itself. The banner shows each with its thumbnail and state: the gallery's photo that is a page is refused. Apply selected asks once, uploads each medium once into the media library, with the page's words, and puts them in the fields; Undo all offers to delete them. A second session on another new page finds them in the library, from the same address, and uploads nothing.",
+    text: "#mock:fixture=museum-media",
+  },
   {
     label: "Library update",
     description:

@@ -13,6 +13,15 @@
 // - Apply selected with some items unticked: the list's proposal is used,
 //   and Restore on the list takes the added items back, with the proposal;
 // - /ai/magic-fill-blocks/new: a new page, whose lists start empty.
+// - The media of a source, on /ai/magic-fill-blocks/new: paste the sample
+//   Museum media and give the museum's link in Web pages. The AI picks the
+//   page's media for the cover, the gallery, the video, the intro's image
+//   and a hero block's image; each waits, with its thumbnail in the
+//   banner, and the photo that is a page is refused. Apply selected asks
+//   once and uploads them into the mock library's "Website images"
+//   (mapo.ai.mediaFolder), each once, which keeps their bytes while the
+//   server runs; Undo all offers to delete them. A second new page finds
+//   them in the library by their file's name and the line Source: <url>.
 import { AI_PAGE_MOCK_SAMPLES } from "#shared/aiPageSamples";
 import {
   AI_PAGE_FIELDS,

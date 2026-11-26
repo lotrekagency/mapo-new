@@ -98,6 +98,10 @@ export default defineNuxtConfig({
       // (public/ai-files/media/). Another port:
       // NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
       ...(isDevelopment ? { web: { allow: ["localhost:3000"] } } : {}),
+      // Magic Fill uploads a source's media into "Website images" of the mock
+      // library (server/api/media/_store.ts) at first; the operator picks
+      // another folder for a session.
+      mediaFolder: 1,
     },
 
     uikit: {

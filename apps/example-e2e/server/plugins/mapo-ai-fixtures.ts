@@ -10,7 +10,7 @@
 // source comes back to check, one that breaks a rule of its field comes
 // back discarded. The sources are in shared/aiArticleSamples.ts.
 import { NO_SOURCE, NOTE, RELEASE, UPDATE } from "#shared/aiArticleSamples";
-import { LIBRARY } from "#shared/aiPageSamples";
+import { LIBRARY, MUSEUM } from "#shared/aiPageSamples";
 
 /** Every field of the article form (app/utils/aiArticleForm.ts), empty. */
 const EMPTY = {
@@ -201,6 +201,39 @@ export default defineNitroPlugin(() => {
           ],
         },
         evidence: [],
+      },
+    },
+    {
+      // The museum's page (public/ai-files/media/museo.html), given as a
+      // link in Magic Fill's panel beside this fixture's mark, for the
+      // media of a source (/ai/magic-fill-blocks/new). The page gives its
+      // media in order: M1 cupola.jpg, M2 telescopio.png, M3 the HEIC, M4
+      // a star, M5 the video, M6 and M7 the PDFs, M8 a page named .jpg. The
+      // AI picks a medium by its reference, never verified, so each value
+      // waits: the cover, a gallery with the photo that is no image (the
+      // checks refuse it), the video, the intro's image where the page
+      // shows it, and the image of a hero block.
+      name: "museum-media",
+      answer: {
+        values: {
+          title: MUSEUM.title,
+          intro: `${MUSEUM.opening}\n\n![La cupola di notte](M1)`,
+          cover: "M1",
+          gallery: ["M1", "M2", "M8"],
+          video: "M5",
+          blocks: [
+            {
+              _template: "hero",
+              hero_title: MUSEUM.title,
+              hero_image: "M2",
+              evidence: [quote("hero_title", MUSEUM.title)],
+            },
+          ],
+        },
+        evidence: [
+          quote("title", MUSEUM.title),
+          quote("intro", MUSEUM.opening),
+        ],
       },
     },
     {
