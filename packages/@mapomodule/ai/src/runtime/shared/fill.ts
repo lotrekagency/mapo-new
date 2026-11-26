@@ -29,6 +29,7 @@ import type {
   MapoAiUsage,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { mediaPlaceholdersOf } from "./media";
 import {
   hasFoundRelation,
   isExactMatch,
@@ -651,9 +652,17 @@ function actionOf(
     isResolved || isItemList(outcome) || hasFoundRelation(relations);
   if (!canWrite) return "manual";
   // Only into an empty field: a list's items are no exception. A record
-  // found under another name, or not found, waits.
+  // found under another name, or not found, waits; so does rich text that
+  // shows media of the source, which the operator uploads first.
+  const holdsMedia =
+    typeof outcome.value === "string" &&
+    mediaPlaceholdersOf(outcome.value).length > 0;
   const isDirect =
-    outcome.verified && !field.holdsValue && field.shown && isResolved;
+    outcome.verified &&
+    !field.holdsValue &&
+    field.shown &&
+    isResolved &&
+    !holdsMedia;
   return isDirect ? "apply" : "confirm";
 }
 

@@ -34,6 +34,7 @@ import type {
   AiField,
   AiValueKind,
 } from "./entity";
+import type { MapoAiMediaKind } from "./media";
 
 // ─── The contract ────────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ import type {
  * since the gateway compiles it, but every provider receives one
  * (`request.contract`), an app's own included.
  */
-export const AI_CONTRACT_FORMAT_VERSION = 2;
+export const AI_CONTRACT_FORMAT_VERSION = 3;
 
 /**
  * How a relation field is answered: `choice`, one id among a short list of
@@ -77,6 +78,30 @@ export interface AiContractField extends Omit<AiField, "items"> {
   items?: AiContractItems;
   /** For a field of a templated item: the key of the template it belongs to. */
   template?: string;
+  /**
+   * For rich text, when the source gives media: the references whose marks
+   * (`![alt](M3)`) the text may keep where the source shows the medium.
+   */
+  marks?: string[];
+}
+
+/**
+ * A medium of the source, as the AI knows it: its reference, its kind and
+ * what the source says of it, never its address. A media field picks one
+ * by its reference; rich text keeps one where the source shows it.
+ */
+export interface AiContractMedium {
+  /** Its reference: `M` and a number, as its mark writes it (`M3`). */
+  ref: string;
+  kind: MapoAiMediaKind;
+  /** Its alternative text, as the source writes it. */
+  alt?: string;
+  /** Its caption, as the source writes it. */
+  caption?: string;
+  /** The part of the source it was found in. */
+  part?: string;
+  /** The name of its file, from its address. */
+  name?: string;
 }
 
 /**
@@ -147,6 +172,8 @@ interface AiContractBase {
 export interface AiFillContract extends AiContractBase {
   task: "fill";
   entity: AiContractEntity;
+  /** The media of the source the answer may name, when it gives some. */
+  media?: AiContractMedium[];
 }
 
 /** Extract every record a source describes, of one or more entities: Import AI. */
@@ -184,6 +211,12 @@ export interface AiContractSource {
    * gets them: its records stay away from the AI.
    */
   relationChoices?: Readonly<Record<string, readonly AiChoice[]>>;
+  /**
+   * The media of the source: a media field picks one of those it takes, by
+   * kind; rich text may keep their marks. Build the entity with their kinds
+   * (`mediaKinds`), or its media fields are left alone.
+   */
+  media?: readonly AiContractMedium[];
   /** Ask for quotes from the source. Default `true`. */
   evidence?: boolean;
 }
@@ -295,6 +328,7 @@ const KIND_RULES: Readonly<Record<AiValueKind, string>> = {
   choice:
     "One of the listed values; empty when the source's value is none of them.",
   relation: "",
+  media: "",
   coordinates:
     'The point as "latitude, longitude" in decimal degrees with a dot, such as "45.4642, 9.1900", only when the source writes both numbers: never work them out from an address or a place name.',
   list: "One item for each one the source gives, in its order.",
@@ -338,8 +372,9 @@ function stepRule(step: number, kind: AiValueKind): string | undefined {
 function constraintRules(field: AiContractField): string[] {
   const all: AiConstraints = field.constraints;
   // A relation's limits, but for the number of records, are the key's: the
-  // AI writes an id from a list, or a name to search for.
-  const isRelation = field.kind === "relation";
+  // AI writes an id from a list, or a name to search for. A medium's are
+  // the library's: the AI writes a reference.
+  const isRelation = field.kind === "relation" || field.kind === "media";
   const limits: AiConstraints = isRelation
     ? { minItems: all.minItems, maxItems: all.maxItems }
     : all;
@@ -420,7 +455,27 @@ function linkRule(field: AiContractField): string {
   return `${subject}: "record" finds an existing record, "item" points to an item of this answer that describes it. Give both when both apply: Mapo links the existing record when it finds one, otherwise the item.`;
 }
 
+/** `"an image or a video"`: the kinds of media a field takes. */
+function mediaKinds(kinds: readonly MapoAiMediaKind[]): string {
+  const names = kinds.map((kind) => `${kind === "image" ? "an" : "a"} ${kind}`);
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
+/** What a media field, or rich text that may keep the media's marks, holds. */
+function mediaRule(field: AiContractField): string | undefined {
+  if (field.kind === "html" && field.marks?.length)
+    return `${KIND_RULES.html} Keep a medium of the source where the source shows it, as its mark: ![alt](M3), with the reference of one of the media of the source; write no other image.`;
+  if (field.kind !== "media") return undefined;
+  const kinds = mediaKinds(field.media?.kinds ?? []);
+  return field.multiple
+    ? `The references of the media of the source that belong here, such as M3, each ${kinds}, in the order the source shows them; leave out a medium of another kind.`
+    : `The reference of the medium of the source that belongs here, such as M3: ${kinds}; empty when none does.`;
+}
+
 function kindRule(field: AiContractField): string {
+  const media = mediaRule(field);
+  if (media) return media;
   if (field.linksTo) return linkRule(field);
   if (field.relationMode === "choice")
     return field.multiple
@@ -560,7 +615,10 @@ function valuesSchema(
 export function quotableFields(
   fields: readonly AiContractField[],
 ): AiContractField[] {
-  return fields.filter((field) => field.kind !== "list");
+  // No quote proves a medium: the operator always picks it.
+  return fields.filter(
+    (field) => field.kind !== "list" && field.kind !== "media",
+  );
 }
 
 /** `"hero" (Hero banner: A large image…), "gallery"`: the templates an item may follow. */
@@ -825,16 +883,21 @@ function contractField(
   if (field.kind === "list")
     return contractList(field, source, taken, targets, at, wireKey);
   const { items: _items, ...value } = field;
+  if (value.kind === "media")
+    return contractMedia(value, source, taken, wireKey);
   if (value.kind !== "relation") {
     const choices = value.choices ? answerableChoices(value.choices) : [];
     // A choice of "none" alone: `buildAiEntity()` skips it already.
     const hasNoChoice = value.kind === "choice" && !choices.length;
     if (hasNoChoice) return undefined;
+    const marks =
+      value.kind === "html" ? (source.media ?? []).map((one) => one.ref) : [];
     const draft: AiContractField = {
       ...value,
       wire: wireName(wireKey, taken),
       ...(value.choices ? { choices } : {}),
       choicesInSchema: value.kind === "boolean" || choices.length > 0,
+      ...(marks.length ? { marks } : {}),
     };
     // A list too long for one `enum` goes to the description.
     const fits = enumSize(draft) <= MAX_PROPERTY_ENUM;
@@ -863,6 +926,33 @@ function contractField(
   if (isShortList) return asChoice;
   const { choices: _choices, ...rest } = asChoice;
   return { ...rest, choicesInSchema: false, relationMode: "search" };
+}
+
+/**
+ * A media field as the contract asks for it: the references of the source's
+ * media of the kinds it takes, as its choices; `undefined` when the source
+ * gives none of them.
+ */
+function contractMedia(
+  value: Omit<AiField, "items">,
+  source: AiContractSource,
+  taken: Set<string>,
+  wireKey: string,
+): AiContractField | undefined {
+  const kinds = value.media?.kinds ?? [];
+  const choices = (source.media ?? [])
+    .filter((medium) => kinds.includes(medium.kind))
+    .map((medium) => ({ value: medium.ref, label: medium.ref }));
+  if (!choices.length) return undefined;
+  const draft: AiContractField = {
+    ...value,
+    wire: wireName(wireKey, taken),
+    choices,
+    choicesInSchema: true,
+  };
+  // A list too long for one `enum` goes to the description.
+  const fits = enumSize(draft) <= MAX_PROPERTY_ENUM;
+  return fits ? draft : { ...draft, choicesInSchema: false };
 }
 
 /**
@@ -1252,11 +1342,13 @@ export function compileFillContract(
   const schema = fitSchema([entity], (budget) =>
     fillSchema(entity, options.language, budget),
   );
+  const media = source.media ?? [];
   return {
     version: AI_CONTRACT_FORMAT_VERSION,
     task: "fill",
     ...(options.language ? { language: options.language } : {}),
     entity,
+    ...(media.length ? { media: media.map((medium) => ({ ...medium })) } : {}),
     schema,
   };
 }

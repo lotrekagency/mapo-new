@@ -19,6 +19,7 @@ import type { AiContract } from "../../shared/contract";
 import type {
   MapoAiPreviewEntity,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiRunRequest,
   MapoAiRunResponse,
@@ -345,8 +346,15 @@ export async function previewMapoAiRun(
       ...(part.name !== undefined ? { name: part.name } : {}),
       chars: part.text.length,
     })),
+    ...mediaPreview(prepared.compiled.contract),
     entities: previewEntities(prepared.compiled),
   };
+}
+
+/** The media of the source, as the model reads them, when the contract names some. */
+function mediaPreview(contract: AiContract): { media?: MapoAiRunMedium[] } {
+  const media = contract.task === "fill" ? (contract.media ?? []) : [];
+  return media.length ? { media: media.map((medium) => ({ ...medium })) } : {};
 }
 
 /** A request let in, with what its prompt is composed from. */

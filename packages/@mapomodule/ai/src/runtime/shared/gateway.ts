@@ -6,6 +6,7 @@
  */
 
 import type { JSONSchema } from "@mapomodule/utils";
+import type { AiContractMedium } from "./contract";
 import type { AiChoice } from "./entity";
 import type { MapoAiMediaCandidate } from "./media";
 import type {
@@ -36,7 +37,7 @@ export const MAPO_AI_STORAGE_MOUNT = "mapo-ai";
  * (`AI_CONTRACT_FORMAT_VERSION`, `contract.ts`) raises this version only
  * when a body or a response changes with it.
  */
-export const MAPO_AI_CONTRACT_VERSION = 2;
+export const MAPO_AI_CONTRACT_VERSION = 3;
 
 /**
  * Response of `GET /_mapo/ai/status`, for a signed-in user. Without a
@@ -633,6 +634,16 @@ export const MAPO_AI_MAX_PARTS = 20;
 /** Characters of a part's name, such as a file's, that `run` takes. */
 export const MAPO_AI_MAX_PART_NAME = 200;
 
+/** Media of a source one request of `run` may name. */
+export const MAPO_AI_MAX_RUN_MEDIA = 100;
+
+/**
+ * A medium of the source, as `run` takes it and the AI reads it: its
+ * reference, its kind, its alternative text, caption and part as the source
+ * writes them, the name of its file. Never its address, nor its ticket.
+ */
+export type MapoAiRunMedium = AiContractMedium;
+
 /**
  * An entity as the page describes it to `run`: the two descriptions of its
  * records, and what the AI should know about it. The gateway builds from
@@ -700,6 +711,14 @@ interface MapoAiRunCommon {
 export interface MapoAiFillRequest extends MapoAiRunCommon {
   task: "fill";
   entity: MapoAiRunEntity;
+  /**
+   * The media of the source, as its parts mark them (`![alt](M3)`): a
+   * media field of the entity picks among those of the kinds it takes, and
+   * rich text keeps their marks. Each reference once, at most
+   * {@link MAPO_AI_MAX_RUN_MEDIA}; texts are cut to 300 characters. Without
+   * them, the media fields are left alone.
+   */
+  media?: MapoAiRunMedium[];
   /** The record exists already: the permission asked is `change_`, else `add_`. */
   existing?: boolean;
 }
@@ -822,6 +841,8 @@ export interface MapoAiRunPreviewResponse {
    * text is the page's own, and never comes back.
    */
   parts: { name?: string; chars: number }[];
+  /** The media of the source, as the model reads them, when the request names some. */
+  media?: MapoAiRunMedium[];
   /** What the AI is asked of each entity, and what it leaves alone. */
   entities: MapoAiPreviewEntity[];
 }

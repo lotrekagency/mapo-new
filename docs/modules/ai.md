@@ -236,7 +236,7 @@ The page describes the record with its two descriptions, in Mapo's JSON Schema d
 - `fields`, the form's fields, as `mapoAiFieldsSchema(fields)` writes them: `fieldsToJsonSchema(fields)` with each descriptor's `ai` ([From form to JSON Schema](/uikit/form/schema-to-form#from-form-to-json-schema));
 - `schema`, the backend's schema, from `OPTIONS`, DRF metadata or an OpenAPI document, normalized by `@mapomodule/utils` ([From DRF metadata and OpenAPI](/uikit/form/schema-to-form#from-drf-metadata-and-openapi)).
 
-One of the two is enough. With both, the form's fields decide which fields exist and of which type, and the stricter limit of the two wins. From them the gateway builds what the AI may fill and the JSON Schema of its answer, with the same code a page can run: a field kept away from the AI (a password, a read-only value, a media, a key named like a secret, a token or credentials, or with one of the app's or the admins' words of secrets, `x-mapo-ai` with `exclude`) is never asked. `x-mapo-ai` also gives the model a `hint` about a field, and keeps a relation's records from it with `list: false`; a page's descriptors give the same options with `ai`, which `mapoAiFieldsSchema(fields)` writes as `x-mapo-ai` ([Guide a field](#guide-a-field)).
+One of the two is enough. With both, the form's fields decide which fields exist and of which type, and the stricter limit of the two wins. From them the gateway builds what the AI may fill and the JSON Schema of its answer, with the same code a page can run: a field kept away from the AI (a password, a read-only value, a file, a media field the source gives no medium for, a key named like a secret, a token or credentials, or with one of the app's or the admins' words of secrets, `x-mapo-ai` with `exclude`) is never asked. `x-mapo-ai` also gives the model a `hint` about a field, and keeps a relation's records from it with `list: false`; a page's descriptors give the same options with `ai`, which `mapoAiFieldsSchema(fields)` writes as `x-mapo-ai` ([Guide a field](#guide-a-field)).
 
 ```ts
 import type { MapoAiRunResponse } from "mapomodule/types";
@@ -261,16 +261,17 @@ const answer = await fetch<MapoAiRunResponse>("/_mapo/ai/run", {
 
 The body:
 
-| Field          | Type                              | What it is                                                                                    |
-| -------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `task`         | `"fill"` or `"extract"`           | One record, or every record of the source                                                     |
-| `entity`       | object, with `fill`               | The record: `fields`, `schema` or both, and what the AI should know about it (below)          |
-| `entities`     | list, with `extract`              | The entities the source may describe, up to 20, each with a `type` of its own                 |
-| `existing`     | boolean, with `fill`              | The record exists already: the permission asked is `change_` instead of `add_`                |
-| `parts`        | `[{ kind: "text", text, name? }]` | The source, 1 to 20 texts; `name`, such as a file's, is where the quotes say they are         |
-| `language`     | string                            | The language translatable values are written in, such as `it`                                 |
-| `instructions` | string                            | The operator's own instructions for this source                                               |
-| `provider`     | `{ id?, model? }`                 | The provider and the model to call, among those `status` lists; the default for each left out |
+| Field          | Type                              | What it is                                                                                             |
+| -------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `task`         | `"fill"` or `"extract"`           | One record, or every record of the source                                                              |
+| `entity`       | object, with `fill`               | The record: `fields`, `schema` or both, and what the AI should know about it (below)                   |
+| `entities`     | list, with `extract`              | The entities the source may describe, up to 20, each with a `type` of its own                          |
+| `existing`     | boolean, with `fill`              | The record exists already: the permission asked is `change_` instead of `add_`                         |
+| `parts`        | `[{ kind: "text", text, name? }]` | The source, 1 to 20 texts; `name`, such as a file's, is where the quotes say they are                  |
+| `language`     | string                            | The language translatable values are written in, such as `it`                                          |
+| `instructions` | string                            | The operator's own instructions for this source                                                        |
+| `provider`     | `{ id?, model? }`                 | The provider and the model to call, among those `status` lists; the default for each left out          |
+| `media`        | list, with `fill`                 | The media of the source, up to 100, for its media fields ([Give them to the AI](#give-them-to-the-ai)) |
 
 An entity:
 
@@ -321,6 +322,8 @@ Each field the AI was asked has one outcome (`AiFieldOutcome`), by field key: `s
 - `empty`: the source does not give it.
 - `filled`: `value` has the form's type. `verified` is `true` when a quote of the AI is in the source and holds the value ([Verification](#verification)); `false` means someone should check it.
 - `discarded`: the value broke a rule of its field (`reason`: `format`, `not-listed`, `too-long`, `pattern`…), and `proposed` keeps what the AI wrote, for the operator to see.
+
+A media field filled from the media of the source holds the reference of a medium (`"M3"`, a list of them for `media-m2m`), never verified: no quote proves which image belongs to a field. Rich text that keeps a medium where the source shows it holds a placeholder there, `<img data-mapo-ai-media="M3" alt="…">`, which only the gateway writes: the page replaces it with the medium once it is in the media library, or takes it out with `withMediaPlaceholders()`, and never sends it to the backend ([Give them to the AI](#give-them-to-the-ai)).
 
 `readable` is `false` when the answer did not have the shape asked: then every field is empty. `warnings` lists what the gateway could not use. An extraction answers `result.items` instead, each item with its `type`, its `ref` and its `fields`. When the model refuses, `status` is `refused` and `refusal` holds what it wrote instead. `provider` names the provider and the model that answered: another model than the one asked when the provider retried the call on it, as [Anthropic](#anthropic) does when its safety filters decline a request. `prompt` is the version of Mapo's base rules the prompt was composed with, and `usage` the tokens the provider counted: `inputTokens` for the whole prompt, `outputTokens` for the answer with its reasoning and, when the provider's [prompt cache](#the-prompt-cache) was read or written, `cacheReadTokens` and `cacheWriteTokens`, part of `inputTokens`.
 
@@ -375,6 +378,7 @@ Its answer holds the rules as the model reads them: Mapo's, the app's, those the
   "instructions": "# Rules (Mapo, version 1)\n…\n# The record\n…",
   "operator": "# The operator's instructions\n…\nOnly the title.",
   "parts": [{ "name": "about.md", "chars": 15 }],
+  "media": [{ "ref": "M1", "kind": "image", "name": "cupola.jpg" }],
   "entities": [
     {
       "label": "Article",
@@ -387,7 +391,7 @@ Its answer holds the rules as the model reads them: Mapo's, the app's, those the
 }
 ```
 
-`instructions` holds the layers that stay the same from one request to the next, as the model reads them ([The prompt](#the-prompt)), and `operator` the operator's own instructions. `parts` names each part of the source with its length, never its text, which is the page's own. `entities` lists, for each record, the fields the AI is asked for and those it leaves alone, with why: `secret`, `readonly`, `excluded`, `media`, `relation`, `unsupported`, `conflict`, or `too-deep` for a list nested deeper than the providers accept. The answer never holds a key.
+`instructions` holds the layers that stay the same from one request to the next, as the model reads them ([The prompt](#the-prompt)), and `operator` the operator's own instructions. `parts` names each part of the source with its length, never its text, which is the page's own. `media`, when the request names media, lists them as the model reads them, their texts cut. `entities` lists, for each record, the fields the AI is asked for and those it leaves alone, with why: `secret`, `readonly`, `excluded`, `media`, `relation`, `unsupported`, `conflict`, or `too-deep` for a list nested deeper than the providers accept. The answer never holds a key.
 
 ## Magic Fill
 
@@ -844,6 +848,36 @@ The AI reads the marks with the text, so it knows which paragraph an image belon
 ### Find them with the app's code
 
 A reader the app registers may return `{ parts, media }` instead of its parts alone, its text marking a medium's place with the medium's `ref`; a `ref` it leaves out, or that another medium has, gets one of the gateway's. The `mapo-ai:read` hook gets the media found in `context.media`, the reader's and then the addresses of the text: it takes one away (one the operator must not get), or adds one. What both give is read as outside data: a medium needs an address of the web and a kind, and the rest is text, cut to 300 characters. A mark's alternative text is cut to 300 characters too, so a longer one is still a mark: it leaves the text when its medium does, and no quote is searched in it.
+
+### Give them to the AI
+
+`run` takes the media of the source with a fill (`media` in [its body](#send-the-record-and-the-source)), as its parts mark them: for each, its `ref`, its `kind` and what the source says of it, as `read` gave them (`alt`, `caption`, `part`), and `name`, the name of its file. Never its address or its ticket: the model has no use for them, and the page keeps them. A request names each reference once, and 100 media at most; their texts are cut to 300 characters. They go to the model after the parts of the source, inside the source's marks, one line each.
+
+```ts
+const answer = await fetch<MapoAiRunResponse>("/_mapo/ai/run", {
+  method: "POST",
+  body: {
+    task: "fill",
+    entity: { fields: mapoAiFieldsSchema(fields), model: "article" },
+    parts: [
+      {
+        kind: "text",
+        text: "La cupola ![La cupola di notte](M1) si apre alle 21.",
+      },
+    ],
+    media: [
+      {
+        ref: "M1",
+        kind: "image",
+        alt: "La cupola di notte",
+        name: "cupola.jpg",
+      },
+    ],
+  },
+});
+```
+
+With media, a field of type `media`, `media-m2m` or `enhanced-media` that takes one of their kinds is asked too: a reference among the media of the kinds its `mime` takes (`image/*` an image, `video/*` a video, `audio/*` a sound, `application/*` or a document's type a document, every kind without one), one for `media` and `enhanced-media`, a list for `media-m2m`. Its answer is the reference, never verified, and an `enhanced-media` field gets no alternative text or caption from the AI: the page takes the medium's own, which are the source's words. A media field that takes none of their kinds, and any field a declaration calls a file (`file`, or `format: binary` in either schema), is left alone, as every media field is without media. Rich text may keep a medium's mark where the source shows it, which comes back as its placeholder ([Read the answer](#read-the-answer)), measured without it against the field's limits.
 
 ### Fetch a medium
 

@@ -15,7 +15,11 @@ import {
 } from "../../shared/contract";
 import type { AiContract, AiContractSource } from "../../shared/contract";
 import { buildAiEntity } from "../../shared/entity";
-import type { MapoAiRunEntity, MapoAiRunRequest } from "../../shared/gateway";
+import type {
+  MapoAiRunEntity,
+  MapoAiRunMedium,
+  MapoAiRunRequest,
+} from "../../shared/gateway";
 import { capped } from "./request";
 
 /** A request's contract, with what it was compiled from. */
@@ -54,13 +58,13 @@ export function compiledOf(
   const words = options.secretWords ?? [];
   try {
     if (request.task === "fill") {
-      const source = sourceOf(request.entity, words);
+      const source = sourceOf(request.entity, words, request.media ?? []);
       if (!source.entity.fields.length) throw nothingToFill();
       const contract = compileFillContract(source, languageOf(request));
       return { contract, sources: [source] };
     }
     const sources = request.entities
-      .map((entity) => sourceOf(entity, words))
+      .map((entity) => sourceOf(entity, words, []))
       .filter((source) => source.entity.fields.length > 0);
     if (!sources.length) throw nothingToFill();
     const contract = compileExtractContract(sources, languageOf(request));
@@ -84,13 +88,15 @@ export function compiledOf(
 
 /**
  * One entity's source of the contract, built from its two descriptions,
- * with the words that name a secret besides Mapo's: the app's and the
- * admins'.
+ * with the words that name a secret besides Mapo's (the app's and the
+ * admins') and the media of the source, which its media fields pick from.
  */
 function sourceOf(
   entity: MapoAiRunEntity,
   secretWords: readonly string[],
+  media: readonly MapoAiRunMedium[],
 ): AiContractSource {
+  const mediaKinds = [...new Set(media.map((medium) => medium.kind))];
   const model = buildAiEntity(
     {
       ...(entity.schema ? { schema: entity.schema } : {}),
@@ -99,6 +105,7 @@ function sourceOf(
     {
       ...(entity.exclude ? { exclude: entity.exclude } : {}),
       ...(secretWords.length ? { secretWords } : {}),
+      ...(mediaKinds.length ? { mediaKinds } : {}),
     },
   );
   return {
@@ -112,6 +119,7 @@ function sourceOf(
     ...(entity.relationChoices
       ? { relationChoices: entity.relationChoices }
       : {}),
+    ...(media.length ? { media } : {}),
     ...(entity.evidence !== undefined ? { evidence: entity.evidence } : {}),
   };
 }

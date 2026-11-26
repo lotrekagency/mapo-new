@@ -10,13 +10,22 @@ import type { JSONSchema } from "@mapomodule/utils";
 import { createError } from "h3";
 import type { H3Event } from "h3";
 import { z } from "zod";
-import { MAPO_AI_MAX_PARTS, MAPO_AI_MAX_PART_NAME } from "../../shared/gateway";
+import {
+  MAPO_AI_MAX_PARTS,
+  MAPO_AI_MAX_PART_NAME,
+  MAPO_AI_MAX_RUN_MEDIA,
+} from "../../shared/gateway";
 import type {
   MapoAiLimits,
   MapoAiRunEntity,
   MapoAiRunRequest,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
+import {
+  MAPO_AI_MAX_MEDIA_TEXT,
+  MAPO_AI_MEDIA_REF,
+  type MapoAiMediaKind,
+} from "../../shared/media";
 import { readJsonBody } from "../body";
 
 /** Bytes a body may have besides its source and instructions: the entities' schemas. */
@@ -63,6 +72,42 @@ const PART = z.strictObject({
   name: z.string().max(MAPO_AI_MAX_PART_NAME).optional(),
 });
 
+/** A text of a medium, cut to what the AI is told of one. */
+const MEDIUM_TEXT = z
+  .string()
+  .transform((text) => text.slice(0, MAPO_AI_MAX_MEDIA_TEXT));
+
+const MEDIA_KINDS = [
+  "image",
+  "video",
+  "audio",
+  "document",
+] as const satisfies readonly MapoAiMediaKind[];
+
+const MEDIUM = z.strictObject({
+  ref: z.string().regex(MAPO_AI_MEDIA_REF),
+  kind: z.enum(MEDIA_KINDS),
+  alt: MEDIUM_TEXT.optional(),
+  caption: MEDIUM_TEXT.optional(),
+  part: z
+    .string()
+    .transform((text) => text.slice(0, MAPO_AI_MAX_PART_NAME))
+    .optional(),
+  name: z
+    .string()
+    .transform((text) => text.slice(0, MAPO_AI_MAX_PART_NAME))
+    .optional(),
+});
+
+/** The media of a source, each reference once. */
+const MEDIA = z
+  .array(MEDIUM)
+  .max(MAPO_AI_MAX_RUN_MEDIA)
+  .refine(
+    (media) => new Set(media.map((medium) => medium.ref)).size === media.length,
+    { message: "A medium's reference is given twice" },
+  );
+
 const COMMON = {
   language: z.string().min(1).max(35).optional(),
   parts: z.array(PART).min(1).max(MAX_PARTS),
@@ -80,6 +125,7 @@ const RUN_REQUEST = z.discriminatedUnion("task", [
     task: z.literal("fill"),
     entity: ENTITY,
     existing: z.boolean().optional(),
+    media: MEDIA.optional(),
     ...COMMON,
   }),
   z.strictObject({

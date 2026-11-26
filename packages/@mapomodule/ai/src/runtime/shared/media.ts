@@ -259,6 +259,73 @@ export function withMediaMarksCut(text: string): string {
   return copied === 0 ? text : out + text.slice(copied);
 }
 
+/** The kinds of media a MIME type of a media field names, by its first part. */
+const KIND_BY_MIME_TYPE: Readonly<Record<string, MapoAiMediaKind>> = {
+  image: "image",
+  video: "video",
+  audio: "audio",
+  application: "document",
+};
+
+/**
+ * The kinds of media a media field takes, by its `mime` (`image/*`,
+ * `video/mp4`, `application/pdf`, several joined by commas): all of them
+ * without one, none for a type of another family (`text/*`).
+ */
+export function mapoAiMediaKindsOf(mime: unknown): MapoAiMediaKind[] {
+  const isGiven = typeof mime === "string" && mime.trim() !== "";
+  if (!isGiven) return [...MEDIA_KINDS];
+  const kinds = new Set<MapoAiMediaKind>();
+  for (const type of mime.split(",")) {
+    const family = type.trim().toLowerCase().split("/")[0] ?? "";
+    const kind = Object.hasOwn(KIND_BY_MIME_TYPE, family)
+      ? KIND_BY_MIME_TYPE[family]
+      : undefined;
+    if (kind) kinds.add(kind);
+  }
+  return MEDIA_KINDS.filter((kind) => kinds.has(kind));
+}
+
+/**
+ * A medium's place in rich text the AI wrote, before the operator uploads
+ * it: Mapo writes it from the medium's mark, and only Mapo can, since the
+ * rest of the text is escaped. It never reaches a record: the browser
+ * replaces it with the medium of the library, or takes it out.
+ */
+const MEDIA_PLACEHOLDER =
+  /<img data-mapo-ai-media="(M[1-9]\d{0,3})" alt="[^"<>]*">/g;
+
+/** The placeholder of a medium in rich text, its alternative text escaped as the rest. */
+export function mapoAiMediaPlaceholder(
+  ref: string,
+  escapedAlt: string,
+): string {
+  return `<img data-mapo-ai-media="${ref}" alt="${escapedAlt}">`;
+}
+
+/** The references of the media rich text holds a placeholder of, in order, once each. */
+export function mediaPlaceholdersOf(html: string): string[] {
+  const refs = new Set<string>();
+  for (const match of html.matchAll(MEDIA_PLACEHOLDER)) {
+    const ref = match[1];
+    if (ref) refs.add(ref);
+  }
+  return [...refs];
+}
+
+/**
+ * Rich text with each placeholder of a medium replaced: by what `replace`
+ * gives for its reference, or by nothing.
+ */
+export function withMediaPlaceholders(
+  html: string,
+  replace: (ref: string) => string = () => "",
+): string {
+  return html.replace(MEDIA_PLACEHOLDER, (_placeholder, ref: string) =>
+    replace(ref),
+  );
+}
+
 /** The media of an answer of `read` or `read/link`, read as outside data: those that are not candidates go. */
 export function readMapoAiMediaCandidates(
   value: unknown,

@@ -53,7 +53,7 @@ import {
 import type { CalendarDay, ClockTime, OneWordQuotes } from "./citations";
 import { isRecord } from "./guards";
 import { markdownLinks, markdownToHtml, markdownToText } from "./markdown";
-import { withMediaMarksCut } from "./media";
+import { withMediaMarksCut, withMediaPlaceholders } from "./media";
 import {
   MAX_ANSWER_PATTERN_STEPS,
   MAX_PATTERN_STEPS,
@@ -508,7 +508,10 @@ function convert(field: AiContractField, raw: string): Element {
       // A mark the model copied with a longer alternative text is cut
       // first, so it leaves the rich text as the others do.
       const rich = withMediaMarksCut(text);
-      const html = markdownToHtml(rich);
+      // The marks of the source's media the contract names become their
+      // placeholders, which wait for the operator to upload the media.
+      const media = field.marks?.length ? new Set(field.marks) : undefined;
+      const html = markdownToHtml(rich, media ? { media } : {});
       if (!html) return empty;
       // The words and the links of the rich text, as a quote of the source would hold them.
       const probe: Probe = {
@@ -623,6 +626,13 @@ function convert(field: AiContractField, raw: string): Element {
     }
     case "relation":
       return relationRef(field, clean);
+    case "media": {
+      // One of the references the contract lists; no quote proves a
+      // medium, so it always waits for the operator.
+      const medium = listedChoice(field.choices, clean);
+      if (!medium) return error("not-listed");
+      return { kind: "value", value: medium.value, probe: UNCHECKED };
+    }
     case "coordinates":
       return coordinatesOf(text);
     case "list":
@@ -742,18 +752,25 @@ function brokenLimit(
     );
     return isOffStep ? "step" : undefined;
   }
-  // A relation's limits are its key's, met by the backend's records.
-  const isText = typeof value === "string" && field.kind !== "relation";
+  // A relation's limits are its key's, met by the backend's records, and a
+  // medium's are the library's.
+  const isText =
+    typeof value === "string" &&
+    field.kind !== "relation" &&
+    field.kind !== "media";
   if (!isText) return undefined;
-  const length = lengthOf(value);
+  // Rich text is measured without the placeholders of media, which the
+  // browser replaces or takes out before it reaches the record.
+  const measured = field.kind === "html" ? withMediaPlaceholders(value) : value;
+  const length = lengthOf(measured);
   if (limits.minLength !== undefined && length < limits.minLength)
     return "too-short";
   if (limits.maxLength !== undefined && length > limits.maxLength)
     return "too-long";
   let isUnchecked = false;
   for (const pattern of limits.patterns ?? []) {
-    const expression = testablePattern(field, pattern, value, reading);
-    const matches = expression ? tested(expression, value) : undefined;
+    const expression = testablePattern(field, pattern, measured, reading);
+    const matches = expression ? tested(expression, measured) : undefined;
     if (matches === false) return "pattern";
     if (matches === undefined) {
       isUnchecked = true;

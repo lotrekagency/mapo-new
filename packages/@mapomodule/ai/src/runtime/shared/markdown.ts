@@ -6,8 +6,13 @@
  * `li`, `strong`, `em` and `a` with an `http` or `https` address. Everything
  * else is text, escaped, so no HTML the model writes can reach the page;
  * an image (`![alt](address)`) is left out. The rich text editor accepts
- * every one of these tags.
+ * every one of these tags. With the references of a source's media, the
+ * mark of one of them (`![alt](M3)`) becomes its placeholder instead, which
+ * the browser replaces with the medium once the operator uploads it
+ * (`withMediaPlaceholders()` in `media.ts`).
  */
+
+import { MAPO_AI_MEDIA_REF, mapoAiMediaPlaceholder } from "./media";
 
 type Inline = "html" | "text";
 
@@ -34,7 +39,7 @@ const LINK =
  * as a link's.
  */
 const IMAGE =
-  /^!\[[^\]\n]{0,300}\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
+  /^!\[([^\]\n]{0,300})\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
 /** Markup outside the restricted set, dropped from the start of a line. */
 const LINE_MARKUP = /^\s*(?:#{1,6}\s+|>\s?|```.*$)/;
 
@@ -105,13 +110,15 @@ function blocksOf(markdown: string): Block[] {
 
 /**
  * Bold, italic and links of one line of text, as HTML or as plain text.
- * `links` collects the address of each link that becomes a tag, as written.
+ * `links` collects the address of each link that becomes a tag, as written;
+ * `media` holds the references whose marks become placeholders in HTML.
  */
 function renderInline(
   text: string,
   mode: Inline,
   inLink = false,
   links?: string[],
+  media?: ReadonlySet<string>,
 ): string {
   const plain = (value: string) =>
     mode === "html" ? escapeHtml(value) : value;
@@ -128,6 +135,7 @@ function renderInline(
         mode,
         inLink,
         links,
+        media,
       );
       out += mode === "html" ? `<strong>${inner}</strong>` : inner;
       index = boldEnd + 2;
@@ -145,6 +153,7 @@ function renderInline(
         mode,
         inLink,
         links,
+        media,
       );
       out += mode === "html" ? `<em>${inner}</em>` : inner;
       index = italicEnd + 1;
@@ -152,10 +161,18 @@ function renderInline(
     }
 
     // An image (`![alt](address)`) is not written: the rich text has no
-    // image of its own, and a mark of a source's medium means nothing in it.
+    // image of its own. The mark of a source's medium is, as a placeholder,
+    // when the caller names its reference; a mark inside a link is not.
     const image = IMAGE.exec(rest);
     if (image) {
-      index += image[0].length;
+      const [whole, alt = "", ref = ""] = image;
+      const isMedium =
+        mode === "html" &&
+        !inLink &&
+        MAPO_AI_MEDIA_REF.test(ref) &&
+        media?.has(ref) === true;
+      if (isMedium) out += mapoAiMediaPlaceholder(ref, escapeHtml(alt.trim()));
+      index += whole.length;
       continue;
     }
 
@@ -192,18 +209,25 @@ function renderInline(
  * `http(s)` links become tags; any other text, HTML included, is escaped.
  * Lines of one paragraph join with a space; headings, quotes and code
  * fences lose their markers and stay as text. `""` when there is no text.
+ * `options.media` names the references of a source's media whose marks
+ * become placeholders; any other image is left out.
  *
  * @example
  * markdownToHtml("Opening **tonight**.\n\n- Free entry\n- [Tickets](https://example.com)")
  * // "<p>Opening <strong>tonight</strong>.</p><ul><li>Free entry</li><li><a href=\"https://example.com/\">Tickets</a></li></ul>"
  */
-export function markdownToHtml(markdown: string): string {
+export function markdownToHtml(
+  markdown: string,
+  options: { media?: ReadonlySet<string> } = {},
+): string {
+  const { media } = options;
+  const inline = (line: string) =>
+    renderInline(line, "html", false, undefined, media);
   return blocksOf(markdown)
     .map((block) => {
-      if (block.kind === "p")
-        return `<p>${renderInline(block.lines.join(" "), "html")}</p>`;
+      if (block.kind === "p") return `<p>${inline(block.lines.join(" "))}</p>`;
       const items = block.lines
-        .map((line) => `<li>${renderInline(line, "html")}</li>`)
+        .map((line) => `<li>${inline(line)}</li>`)
         .join("");
       return `<${block.kind}>${items}</${block.kind}>`;
     })

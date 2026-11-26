@@ -43,6 +43,7 @@ export type {
   MapoAiReadResponse,
   MapoAiRefusalReason,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiRunRequest,
   MapoAiRunResponse,

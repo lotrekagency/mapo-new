@@ -9,6 +9,7 @@ import {
   toWebHandler,
 } from "h3";
 import type { H3Event } from "h3";
+import { fieldsToJsonSchema } from "@mapomodule/form/runtime/utils/fieldsToJsonSchema";
 import { createStorage, prefixStorage } from "unstorage";
 import type { Storage } from "unstorage";
 import memoryDriver from "unstorage/drivers/memory";
@@ -437,6 +438,118 @@ describe("POST /_mapo/ai/run — the request", () => {
       value: "yes it is",
     });
     expect(({} as Record<string, unknown>).type).toBeUndefined();
+  });
+});
+
+/** An article with a cover and a body: the media of a source go there. */
+const MEDIA_FIELDS = fieldsToJsonSchema([
+  { key: "title", type: "text", label: "Title" },
+  { key: "body", type: "editor", label: "Body" },
+  { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+]);
+
+/** The media of a source, as the page names them to `run`. */
+const SOURCE_MEDIA = [
+  { ref: "M1", kind: "image", alt: "La cupola di notte", name: "cupola.jpg" },
+  { ref: "M2", kind: "document", name: "programma.pdf" },
+] as const;
+
+function mediaBody(
+  text: string,
+  media: unknown = SOURCE_MEDIA,
+): Record<string, unknown> {
+  return {
+    task: "fill",
+    entity: { fields: MEDIA_FIELDS, label: "Article", model: "article" },
+    parts: [{ kind: "text", text }],
+    media,
+  };
+}
+
+describe("POST /_mapo/ai/run — the media of a source", () => {
+  it("refuses media named twice, too many, or on an extraction", async () => {
+    const handle = await gateway();
+    const twice = [SOURCE_MEDIA[0], { ...SOURCE_MEDIA[0], kind: "video" }];
+    const many = Array.from({ length: 101 }, (_, index) => ({
+      ref: `M${index + 1}`,
+      kind: "image",
+    }));
+    const extraction = {
+      task: "extract",
+      entities: [{ fields: MEDIA_FIELDS, type: "article" }],
+      parts: [{ kind: "text", text: "Una pagina." }],
+      media: SOURCE_MEDIA,
+    };
+
+    for (const body of [
+      mediaBody("Una pagina.", twice),
+      mediaBody("Una pagina.", many),
+      mediaBody("Una pagina.", [{ ref: "X1", kind: "image" }]),
+      extraction,
+    ]) {
+      expect((await handle(runRequest(body))).status).toBe(400);
+    }
+  });
+
+  it("lets a media field pick a medium, never verified, and keeps the medium's place in rich text", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "museum",
+        answer: {
+          values: {
+            title: "La notte dei pianeti",
+            body: "La cupola ![La cupola di notte](M1) si apre alle 21.",
+            cover: "M1",
+          },
+          evidence: [
+            {
+              field: "title",
+              quote: "La notte dei pianeti",
+              where: "",
+            },
+          ],
+        },
+      },
+    ]);
+    const text =
+      "#mock:fixture=museum\nLa notte dei pianeti. La cupola ![La cupola di notte](M1) si apre alle 21.";
+
+    const response = await (await gateway())(runRequest(mediaBody(text)));
+
+    expect(response.status).toBe(200);
+    const body = await json(response);
+    if (body.status !== "answered" || body.task !== "fill") throw new Error();
+    expect(body.result.fields.cover).toMatchObject({
+      status: "filled",
+      value: "M1",
+      verified: false,
+    });
+    expect(body.result.fields.body).toMatchObject({
+      status: "filled",
+      value:
+        '<p>La cupola <img data-mapo-ai-media="M1" alt="La cupola di notte"> si apre alle 21.</p>',
+    });
+  });
+
+  it("leaves the media fields alone without media, as before", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "no-media",
+        answer: { values: { title: "La notte dei pianeti", body: "" } },
+      },
+    ]);
+    const body = mediaBody("#mock:fixture=no-media\nLa notte dei pianeti.");
+    delete body.media;
+
+    const response = await (await gateway())(runRequest(body));
+
+    expect(response.status).toBe(200);
+    const answer = await json(response);
+    if (answer.status !== "answered" || answer.task !== "fill")
+      throw new Error();
+    expect(answer.result.fields.cover).toBeUndefined();
   });
 });
 
@@ -1765,5 +1878,26 @@ describe("POST /_mapo/ai/run/preview", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+  it("shows the media of the source as the model reads them, their texts cut", async () => {
+    const alt = "a".repeat(400);
+    const body = mediaBody("Una pagina.", [
+      { ref: "M1", kind: "image", alt, name: "cupola.jpg" },
+    ]);
+
+    const response = await (
+      await previewGateway()
+    )(previewRequest(body, "editor"));
+
+    expect(response.status).toBe(200);
+    const preview = (await response.json()) as MapoAiRunPreviewResponse;
+    expect(preview.media).toEqual([
+      { ref: "M1", kind: "image", alt: "a".repeat(300), name: "cupola.jpg" },
+    ]);
+    expect(preview.entities[0]?.fields.map((field) => field.key)).toEqual([
+      "title",
+      "body",
+      "cover",
+    ]);
   });
 });
