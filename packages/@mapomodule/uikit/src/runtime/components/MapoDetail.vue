@@ -442,6 +442,7 @@ function removeUnownedDraft(): void {
 
 function clearDraft() {
   unclaimedParts.clear();
+  unclaimedDiscards.clear();
   const key = draftStorageKey();
   if (key && typeof localStorage !== "undefined") localStorage.removeItem(key);
 }
@@ -468,9 +469,14 @@ function checkDraft() {
       restoreParts(entry.parts);
       draftBanner.value = null;
     };
+    let isDiscarded = false;
     const discard = () => {
       localStorage.removeItem(key);
       draftBanner.value = null;
+      // The parts are told once, however often the page calls it.
+      if (isDiscarded) return;
+      isDiscarded = true;
+      discardParts(entry.parts);
     };
     draftBanner.value = { savedAt, restore, discard };
     emit("draft-found", entry.model, savedAt, restore, discard);
@@ -486,6 +492,8 @@ function checkDraft() {
 const draftParts = new Map<string, MapoDetailDraftPart>();
 /** Data of a restored draft whose part was not there yet: it gets it when it comes. */
 const unclaimedParts = new Map<string, unknown>();
+/** Data of a discarded draft whose part was not there yet: it is told when it comes. */
+const unclaimedDiscards = new Map<string, unknown>();
 
 function addDraftPart(key: string, part: MapoDetailDraftPart): () => void {
   draftParts.set(key, part);
@@ -493,6 +501,11 @@ function addDraftPart(key: string, part: MapoDetailDraftPart): () => void {
     const data = unclaimedParts.get(key);
     unclaimedParts.delete(key);
     restorePart(part, data);
+  }
+  if (unclaimedDiscards.has(key)) {
+    const data = unclaimedDiscards.get(key);
+    unclaimedDiscards.delete(key);
+    discardPart(part, data);
   }
   const remove = () => {
     if (draftParts.get(key) === part) draftParts.delete(key);
@@ -522,6 +535,28 @@ function restoreParts(parts: unknown): void {
     kept.delete(key);
   }
   for (const [key, data] of kept) unclaimedParts.set(key, data);
+}
+
+function discardPart(part: MapoDetailDraftPart, data: unknown): void {
+  try {
+    part.discard?.(data);
+  } catch {
+    // A component's failure leaves the draft discarded.
+  }
+}
+
+/**
+ * Tells each part of a discarded draft what the draft held for it, as read
+ * from the storage: only a part it holds something for.
+ */
+function discardParts(parts: unknown): void {
+  const isRecord =
+    typeof parts === "object" && parts !== null && !Array.isArray(parts);
+  for (const [key, data] of isRecord ? Object.entries(parts) : []) {
+    const part = draftParts.get(key);
+    if (part) discardPart(part, data);
+    else unclaimedDiscards.set(key, data);
+  }
 }
 
 /** What the parts keep, by key; `undefined` when none keeps anything. */

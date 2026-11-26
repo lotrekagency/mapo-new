@@ -127,6 +127,15 @@ export interface MapoDetailDraftPart {
    * from the browser's storage: read it as outside data.
    */
   restore: (data: unknown) => void;
+  /**
+   * Gets what `save()` returned, when the operator discards the draft
+   * instead of restoring it: for a part whose state stands for something
+   * outside the draft, which should go with it, such as files uploaded
+   * meanwhile. Called once, only when the draft holds something for the
+   * part. It comes from the browser's storage: read it as outside data. A
+   * draft that expires goes without it.
+   */
+  discard?: (data: unknown) => void;
 }
 
 /** The draft of a `MapoDetail`, for the components inside it. */
@@ -135,8 +144,9 @@ export interface MapoDetailDraft {
    * Keeps a part of the draft under `key`, one per detail: registering the
    * key again replaces the part. The draft is saved when the record changed
    * or a part has something to keep. A part registered after the draft was
-   * restored gets its data then. Returns the function that removes it; one
-   * registered in a component's setup goes with the component.
+   * restored, or discarded, gets its data then, until the record is saved.
+   * Returns the function that removes it; one registered in a component's
+   * setup goes with the component.
    */
   part: (key: string, part: MapoDetailDraftPart) => () => void;
   /**

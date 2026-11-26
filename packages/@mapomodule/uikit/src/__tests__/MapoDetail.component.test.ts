@@ -1121,6 +1121,90 @@ describe("MapoDetail draft parts", () => {
     expect(stored.has(key)).toBe(false);
   });
 
+  it("tells the parts what a discarded draft held, once, and a part that comes later then", async () => {
+    stored.set(
+      key,
+      JSON.stringify({
+        model: { title: "Draft" },
+        savedAt: Date.now(),
+        parts: { notes: { n: 2 }, plain: { p: 1 }, later: { m: 3 } },
+      }),
+    );
+    const found = vi.fn();
+    const seen = mountDrafting({ onDraftFound: found });
+    await settle();
+    vi.useFakeTimers();
+    const detail = seen.detail!;
+    const restored = vi.fn();
+    const notes = vi.fn();
+    const fresh = vi.fn();
+    detail.draft!.part("notes", {
+      save: () => undefined,
+      restore: restored,
+      discard: notes,
+    });
+    detail.draft!.part("fresh", {
+      save: () => undefined,
+      restore: restored,
+      discard: fresh,
+    });
+    // A part without `discard` is left alone.
+    detail.draft!.part("plain", { save: () => undefined, restore: restored });
+
+    const [, , , discard] = found.mock.calls[0]!;
+    discard();
+    discard();
+    expect(stored.has(key)).toBe(false);
+    expect(notes).toHaveBeenCalledTimes(1);
+    expect(notes).toHaveBeenCalledWith({ n: 2 });
+    // The draft holds nothing for it: nothing to discard.
+    expect(fresh).not.toHaveBeenCalled();
+
+    const later = vi.fn();
+    detail.draft!.part("later", {
+      save: () => undefined,
+      restore: restored,
+      discard: later,
+    });
+    expect(later).toHaveBeenCalledWith({ m: 3 });
+    expect(restored).not.toHaveBeenCalled();
+  });
+
+  it("discards the draft when a part throws, and tells a later part nothing once the record is saved", async () => {
+    stored.set(
+      key,
+      JSON.stringify({
+        model: { title: "Draft" },
+        savedAt: Date.now(),
+        parts: { broken: { b: 1 }, later: { m: 3 } },
+      }),
+    );
+    const found = vi.fn();
+    const seen = mountDrafting({ onDraftFound: found });
+    await settle();
+    vi.useFakeTimers();
+    const detail = seen.detail!;
+    detail.draft!.part("broken", {
+      save: () => undefined,
+      restore: () => {},
+      discard: () => {
+        throw new Error("a broken extension");
+      },
+    });
+
+    found.mock.calls[0]![3]();
+    expect(stored.has(key)).toBe(false);
+
+    await detail.save();
+    const later = vi.fn();
+    detail.draft!.part("later", {
+      save: () => undefined,
+      restore: () => {},
+      discard: later,
+    });
+    expect(later).not.toHaveBeenCalled();
+  });
+
   it("keeps nothing with drafts off", async () => {
     const seen = mountWithProbe({ fields });
     await settle();
