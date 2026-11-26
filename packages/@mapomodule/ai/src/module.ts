@@ -39,27 +39,58 @@ const MAGIC_FILL_COMPONENTS = [
   "MapoAiMagicFillBanner",
   "MapoAiMagicFillPanel",
   "MapoAiMagicFillPreview",
+  "MapoAiMagicFillCleanup",
 ] as const;
 
 /**
  * The plugin that adds Magic Fill to every `MapoDetail`: the button in the
  * sidebar card (`actions`) and the banner above the form (`body-top`), each
- * handed the detail it sits in. Generated in the app, which has uikit.
+ * handed the detail it sits in and the app's media library, where the
+ * media of a source go up: uikit's store, the user's permissions on the
+ * media's model, the app's confirmation dialog and uikit's folder picker.
+ * Generated in the app, which has uikit.
  */
 const MAGIC_FILL_PLUGIN = `import { defineComponent, h } from "vue";
-import { defineDetailExtension, defineNuxtPlugin, useMapoDetail } from "#imports";
+import {
+  defineDetailExtension,
+  defineNuxtPlugin,
+  useConfirmStore,
+  useMapoDetail,
+  useMediaStore,
+  usePermissions,
+  useRuntimeConfig,
+} from "#imports";
 import {
   LazyMapoAiMagicFillAction,
   LazyMapoAiMagicFillBanner,
+  LazyMapoMediaFolderPicker,
 } from "#components";
 
-// A part of Magic Fill, handed the detail it sits in.
+// The app's media library, as Magic Fill uploads into it.
+function mediaLibrary() {
+  const config = useRuntimeConfig().public.mapoMedia ?? {};
+  const model = config.permissionsModel ?? "media";
+  const permissions = usePermissions();
+  return {
+    canAdd: () => permissions.canAdd(model),
+    canDelete: () => permissions.canDelete(model),
+    find: (search, mime) => useMediaStore().findMedia({ search, mime }),
+    upload: (payload, onProgress) =>
+      useMediaStore().uploadMedia(payload, onProgress),
+    remove: (ids) => useMediaStore().removeMedia(ids),
+    confirm: (options) => useConfirmStore().ask(options),
+    folderPicker: LazyMapoMediaFolderPicker,
+  };
+}
+
+// A part of Magic Fill, handed the detail it sits in and the library.
 function withDetail(name, component) {
   return defineComponent({
     name,
     setup() {
       const detail = useMapoDetail();
-      return () => (detail ? h(component, { detail }) : null);
+      const library = mediaLibrary();
+      return () => (detail ? h(component, { detail, library }) : null);
     },
   });
 }

@@ -41,6 +41,7 @@ const RUN_DEFAULTS = {
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },
+  mediaFolder: null,
 };
 
 /** What the mocked `@nuxt/kit` collects from the module's setup. */
@@ -1065,6 +1066,7 @@ describe("Magic Fill", () => {
       "MapoAiMagicFillBanner",
       "MapoAiMagicFillPanel",
       "MapoAiMagicFillPreview",
+      "MapoAiMagicFillCleanup",
     ]) {
       expect(kit.components).toContainEqual({
         name,
@@ -1077,9 +1079,21 @@ describe("Magic Fill", () => {
     const plugin = await pluginAdded();
 
     expect(plugin).toBeDefined();
-    expect(plugin).toContain(
-      'import { defineDetailExtension, defineNuxtPlugin, useMapoDetail } from "#imports";',
-    );
+    for (const name of [
+      "defineDetailExtension",
+      "defineNuxtPlugin",
+      "useMapoDetail",
+      "useMediaStore",
+      "usePermissions",
+      "useConfirmStore",
+    ]) {
+      expect(plugin).toContain(`  ${name},`);
+    }
+    // Each part gets the detail and the app's media library.
+    expect(plugin).toContain("h(component, { detail, library })");
+    expect(plugin).toContain("useMediaStore().findMedia({ search, mime })");
+    expect(plugin).toContain("useMediaStore().removeMedia(ids)");
+    expect(plugin).toContain("folderPicker: LazyMapoMediaFolderPicker");
     expect(plugin).toContain('key: "mapo-ai-magic-fill"');
     expect(plugin).toContain('placement: "actions"');
     expect(plugin).toContain('key: "mapo-ai-magic-fill-summary"');

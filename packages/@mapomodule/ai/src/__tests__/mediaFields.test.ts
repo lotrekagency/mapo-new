@@ -20,6 +20,12 @@ import {
   withMediaPlaceholders,
 } from "../runtime/shared/media";
 import { composeMapoAiPrompt } from "../runtime/server/prompts/compose";
+import {
+  mapoAiPreselected,
+  readMapoAiRunPreview,
+  readMapoAiStatus,
+  summarizeMapoAiFill,
+} from "../runtime/shared/magicFill";
 import { expectPortable } from "./portable";
 
 type Fields = Parameters<typeof fieldsToJsonSchema>[0];
@@ -443,5 +449,175 @@ describe("composeMapoAiPrompt — media", () => {
     });
 
     expect(prompt.input).not.toContain("<<<media");
+  });
+});
+
+describe("the media of an answer, for the page", () => {
+  const BLOCKS: Fields = [
+    {
+      key: "blocks",
+      type: "repeater",
+      fields: [
+        { key: "title", type: "text" },
+        { key: "image", type: "media", attrs: { mime: "image/*" } },
+      ],
+    },
+  ] as Fields;
+
+  it("marks a value that names media, a media field's and rich text's with a placeholder", () => {
+    const contract = contractOf();
+
+    const result = sanitizeFillAnswer(
+      contract,
+      answerOf(contract, {
+        cover: "M1",
+        gallery: ["M1"],
+        body: "La cupola ![x](M1).",
+        title: "La notte",
+      }),
+    );
+
+    expect(result.fields.cover).toMatchObject({ media: true });
+    expect(result.fields.gallery).toMatchObject({ media: true });
+    expect(result.fields.body).toMatchObject({ media: true });
+    expect(result.fields.title).not.toHaveProperty("media");
+  });
+
+  it("verifies an item by its values besides its media, and never an item of media alone", () => {
+    const contract = compileFillContract({
+      entity: entityOf(BLOCKS, { mediaKinds: ["image"] }),
+      media: MEDIA,
+    });
+    const item = (title: string, image: string) => ({
+      title,
+      image,
+      evidence: title ? [{ field: "title", quote: title, where: "" }] : [],
+    });
+
+    const result = sanitizeFillAnswer(
+      contract,
+      answerOf(contract, {
+        blocks: [item("La notte dei pianeti", "M1"), item("", "M3")],
+      }),
+      { source: "La notte dei pianeti, al museo." },
+    );
+
+    const blocks = result.fields.blocks;
+    if (blocks?.status !== "filled") throw new Error(blocks?.status);
+    expect(blocks.items?.map((one) => one.verified)).toEqual([true, false]);
+    expect(blocks.items?.[0]?.fields.image).toMatchObject({ media: true });
+    // A list whose items name media never goes in by itself.
+    const [entry] = planMapoAiFill(
+      { blocks },
+      {
+        pathOf: (key: string) => key,
+        read: (path: string) => readModelValue({}, path),
+      },
+    );
+    expect(entry?.action).toBe("confirm");
+  });
+
+  it("leaves out a media field in an object or in a list inside a list's items", () => {
+    const nested = entityOf(
+      [
+        {
+          key: "blocks",
+          type: "repeater",
+          fields: [
+            { key: "title", type: "text" },
+            {
+              key: "slides",
+              type: "repeater",
+              fields: [{ key: "image", type: "media" }],
+            },
+          ],
+        },
+      ] as Fields,
+      { mediaKinds: ["image"] },
+    );
+    const inObject = buildAiEntity(
+      {
+        schema: {
+          type: "object",
+          properties: {
+            card: {
+              type: "object",
+              properties: {
+                caption: { type: "string" },
+                image: { type: "object", "x-mapo-field": "media" },
+              },
+            },
+          },
+        },
+      },
+      { mediaKinds: ["image"] },
+    );
+
+    const blocks = nested.fields.find((field) => field.key === "blocks");
+    expect(blocks?.items?.fields.map((field) => field.key)).toEqual(["title"]);
+    expect(blocks?.items?.skipped).toMatchObject([
+      { key: "slides", reason: "media" },
+    ]);
+    expect(inObject.fields.map((field) => field.key)).toEqual(["card.caption"]);
+    expect(inObject.skipped).toMatchObject([
+      { key: "card.image", reason: "media" },
+    ]);
+  });
+
+  it("lists a value with media to fill or replace, never without proof, and ticks it by its media", () => {
+    const summary = summarizeMapoAiFill([
+      {
+        key: "cover",
+        path: "cover",
+        action: "confirm",
+        replaces: false,
+        shown: true,
+        applied: false,
+        outcome: {
+          status: "filled",
+          value: "M1",
+          verified: false,
+          quotes: [],
+          media: true,
+        },
+      },
+    ]);
+
+    expect(summary.unproven).toEqual([]);
+    expect(summary.toFill).toMatchObject([{ path: "cover", media: true }]);
+    expect(mapoAiPreselected(summary)).toEqual([]);
+  });
+
+  it("reads the media of a preview and the folder of the uploads in status", () => {
+    expect(
+      readMapoAiRunPreview({
+        task: "fill",
+        provider: { id: "mock", model: "mock" },
+        prompt: 1,
+        instructions: "",
+        parts: [],
+        entities: [],
+        media: [
+          { ref: "M1", kind: "image", name: "a.jpg", url: "https://a/a.jpg" },
+          { ref: "X", kind: "image" },
+        ],
+      })?.media,
+    ).toEqual([{ ref: "M1", kind: "image", name: "a.jpg" }]);
+    expect(
+      readMapoAiStatus({
+        contract: 3,
+        allowed: true,
+        admin: false,
+        mediaFolder: 12,
+      })?.mediaFolder,
+    ).toBe(12);
+    expect(
+      readMapoAiStatus({
+        contract: 3,
+        allowed: true,
+        admin: false,
+        mediaFolder: null,
+      }),
+    ).toHaveProperty("mediaFolder", null);
   });
 });

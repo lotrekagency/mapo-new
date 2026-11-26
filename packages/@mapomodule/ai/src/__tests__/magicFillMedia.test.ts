@@ -1,0 +1,775 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { computed, effectScope, ref } from "vue";
+import type { EffectScope } from "vue";
+import type {
+  AnyFieldDescriptor,
+  FieldAnnotations,
+} from "@mapomodule/form/types";
+import { useMapoAiMagicFill } from "../runtime/composables/useMapoAiMagicFill";
+import type { MapoAiMagicFillDetail } from "../runtime/composables/useMapoAiMagicFill";
+import type { MapoAiMediaLibrary } from "../runtime/composables/magicFillMedia";
+import { useMapoAiStatus } from "../runtime/composables/useMapoAiStatus";
+
+const nuxt = vi.hoisted(() => {
+  const state: { app: Record<string, unknown> } = { app: {} };
+  return state;
+});
+
+vi.mock("nuxt/app", () => ({ useNuxtApp: () => nuxt.app }));
+
+function t(key: string, params: Record<string, unknown> = {}): string {
+  const values = Object.entries(params).filter(
+    ([, value]) => value !== undefined,
+  );
+  return values.length
+    ? `${key} ${JSON.stringify(Object.fromEntries(values))}`
+    : key;
+}
+
+const STATUS = {
+  contract: 3,
+  allowed: true,
+  admin: false,
+  providers: [{ id: "mock", label: "Mock", models: ["mock"] }],
+  default: { provider: "mock", models: { fill: "mock", extract: "mock" } },
+  limits: {
+    perUserPerMinute: 20,
+    maxSourceChars: 10_000,
+    maxInstructionsChars: 300,
+    maxFileBytes: 100_000,
+  },
+  readers: [
+    { id: "html", label: "HTML", extensions: ["html"], types: ["text/html"] },
+    { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },
+  ],
+  links: true,
+  media: true,
+  mediaFiles: true,
+  mediaFolder: 12,
+};
+
+const FIELDS: AnyFieldDescriptor[] = [
+  { key: "title", type: "text", label: "Title" },
+  { key: "body", type: "editor", label: "Body" },
+  { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+  { key: "gallery", type: "media-m2m", label: "Gallery" },
+  {
+    key: "poster",
+    type: "enhanced-media",
+    label: "Poster",
+    attrs: { mime: "image/*" },
+  },
+  {
+    key: "blocks",
+    type: "repeater",
+    label: "Blocks",
+    fields: [
+      { key: "title", type: "text" },
+      { key: "image", type: "media" },
+    ],
+  } as AnyFieldDescriptor,
+];
+
+const PAGE = "https://museo.example/notte";
+const CUPOLA = "https://museo.example/img/cupola.jpg";
+const TELESCOPIO = "https://museo.example/img/telescopio.png";
+const PROGRAMMA = "https://museo.example/programma.pdf";
+
+/** The page of the museum as `read/link` gives it: two images and a document. */
+const LINK_ANSWER = {
+  status: "read",
+  reader: "html",
+  url: PAGE,
+  parts: [
+    {
+      kind: "text",
+      text: "La cupola ![La cupola di notte](M1) si apre. Il telescopio ![](M2).",
+      name: "museo.example/notte",
+    },
+  ],
+  media: [
+    {
+      ref: "M1",
+      url: CUPOLA,
+      kind: "image",
+      alt: "La cupola di notte",
+      caption: "Foto di A. Rossi",
+      part: "museo.example/notte",
+      ticket: "t-cupola",
+    },
+    { ref: "M2", url: TELESCOPIO, kind: "image", ticket: "t-telescopio" },
+    { ref: "M3", url: PROGRAMMA, kind: "document", ticket: "t-programma" },
+  ],
+};
+
+const filledMedia = (value: unknown) => ({
+  status: "filled",
+  value,
+  verified: false,
+  quotes: [],
+  media: true,
+});
+
+/** The answer of run for the page: the references are the call's. */
+function answerFor(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    task: "fill",
+    status: "answered",
+    result: { readable: true, fields, warnings: [] },
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 10, outputTokens: 5 },
+  };
+}
+
+type Route = (options: Record<string, unknown>) => unknown;
+
+/** A file of the gateway, as `$mapoFetch.raw` gives one. */
+function fileAnswer(name: string, type: string, cleaned = "") {
+  return {
+    _data: new Blob([`bytes of ${name}`], { type }),
+    headers: new Headers({
+      "content-type": type,
+      "content-disposition": `attachment; filename="${name}"`,
+      "x-mapo-ai-media-cleaned": cleaned,
+    }),
+  };
+}
+
+function outcomeAnswer(outcome: Record<string, unknown>) {
+  return {
+    _data: new Blob([JSON.stringify(outcome)], { type: "application/json" }),
+    headers: new Headers({ "content-type": "application/json" }),
+  };
+}
+
+/** The gateway: JSON routes, and the routes of media through `raw`. */
+function gateway(routes: Record<string, Route>, files: Record<string, Route>) {
+  const calls: Array<{ path: string; options: Record<string, unknown> }> = [];
+  const fetch = vi.fn(
+    async (path: string, options: Record<string, unknown>) => {
+      calls.push({ path, options });
+      const route = routes[path];
+      if (!route) throw new Error(`No route ${path}`);
+      return route(options);
+    },
+  );
+  const raw = vi.fn(async (path: string, options: Record<string, unknown>) => {
+    calls.push({ path, options });
+    const route = files[path];
+    if (!route) throw new Error(`No file route ${path}`);
+    return route(options);
+  });
+  nuxt.app = { $mapoFetch: Object.assign(fetch, { raw }), $i18n: { t } };
+  return calls;
+}
+
+/** The media `media` gives, by ticket: the document is refused. */
+const MEDIA_ROUTE: Route = (options) => {
+  const ticket = (options.body as { ticket: string }).ticket;
+  if (ticket === "t-cupola")
+    return fileAnswer("cupola.jpg", "image/jpeg", "exif");
+  if (ticket === "t-telescopio")
+    return fileAnswer("telescopio.png", "image/png");
+  return outcomeAnswer({ status: "refused", reason: "pdf-active" });
+};
+
+/** A library of the app, in memory. */
+function libraryOf(
+  options: {
+    canAdd?: boolean;
+    canDelete?: boolean;
+    found?: unknown[];
+    confirm?: boolean;
+  } = {},
+) {
+  let next = 100;
+  const library = {
+    canAdd: () => options.canAdd ?? true,
+    canDelete: () => options.canDelete ?? true,
+    find: vi.fn(async () => options.found ?? []),
+    upload: vi.fn(
+      async (payload: {
+        file: File;
+        title?: string;
+        alt_text?: string;
+        description?: string;
+        folder?: number | null;
+      }) => ({
+        id: next++,
+        file: `https://cdn.example/media/${payload.file.name}`,
+        title: payload.title,
+        alt_text: payload.alt_text,
+        description: payload.description,
+        mime_type: payload.file.type,
+      }),
+    ),
+    remove: vi.fn(async (ids: number[]) =>
+      ids.map((id) => ({ id, removed: true })),
+    ),
+    confirm: vi.fn(
+      async (_asked: { title: string; message: string }) =>
+        options.confirm ?? true,
+    ),
+  } satisfies MapoAiMediaLibrary;
+  return library;
+}
+
+function detail(extra: Partial<MapoAiMagicFillDetail> = {}) {
+  return {
+    model: ref<Record<string, unknown>>({}),
+    fields: computed(() => FIELDS),
+    sidebarFields: computed((): AnyFieldDescriptor[] => []),
+    annotations: ref<FieldAnnotations>({}),
+    metadata: vi.fn(
+      async (): Promise<Record<string, unknown> | undefined> => undefined,
+    ),
+    isNew: computed(() => true),
+    currentLang: ref(""),
+    readonly: ref(false),
+    isBusy: ref(false),
+    modelName: computed(() => "Event"),
+    permissionModel: computed(() => "event" as string | undefined),
+    ...extra,
+  } satisfies MapoAiMagicFillDetail;
+}
+
+const scopes: EffectScope[] = [];
+
+function mounted<T extends MapoAiMagicFillDetail>(
+  form: T,
+  library?: MapoAiMediaLibrary,
+) {
+  const scope = effectScope();
+  scopes.push(scope);
+  return scope.run(() => useMapoAiMagicFill(form, library ? { library } : {}))!;
+}
+
+const flush = async () => {
+  for (let round = 0; round < 6; round += 1) {
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+};
+
+/** Reads the museum's page, asks the AI, and lets the media be prepared. */
+async function extracted(
+  fields: Record<string, unknown>,
+  library?: MapoAiMediaLibrary,
+  form = detail(),
+) {
+  const calls = gateway(
+    {
+      "/_mapo/ai/status": () => STATUS,
+      "/_mapo/ai/read/link": () => LINK_ANSWER,
+      "/_mapo/ai/run": () => answerFor(fields),
+    },
+    { "/_mapo/ai/media": MEDIA_ROUTE },
+  );
+  const magic = mounted(form, library);
+  await useMapoAiStatus().refresh();
+  magic.attachLink(PAGE);
+  await flush();
+  await magic.extract();
+  await flush();
+  return { magic, calls, form };
+}
+
+beforeEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop();
+  nuxt.app = {};
+});
+
+describe("Magic Fill — the media of the sources in the call", () => {
+  it("names each medium once under the references of the call, never its address or its ticket", async () => {
+    const calls = gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read/link": () => LINK_ANSWER,
+        // The pasted text, read as a text file: its address of a photo.
+        "/_mapo/ai/read": () => ({
+          status: "read",
+          reader: "text",
+          parts: [{ kind: "text", text: "x", name: "text.txt" }],
+          media: [
+            {
+              ref: "M1",
+              url: "https://altro.example/foto.webp",
+              kind: "image",
+              ticket: "t-foto",
+            },
+            { ref: "M2", url: CUPOLA, kind: "image", ticket: "t-c" },
+          ],
+        }),
+        "/_mapo/ai/run": () => answerFor({}),
+      },
+      {},
+    );
+    const magic = mounted(detail(), libraryOf());
+    await useMapoAiStatus().refresh();
+    magic.text.value = "Foto: https://altro.example/foto.webp";
+    magic.attachLink(PAGE);
+    await flush();
+
+    await magic.extract();
+
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    const body = run?.options.body as Record<string, unknown>;
+    expect(body.media).toEqual([
+      { ref: "M1", kind: "image", name: "foto.webp" },
+      // Named first by the pasted text, which has no part: the page adds
+      // the texts the text does not give.
+      {
+        ref: "M2",
+        kind: "image",
+        alt: "La cupola di notte",
+        caption: "Foto di A. Rossi",
+        name: "cupola.jpg",
+      },
+      { ref: "M3", kind: "image", name: "telescopio.png" },
+      { ref: "M4", kind: "document", name: "programma.pdf" },
+    ]);
+    expect(body.parts).toEqual([
+      { kind: "text", text: "Foto: https://altro.example/foto.webp" },
+      {
+        kind: "text",
+        text: "La cupola ![La cupola di notte](M2) si apre. Il telescopio ![](M3).",
+        name: "museo.example/notte",
+      },
+    ]);
+    expect(JSON.stringify(body)).not.toContain("t-c");
+  });
+});
+
+describe("Magic Fill — after the answer", () => {
+  it("uses a medium the library has from the same address, without fetching it", async () => {
+    const inLibrary = {
+      id: 5,
+      file: "https://cdn.example/media/cupola.jpg",
+      title: "La cupola",
+      description: `Foto.\nSource: ${CUPOLA}`,
+    };
+    const library = libraryOf({
+      found: [
+        { ...inLibrary, id: 4, description: "Source: https://x" },
+        inLibrary,
+      ],
+    });
+
+    const { magic, calls } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+    );
+
+    expect(library.find).toHaveBeenCalledWith("cupola.jpg", "image/*");
+    expect(magic.media.of("cover")).toMatchObject([
+      { ref: "M1", status: "in-library", item: { id: 5 } },
+    ]);
+    expect(calls.some((call) => call.path === "/_mapo/ai/media")).toBe(false);
+  });
+
+  it("fetches the others through the gateway, checked and cleaned, and shows a refusal before the choice", async () => {
+    const { magic } = await extracted(
+      { gallery: filledMedia(["M1", "M2", "M3"]) },
+      libraryOf(),
+    );
+
+    expect(
+      magic.media.of("gallery").map(({ ref, status, reason, cleaned }) => ({
+        ref,
+        status,
+        ...(reason ? { reason } : {}),
+        ...(cleaned?.length ? { cleaned } : {}),
+      })),
+    ).toEqual([
+      { ref: "M1", status: "ready", cleaned: ["exif"] },
+      { ref: "M2", status: "ready" },
+      { ref: "M3", status: "refused", reason: "pdf-active" },
+    ]);
+    // A refused medium is never ticked; the others are, for a list.
+    expect(magic.media.isTicked("gallery", "M1")).toBe(true);
+    expect(magic.media.isTicked("gallery", "M3")).toBe(false);
+  });
+
+  it("ticks a medium for an empty field once it passed, and never one that would replace a medium or that the user cannot upload", async () => {
+    const empty = await extracted({ cover: filledMedia("M1") }, libraryOf());
+    const held = await extracted(
+      { cover: filledMedia("M1") },
+      libraryOf(),
+      detail({
+        model: ref<Record<string, unknown>>({
+          cover: { id: 1, file: "https://cdn.example/old.jpg" },
+        }),
+      }),
+    );
+    const readonlyLibrary = await extracted(
+      { cover: filledMedia("M1") },
+      libraryOf({ canAdd: false }),
+    );
+
+    expect(empty.magic.isSelected("cover")).toBe(true);
+    expect(held.magic.isSelected("cover")).toBe(false);
+    expect(readonlyLibrary.magic.isSelected("cover")).toBe(false);
+  });
+});
+
+describe("Magic Fill — applying media", () => {
+  it("asks once, uploads each medium once with the source's words, into the folder, and puts the library's media in the fields", async () => {
+    const library = libraryOf();
+    const { magic, form } = await extracted(
+      {
+        cover: filledMedia("M1"),
+        gallery: filledMedia(["M1", "M2"]),
+        poster: filledMedia("M2"),
+      },
+      library,
+    );
+
+    magic.applySelected();
+    await flush();
+
+    expect(library.confirm).toHaveBeenCalledTimes(1);
+    expect(library.confirm.mock.calls[0]?.[0].message).toContain(
+      "cupola.jpg, telescopio.png",
+    );
+    expect(library.upload.mock.calls.map(([payload]) => payload)).toEqual([
+      {
+        file: expect.any(File),
+        title: "Foto di A. Rossi",
+        alt_text: "La cupola di notte",
+        description: `Source: ${CUPOLA}`,
+        folder: 12,
+      },
+      {
+        file: expect.any(File),
+        title: "telescopio",
+        alt_text: "",
+        description: `Source: ${TELESCOPIO}`,
+        folder: 12,
+      },
+    ]);
+    const cupola = { id: 100, file: "https://cdn.example/media/cupola.jpg" };
+    const telescopio = {
+      id: 101,
+      file: "https://cdn.example/media/telescopio.png",
+    };
+    expect(form.model.value.cover).toMatchObject(cupola);
+    expect(form.model.value.gallery).toMatchObject([cupola, telescopio]);
+    expect(form.model.value.poster).toMatchObject({
+      media: telescopio,
+      alt: "",
+      caption: "",
+    });
+  });
+
+  it("uploads nothing and writes nothing when the operator does not confirm", async () => {
+    const library = libraryOf({ confirm: false });
+    const { magic, form } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+    );
+
+    magic.applySelected();
+    await flush();
+
+    expect(library.upload).not.toHaveBeenCalled();
+    expect(form.model.value.cover).toBeUndefined();
+  });
+
+  it("puts the media of rich text where the source shows them, an image of the library or a link, and none without images", async () => {
+    const html =
+      '<p>La cupola <img data-mapo-ai-media="M1" alt="La cupola"> e il <img data-mapo-ai-media="M3" alt="programma">.</p>';
+    const rich = {
+      status: "filled",
+      value: html,
+      verified: true,
+      quotes: [{ quote: "La cupola", where: "", found: true }],
+      media: true,
+    };
+    const library = libraryOf({
+      found: [
+        {
+          id: 9,
+          file: "/media/programma.pdf",
+          title: "Programma",
+          description: `Source: ${PROGRAMMA}`,
+        },
+      ],
+    });
+    const { magic, form } = await extracted({ body: rich }, library);
+    const without = await extracted({ body: rich }, libraryOf());
+
+    magic.applySelected();
+    await flush();
+    without.magic.media.applyWithout("body");
+
+    // The document is the library's, the image goes up.
+    expect(form.model.value.body).toBe(
+      '<p>La cupola <img src="https://cdn.example/media/cupola.jpg" alt="La cupola di notte"> e il <a href="/media/programma.pdf">Programma</a>.</p>',
+    );
+    expect(without.form.model.value.body).toBe("<p>La cupola  e il .</p>");
+  });
+
+  it("uploads the media of a list's items with them", async () => {
+    const library = libraryOf();
+    const blocks = {
+      status: "filled",
+      value: [{ title: "Il telescopio", image: "M2" }],
+      verified: false,
+      quotes: [],
+      items: [
+        {
+          fields: {
+            title: {
+              status: "filled",
+              value: "Il telescopio",
+              verified: true,
+              quotes: [],
+            },
+            image: filledMedia("M2"),
+          },
+          verified: true,
+        },
+      ],
+    };
+    const { magic, form } = await extracted({ blocks }, library);
+
+    expect(magic.media.ofItem("blocks", 0)).toMatchObject([
+      { ref: "M2", status: "ready" },
+    ]);
+    magic.applySelected();
+    await flush();
+
+    expect(library.upload).toHaveBeenCalledTimes(1);
+    expect(form.model.value.blocks).toMatchObject([
+      {
+        title: "Il telescopio",
+        image: { id: 100, file: "https://cdn.example/media/telescopio.png" },
+      },
+    ]);
+  });
+});
+
+describe("Magic Fill — the cleaning", () => {
+  it("offers on Undo all to delete the media it uploaded, and deletes the ticked ones", async () => {
+    const library = libraryOf();
+    const { magic } = await extracted({ cover: filledMedia("M1") }, library);
+    magic.applySelected();
+    await flush();
+
+    magic.undoAll();
+
+    expect(magic.media.cleanup.value).toMatchObject({
+      media: [{ id: 100, title: "Foto di A. Rossi", url: CUPOLA }],
+      ticked: [100],
+      canDelete: true,
+    });
+    await magic.media.removeCleanup();
+    expect(library.remove).toHaveBeenCalledWith([100]);
+    expect(magic.media.cleanup.value).toBeUndefined();
+  });
+
+  it("says that the media stay when the user cannot delete media, and offers none the record uses", async () => {
+    const library = libraryOf({ canDelete: false });
+    const { magic, form } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+    );
+    magic.applySelected();
+    await flush();
+    const cover = form.model.value.cover;
+
+    magic.fill.keep("cover");
+    magic.undoAll();
+    expect(magic.media.cleanup.value).toBeUndefined();
+    expect(form.model.value.cover).toBe(cover);
+
+    magic.media.keepCleanup();
+    const other = await extracted({ cover: filledMedia("M1") }, library);
+    other.magic.applySelected();
+    await flush();
+    other.magic.undoAll();
+    expect(other.magic.media.cleanup.value).toMatchObject({ canDelete: false });
+  });
+
+  it("offers the media of a discarded draft's session", async () => {
+    let part:
+      | {
+          save: () => unknown;
+          restore: (data: unknown) => void;
+          discard?: (data: unknown) => void;
+        }
+      | undefined;
+    const draft = {
+      part: vi.fn((_key: string, given: NonNullable<typeof part>) => {
+        part = given;
+        return () => undefined;
+      }),
+      touch: vi.fn(),
+    };
+    const library = libraryOf();
+    const magicForm = detail({ draft });
+    const { magic } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+      magicForm,
+    );
+    magic.applySelected();
+    await flush();
+    const saved = part?.save();
+    // The draft is discarded on a page loaded again: the record's values
+    // are the backend's, without what the session wrote.
+    magicForm.model.value = {};
+
+    part?.discard?.(saved);
+
+    const kept = saved as {
+      format: number;
+      media: { rounds: Record<string, unknown[]>; uploaded: unknown[] };
+    };
+    expect(kept.format).toBe(3);
+    expect(kept.media.rounds["1"]).toHaveLength(3);
+    expect(kept.media.rounds["1"]?.[0]).toMatchObject({
+      ref: "M1",
+      url: CUPOLA,
+      ticket: "t-cupola",
+    });
+    expect(kept.media.uploaded).toMatchObject([
+      { id: 100, url: CUPOLA, saved: false },
+    ]);
+    expect(magic.media.cleanup.value?.media).toMatchObject([{ id: 100 }]);
+  });
+});
+
+describe("Magic Fill — the operator's media files", () => {
+  it("makes a medium the operator attaches a candidate of the call, checked and cleaned, and uploads the cleaned file", async () => {
+    const calls = gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read": () => ({ status: "unsupported" }),
+        "/_mapo/ai/run": () => answerFor({ cover: filledMedia("M1") }),
+      },
+      {
+        "/_mapo/ai/media/check": () =>
+          fileAnswer("locandina.jpg", "image/jpeg", "exif,xmp"),
+      },
+    );
+    const library = libraryOf();
+    const form = detail();
+    const magic = mounted(form, library);
+    await useMapoAiStatus().refresh();
+    magic.text.value = "La locandina della serata.";
+
+    magic.attach([new File(["raw"], "locandina.jpg", { type: "image/jpeg" })]);
+    await flush();
+    await magic.extract();
+    await flush();
+
+    expect(magic.files.value).toMatchObject([
+      { name: "locandina.jpg", state: "media", kind: "image" },
+    ]);
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect((run?.options.body as Record<string, unknown>).media).toEqual([
+      { ref: "M1", kind: "image", name: "locandina.jpg" },
+    ]);
+    expect(magic.media.of("cover")).toMatchObject([
+      { ref: "M1", status: "ready", cleaned: ["exif", "xmp"] },
+    ]);
+    magic.applySelected();
+    await flush();
+    const [[payload]] = library.upload.mock.calls as unknown as [
+      [{ file: File; description?: string }],
+    ];
+    expect(await payload.file.text()).toBe("bytes of locandina.jpg");
+    expect(payload.description).toBeUndefined();
+  });
+
+  it("says why the checks refused a file", async () => {
+    gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read": () => ({ status: "unsupported" }),
+      },
+      {
+        "/_mapo/ai/media/check": () =>
+          outcomeAnswer({ status: "refused", reason: "not-image" }),
+      },
+    );
+    const magic = mounted(detail(), libraryOf());
+    await useMapoAiStatus().refresh();
+
+    magic.attach([new File(["<html>"], "foto.jpg", { type: "image/jpeg" })]);
+    await flush();
+
+    expect(magic.files.value).toMatchObject([
+      { state: "refused", reason: "not-image" },
+    ]);
+  });
+});
+
+describe("Magic Fill — the marks and the draft", () => {
+  it("names the medium on its field's mark, and applies it through the library", async () => {
+    const library = libraryOf();
+    const { magic, form } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+    );
+
+    const mark = form.annotations.value.cover;
+    expect(mark?.description).toContain("cupola.jpg");
+    expect(mark?.description).toContain("mapo.ai.fill.mediumPicked");
+    expect(mark?.description).not.toContain("mapo.ai.fill.notProven");
+    const labels = mark?.actions?.map((action) => action.label) ?? [];
+    expect(labels).toContain("mapo.apply");
+    expect(labels).toContain(
+      'mapo.ai.magicFill.media.downloadOne {"name":"cupola.jpg"}',
+    );
+    mark?.actions?.find((action) => action.label === "mapo.apply")?.onClick();
+    await flush();
+
+    expect(library.confirm).toHaveBeenCalledTimes(1);
+    expect(form.model.value.cover).toMatchObject({ id: 100 });
+    expect(magic.fill.fields.value[0]).toMatchObject({ applied: true });
+  });
+
+  it("never writes a value that names media by itself", async () => {
+    const rich = {
+      status: "filled",
+      value: '<p>La cupola <img data-mapo-ai-media="M1" alt="x"></p>',
+      verified: true,
+      quotes: [{ quote: "La cupola", where: "", found: true }],
+      media: true,
+    };
+
+    const { form } = await extracted({ body: rich }, libraryOf());
+
+    expect(form.model.value.body).toBeUndefined();
+    expect(form.annotations.value.body).toBeDefined();
+  });
+
+  it("takes the media of a session back from a draft, and prepares them again", async () => {
+    let part:
+      | { save: () => unknown; restore: (data: unknown) => void }
+      | undefined;
+    const draft = {
+      part: vi.fn((_key: string, given: NonNullable<typeof part>) => {
+        part = given;
+        return () => undefined;
+      }),
+      touch: vi.fn(),
+    };
+    const first = await extracted(
+      { cover: filledMedia("M1") },
+      libraryOf(),
+      detail({ draft }),
+    );
+    const saved = part?.save();
+    first.magic.fill.close();
+
+    part?.restore(saved);
+    await flush();
+
+    expect(first.magic.media.of("cover")).toMatchObject([
+      { ref: "M1", status: "ready", source: { url: CUPOLA } },
+    ]);
+  });
+});

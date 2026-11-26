@@ -7,8 +7,10 @@ import type {
 } from "@mapomodule/form/types";
 import MapoAiMagicFillAction from "../runtime/components/MapoAiMagicFillAction.vue";
 import MapoAiMagicFillBanner from "../runtime/components/MapoAiMagicFillBanner.vue";
+import MapoAiMagicFillCleanup from "../runtime/components/MapoAiMagicFillCleanup.vue";
 import MapoAiMagicFillPanel from "../runtime/components/MapoAiMagicFillPanel.vue";
 import MapoAiMagicFillPreview from "../runtime/components/MapoAiMagicFillPreview.vue";
+import type { MapoAiMediaLibrary } from "../runtime/composables/magicFillMedia";
 import { useMapoAiMagicFill } from "../runtime/composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../runtime/composables/useMapoAiMagicFill";
 import { useMapoAiStatus } from "../runtime/composables/useMapoAiStatus";
@@ -246,6 +248,37 @@ const USlideover: Component = {
   },
 };
 
+/** Each modal mounted, and whether it is open. */
+const modals: Array<{ readonly open: boolean }> = [];
+
+/** As Nuxt UI's: its title, description, body and footer while open. */
+const UModal: Component = {
+  name: "UModal",
+  props: { open: Boolean, title: String, description: String },
+  emits: ["update:open"],
+  setup(
+    props: { open?: boolean; title?: string; description?: string },
+    { slots }: SetupContext,
+  ) {
+    const stub = {
+      get open() {
+        return props.open === true;
+      },
+    };
+    modals.push(stub);
+    onUnmounted(() => modals.splice(modals.indexOf(stub), 1));
+    return () =>
+      props.open
+        ? h("div", null, [
+            props.title ?? "",
+            props.description ?? "",
+            slots.body?.(),
+            slots.footer?.(),
+          ])
+        : h("div");
+  },
+};
+
 /** Each collapsible mounted: its trigger's label, whether it is open, and a click on its trigger. */
 interface CollapsibleStub {
   readonly label: string;
@@ -289,6 +322,7 @@ const STUBS: Record<string, Component> = {
   UButton,
   UCheckbox,
   USlideover,
+  UModal,
   UCollapsible,
   UAlert,
   UIcon: passthrough("UIcon"),
@@ -299,6 +333,7 @@ const STUBS: Record<string, Component> = {
   // Registered by name, as the module registers them for the app.
   MapoAiMagicFillPanel,
   MapoAiMagicFillPreview,
+  MapoAiMagicFillCleanup,
 };
 
 const STATUS = {
@@ -417,11 +452,12 @@ let app: App<HeadlessNode> | undefined;
 function mountDetail(
   form: MapoAiMagicFillDetail,
   extra: Component[] = [],
+  library?: MapoAiMediaLibrary,
 ): HeadlessNode {
   const root: Component = {
     render: () => [
-      h(MapoAiMagicFillBanner, { detail: form }),
-      h(MapoAiMagicFillAction, { detail: form }),
+      h(MapoAiMagicFillBanner, { detail: form, library }),
+      h(MapoAiMagicFillAction, { detail: form, library }),
       ...extra.map((part) => h(part, { detail: form })),
     ],
   };
@@ -444,6 +480,7 @@ beforeEach(() => {
   checkboxes.splice(0);
   alerts.splice(0);
   slideovers.splice(0);
+  modals.splice(0);
   collapsibles.splice(0);
   requests.splice(0);
   runs.splice(0);
@@ -1133,5 +1170,171 @@ describe("Magic Fill's banner: what waits", () => {
     await settle();
 
     expect(revealField).toHaveBeenCalledWith("title");
+  });
+});
+
+describe("Magic Fill's banner: media", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+    { key: "gallery", type: "media-m2m", label: "Gallery" },
+  ];
+  const MEDIA_STATUS = {
+    ...STATUS,
+    contract: 3,
+    links: true,
+    media: true,
+    mediaFolder: 12,
+  };
+  const PAGE = "https://museo.example/notte";
+  const LINK_ANSWER = {
+    status: "read",
+    reader: "html",
+    url: PAGE,
+    parts: [
+      {
+        kind: "text",
+        text: "La cupola ![La cupola di notte](M1). Il telescopio ![](M2).",
+        name: "museo.example/notte",
+      },
+    ],
+    media: [
+      {
+        ref: "M1",
+        url: "https://museo.example/img/cupola.jpg",
+        kind: "image",
+        alt: "La cupola di notte",
+        ticket: "t-cupola",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/img/telescopio.png",
+        kind: "image",
+        ticket: "t-telescopio",
+      },
+    ],
+  };
+  const NAMES: Record<string, [string, string]> = {
+    "t-cupola": ["cupola.jpg", "image/jpeg"],
+    "t-telescopio": ["telescopio.png", "image/png"],
+  };
+  const media = (value: unknown) => ({
+    status: "filled",
+    value,
+    verified: false,
+    quotes: [],
+    media: true,
+  });
+
+  /** The gateway of the other tests, with `media` answering each ticket's file. */
+  function mediaGateway(fields: Record<string, unknown>): void {
+    gateway(MEDIA_STATUS, fields, { "/_mapo/ai/read/link": LINK_ANSWER });
+    const raw = async (
+      _path: string,
+      options: { body: { ticket: string } },
+    ) => {
+      const [name, type] = NAMES[options.body.ticket] ?? ["x", "x/x"];
+      return {
+        _data: new Blob([`bytes of ${name}`], { type }),
+        headers: new Headers({
+          "content-type": type,
+          "content-disposition": `attachment; filename="${name}"`,
+        }),
+      };
+    };
+    nuxt.app.$mapoFetch = Object.assign(
+      nuxt.app.$mapoFetch as (path: string) => Promise<unknown>,
+      { raw },
+    );
+  }
+
+  /** A library in memory: nothing found, every upload a new medium. */
+  function library() {
+    let next = 100;
+    return {
+      canAdd: () => true,
+      canDelete: () => true,
+      find: vi.fn(async (_search: string) => [] as unknown[]),
+      upload: vi.fn(async (payload: { file: File; title?: string }) => ({
+        id: next++,
+        file: `https://cdn.example/media/${payload.file.name}`,
+        title: payload.title,
+        mime_type: payload.file.type,
+      })),
+      remove: vi.fn(async (ids: number[]) =>
+        ids.map((id) => ({ id, removed: true })),
+      ),
+      confirm: vi.fn(async (_asked: { title: string }) => true),
+    } satisfies MapoAiMediaLibrary;
+  }
+
+  const settleAll = async () => {
+    for (let round = 0; round < 6; round += 1) await settle();
+  };
+
+  it("show what became of each medium, upload them once confirmed, and offer to delete them after Undo all", async () => {
+    mediaGateway({ cover: media("M1"), gallery: media(["M1", "M2"]) });
+    const form = detail(FIELDS);
+    const shelf = library();
+    const root = mountDetail(form, [], shelf);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.attachLink(PAGE);
+    await settleAll();
+
+    await magic.extract();
+    await settleAll();
+
+    // Each medium by its name, checked and ready to go up, into the folder.
+    const text = textOf(root);
+    expect(text).toContain("cupola.jpg");
+    expect(text).toContain("telescopio.png");
+    expect(text).toContain("mapo.ai.magicFill.media.ready");
+    expect(text).toContain("mapo.ai.magicFill.media.folder");
+    expect(checkbox("Cover")?.checked).toBe(true);
+
+    button(APPLY_SELECTED)?.click();
+    await settleAll();
+
+    expect(shelf.confirm).toHaveBeenCalledTimes(1);
+    expect(shelf.upload).toHaveBeenCalledTimes(2);
+    expect(form.model.value.cover).toMatchObject({ id: 100 });
+    expect(form.model.value.gallery).toMatchObject([{ id: 100 }, { id: 101 }]);
+
+    button("mapo.ai.magicFill.summary.undoAll")?.click();
+    await settleAll();
+
+    expect(form.model.value.cover).toBeUndefined();
+    expect(modals.some((one) => one.open)).toBe(true);
+    expect(textOf(root)).toContain("mapo.ai.magicFill.media.cleanup.title");
+    button("mapo.ai.magicFill.media.cleanup.remove")?.click();
+    await settleAll();
+
+    expect(shelf.remove).toHaveBeenCalledWith([100, 101]);
+    expect(modals.some((one) => one.open)).toBe(false);
+  });
+
+  it("keep every medium when the operator closes the cleaning", async () => {
+    mediaGateway({ cover: media("M1") });
+    const form = detail(FIELDS);
+    const shelf = library();
+    mountDetail(form, [], shelf);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.attachLink(PAGE);
+    await settleAll();
+    await magic.extract();
+    await settleAll();
+    button(APPLY_SELECTED)?.click();
+    await settleAll();
+
+    button("mapo.ai.magicFill.summary.undoAll")?.click();
+    await settleAll();
+    button("mapo.ai.magicFill.media.cleanup.keep")?.click();
+    await settleAll();
+
+    expect(shelf.remove).not.toHaveBeenCalled();
+    expect(modals.some((one) => one.open)).toBe(false);
   });
 });

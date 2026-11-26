@@ -45,7 +45,7 @@ An assistant connected to Mapo's MCP server can walk you through it: the `mapo-a
 The panel slides in from the right, and closing it neither stops nor loses a call:
 
 - **Text**: what the operator pastes, with a count of the characters against `maxSourceChars`.
-- **Files**: each one is read through [`read`](/modules/ai#read-a-file) as it is attached, and its text joins the source after the pasted text. The formats and the largest file come from `status`; a file larger than `maxFileBytes` is refused before it is sent.
+- **Files**: each one is read through [`read`](/modules/ai#read-a-file) as it is attached, and its text joins the source after the pasted text. The formats and the largest file come from `status`; a file larger than `maxFileBytes` is refused before it is sent. Where the app checks the operator's media (`status.mediaFiles`), an image, a video, a sound or a document is checked through [`media/check`](/modules/ai#check-the-operator-s-files) instead, and becomes a medium the AI may pick for a media field, or says why it was refused.
 - **Web pages**, where the app reads links (`status.links`): the operator writes the address of a page and presses Read, or Enter. The gateway fetches the page as a visitor would, without the operator's session, through [`read/link`](/modules/ai#read-a-web-page), and its text joins the source after the files', under the page's title and address. The list says, for each link, the characters read, or why there are none: refused (an address of a private network, a port or a site the app keeps out), not reached, the site's error, too large, too many pages in a minute. A text that is no address of the web is refused before it is sent, and a link given already is not read twice.
 - **Instructions for this extraction**, closed by default: what the operator wants, such as "only the first event", below the app's and the admins' rules. Hidden when `maxInstructionsChars` is `0`.
 - **What I send to the AI**, closed by default: what a call would send now, as the gateway composes it ([Preview a call](/modules/ai#preview-a-call)): the model, the rules and instructions the model reads, the operator's instructions, the source by part and length, the fields the AI may fill and those kept away from it, with why. Never a key. It is composed when it opens with nothing current to show; when the panel changes after, it says so, and Compose again composes it anew, so typing spends nothing.
@@ -90,6 +90,17 @@ A list of related records, as an `m2m` field's, joins the field's own as a list 
 
 A value the record already holds, the same data the AI gives, is no replacement: nothing waits for it, no mark appears, and the summary counts it as already in the record. An extraction that gives nothing else found nothing new, and the banner says so.
 
+### The media of the source
+
+Where the sources give media (`status.media`), the AI may pick them for the form's media fields (`media`, `media-m2m`, `enhanced-media`) and keep their places in rich text: the images and videos of a page, the addresses of photos in a text, the operator's own image files. A medium always waits for the operator, since no quote proves one:
+
+1. **The preview shows each medium** under its value, with a thumbnail and what became of it: in the library already, from the same address; checked, ready to go up; refused, and why; or, for a user who may not add media, Download.
+2. **The ticks**: a media field's value is ticked when its field is empty and its medium can be used; a gallery ticks its media one by one; rich text goes with its images, and Apply without images writes it without them.
+3. **Apply selected asks once**, naming the media to upload and the folder (`mediaFolder` at first; Change picks another for the session), then uploads them one at a time. Each goes up cleaned, with its caption or alternative text as its title and `Source: ` and its address in its description, so the next session finds it in the library instead of uploading it again.
+4. **Undo all**, or discarding the draft, offers to delete the media the session uploaded that the record does not use, each ticked: untick those to keep. A medium the library held before, or one a saved record uses, is never offered.
+
+The details, from the search in the library to what rich text gets: [In Magic Fill](/modules/ai#in-magic-fill).
+
 ### Save
 
 The detail's own Save saves the record: the AI never saves. Save ends the session: a call under way stops, the marks go, and the values stay in the record.
@@ -99,7 +110,7 @@ The detail's own Save saves the record: the AI never saves. Save ends the sessio
 The AI reads each field as the form and the backend describe it: its label, its help text, its choices with their labels, its limits (required, length, patterns, numbers' steps) and, for a relation, its records. Write labels and help texts as you would for a new colleague: they are what the model knows of the field.
 
 - **Guide a field** with `ai` on its descriptor: `hint` tells the model what to take and how, `exclude: true` keeps the field from the AI. The backend's schema says the same with `x-mapo-ai` → [Guide a field](/modules/ai#guide-a-field).
-- **Fields the AI never fills**: a password, a read-only value, a media or a file, a key named like a secret, a token or credentials, a word of secrets of the app or the admins ([Send the record and the source](/modules/ai#send-the-record-and-the-source)). "What I send to the AI" lists them, with why.
+- **Fields the AI never fills**: a password, a read-only value, a file (`file`, or `format: binary` in the schema), a media field when the sources give no media of its kinds, a key named like a secret, a token or credentials, a word of secrets of the app or the admins ([Send the record and the source](/modules/ai#send-the-record-and-the-source)). "What I send to the AI" lists them, with why.
 - **Related records**, the `fks` and `m2m` fields with an `endpoint`: up to 50 records go to the AI as a list it picks from; with more, the AI writes a name, which is searched with `?search=` after the answer. For records whose names must not reach the provider, as people listed by their email, give the field `ai: { list: false }`: it is always searched → [Related records](/modules/ai#related-records).
 - **Lists**, as a repeater's: the AI fills the items' fields, per template when the items vary, and the operator chooses the items one by one.
 
@@ -131,7 +142,7 @@ const fields: FieldDescriptor<Article>[] = [
 | A page         | `definePageMeta({ magicFill: false })`                                 |
 | A `MapoDetail` | The `extensions` prop, listing the keys it shows: not Magic Fill's two |
 
-Links have a switch of their own: `readers: { link: false }` in `mapo.ai`, or `NUXT_MAPO_AI_READERS_LINK=false` in the server's environment, and the panel shows no field for them ([Turn links off](/modules/ai#turn-links-off)).
+Links have a switch of their own: `readers: { link: false }` in `mapo.ai`, or `NUXT_MAPO_AI_READERS_LINK=false` in the server's environment, and the panel shows no field for them ([Turn links off](/modules/ai#turn-links-off)). So do the media: `readers: { media: false }`, and Magic Fill proposes none ([Turn the media off](/modules/ai#turn-the-media-off)).
 
 The two parts are [detail extensions](/uikit/detail#how-to-add-an-action-to-every-detail-page) that a plugin the module adds to the app registers: the button, `mapo-ai-magic-fill` in `actions`, and the banner, `mapo-ai-magic-fill-summary` in `body-top`. A page that registers an AI panel of its own, as the pages of the reference app's AI lab do, lists its own key in `extensions`, or the detail shows both.
 
@@ -173,6 +184,7 @@ When the gateway refuses because of a key or a model, Magic Fill asks again what
 - **The calls**: `perUserPerMinute` per user (20); `linksPerUserPerMinute` pages read from links (20).
 - **Web pages**: the gateway reads what a page's server sends, so a page a script writes in the browser gives its structured data or nothing, and a page behind a sign-in what it shows a stranger. → [What a page cannot give](/modules/ai#what-a-page-cannot-give)
 - **Related records**: a relation goes to the AI as a list up to 50 records; an answer searches 25 names at most, four at a time.
+- **Media**: `mediaPerSource` media per source (50), `mediaPerUserPerMinute` media fetched or checked per user (60), each within the weight uikit's media library takes for its kind; a call names 100 media at most. → [Limits](/modules/ai#limits)
 - **Time**: a large form makes a long answer, and a model on the app's own servers can take minutes. The banner says so, and Cancel stops the call.
 - **What the AI cannot know**: what the source does not say. A value no quote proves always waits for the operator.
 
@@ -185,6 +197,6 @@ When the gateway refuses because of a key or a model, Magic Fill asks again what
 
 ## 8. Customize it
 
-The components are registered by name, so an app replaces one with a file of the same name in `app/mapooverride/` ([MapoOverride](/uikit/mapoverride)): `MapoAiMagicFillAction`, `MapoAiMagicFillBanner`, `MapoAiMagicFillPanel` and `MapoAiMagicFillPreview`, each with the prop `detail`, the detail's context. A part of your own says which part it is with `useMapoAiMagicFill(detail, { part: "action" })` (or `banner`, `panel`), so the others know it is there: beside a button of your own that says so, the banner shows no button of its own. Their state is `useMapoAiMagicFill(detail)`, auto-imported: one state per detail, which the parts share, with the source, the files, the instructions, the model, where the call is, `extract()`, `cancel()`, `undoAll()`, `loadPreview()`, `nextToCheck()` and the summary. `useMapoAiStatus()` gives what `status` answers, read once per app and asked again on every detail page. Labels come from the `mapo.ai.magicFill.*` messages of `@mapomodule/i18n`, in English and Italian.
+The components are registered by name, so an app replaces one with a file of the same name in `app/mapooverride/` ([MapoOverride](/uikit/mapoverride)): `MapoAiMagicFillAction`, `MapoAiMagicFillBanner`, `MapoAiMagicFillPanel`, `MapoAiMagicFillPreview` and `MapoAiMagicFillCleanup` (the dialog that offers the session's media for deletion), each with the prop `detail`, the detail's context; the button and the banner also take `library`, the media library the plugin builds. A part of your own says which part it is with `useMapoAiMagicFill(detail, { part: "action" })` (or `banner`, `panel`), so the others know it is there: beside a button of your own that says so, the banner shows no button of its own. Their state is `useMapoAiMagicFill(detail)`, auto-imported: one state per detail, which the parts share, with the source, the files, the instructions, the model, where the call is, `extract()`, `cancel()`, `undoAll()`, `loadPreview()`, `nextToCheck()`, the summary and the media (`media`). `useMapoAiStatus()` gives what `status` answers, read once per app and asked again on every detail page. Labels come from the `mapo.ai.magicFill.*` messages of `@mapomodule/i18n`, in English and Italian.
 
 Underneath, Magic Fill runs [`useMapoAiFill()`](/modules/ai#fill-a-detail-form), which a detail extension of your own can use alone.

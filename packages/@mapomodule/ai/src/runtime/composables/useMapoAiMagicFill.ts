@@ -40,11 +40,31 @@ import type {
   MapoAiToConfirm,
 } from "../shared/magicFill";
 import { readMapoAiFile, readMapoAiLink } from "../shared/read";
-import { gatewayGetter, gatewayPoster } from "./poster";
+import type { MapoAiMediaCandidate, MapoAiMediaKind } from "../shared/media";
+import {
+  joinMapoAiSources,
+  mapoAiMediaKindOfName,
+  mapoAiRunMedia,
+} from "../shared/mediaFill";
+import type {
+  MapoAiJoinedSources,
+  MapoAiMediaSource,
+} from "../shared/mediaFill";
+import { readMapoAiFillSession } from "../shared/fillSession";
+import { createMagicFillMedia } from "./magicFillMedia";
+import type {
+  MapoAiMagicFillMedia,
+  MapoAiMediaLibrary,
+} from "./magicFillMedia";
+import { gatewayFilePoster, gatewayGetter, gatewayPoster } from "./poster";
 import { translatorOf } from "./translate";
 import type { Translate } from "./translate";
 import { mapoAiFillErrorOf, useMapoAiFill } from "./useMapoAiFill";
-import type { MapoAiFill, MapoAiFillTarget } from "./useMapoAiFill";
+import type {
+  MapoAiFill,
+  MapoAiFillApplyOptions,
+  MapoAiFillTarget,
+} from "./useMapoAiFill";
 import { useMapoAiStatus } from "./useMapoAiStatus";
 
 /**
@@ -74,7 +94,11 @@ export interface MapoAiMagicFillDetail<
   draft?: {
     part(
       key: string,
-      part: { save: () => unknown; restore: (data: unknown) => void },
+      part: {
+        save: () => unknown;
+        restore: (data: unknown) => void;
+        discard?: (data: unknown) => void;
+      },
     ): () => void;
     touch(): void;
   };
@@ -104,7 +128,11 @@ export type MapoAiMagicFillFileState =
   /** It is larger than `maxFileBytes`: not sent. */
   | "too-large"
   /** It could not be read. */
-  | "failed";
+  | "failed"
+  /** A medium: checked and cleaned, a candidate of the call (`kind`). */
+  | "media"
+  /** A medium the checks refused: `reason` says why. */
+  | "refused";
 
 /** A file the operator attached, and what became of it. */
 export interface MapoAiMagicFillFile {
@@ -118,6 +146,12 @@ export interface MapoAiMagicFillFile {
   parts?: MapoAiSourcePart[];
   /** For `read`, the characters of its text; for `too-long`, those the reader found. */
   chars?: number;
+  /** For `read`: the media it refers to. */
+  media?: MapoAiMediaCandidate[];
+  /** For `media`: its kind. */
+  kind?: MapoAiMediaKind;
+  /** For `refused`: the refusal's code. */
+  reason?: string;
 }
 
 /** What became of the page of a link the operator gave. */
@@ -164,6 +198,8 @@ export interface MapoAiMagicFillLink {
   parts?: MapoAiSourcePart[];
   /** For `read`, the characters of its text; for `too-long`, those the reader found. */
   chars?: number;
+  /** For `read`: the media the page refers to. */
+  media?: MapoAiMediaCandidate[];
 }
 
 /**
@@ -323,6 +359,11 @@ export interface MapoAiMagicFill {
   itemLabelOf(key: string, item: MapoAiProposedItem): string;
   /** Translates a key of the `mapo.*` messages, as the app does. */
   t: Translate;
+  /**
+   * The media of the sources the AI proposed: what became of each, the
+   * folder of the uploads, the uploads under way and the cleaning.
+   */
+  media: MapoAiMagicFillMedia;
 }
 
 /** The parts of a detail's Magic Fill: its button, its banner, its panel. */
@@ -338,6 +379,12 @@ export interface MapoAiMagicFillOptions {
    * one. Leave it out in any other component.
    */
   part?: MapoAiMagicFillPart;
+  /**
+   * The app's media library, where the media of the sources go up: the
+   * plugin of Magic Fill gives uikit's. The first part of the detail that
+   * comes decides, as the state is one per detail.
+   */
+  library?: MapoAiMediaLibrary;
 }
 
 /** One component that takes part, and whether it may render the panel. */
@@ -404,7 +451,7 @@ export function useMapoAiMagicFill<T extends object>(
     const presence: Presence = {
       members: shallowRef<readonly Member[]>([]),
     };
-    const state = scope.run(() => magicFillState(detail))!;
+    const state = scope.run(() => magicFillState(detail, options.library))!;
     presences.set(state, presence);
     const created: Shared = {
       state,
@@ -494,10 +541,12 @@ export function joinMagicFill(
 /** The state of one detail's Magic Fill, in its own effect scope. */
 function magicFillState<T extends object>(
   detail: MapoAiMagicFillDetail<T>,
+  library: MapoAiMediaLibrary | undefined,
 ): MapoAiMagicFill {
   const app = useNuxtApp();
   const t = translatorOf(app);
   const post = gatewayPoster(app);
+  const filePost = gatewayFilePoster(app);
   // The records of the form's relations, with the operator's session.
   const get = gatewayGetter(app);
   const { status, refresh } = useMapoAiStatus();
@@ -518,6 +567,18 @@ function magicFillState<T extends object>(
   function schemaReaderOf() {
     return detail.schemaFromMetadata?.value ?? metadataToJsonSchema;
   }
+  // The media of the sources: found in the library or fetched after each
+  // answer, uploaded only when the operator applies their values.
+  const onSaved = detail.onSaved;
+  const media = createMagicFillMedia({
+    library,
+    status,
+    gateway: { post: filePost },
+    model: () => detail.model.value,
+    ...(onSaved ? { onSaved: (handler) => onSaved(() => handler()) } : {}),
+    isShown: (path) => fill.isShown(path),
+    t,
+  });
   // `useMapoAiFill()` reads its options at each call: the getters give it
   // what the page says then.
   const fill = useMapoAiFill(detail, {
@@ -527,7 +588,9 @@ function magicFillState<T extends object>(
     get schemaFromMetadata() {
       return schemaReaderOf();
     },
+    media: media.handler,
   });
+  media.attach(fill);
 
   // The session goes with the page's draft, where the page keeps one: a
   // reload and Restore bring back the marks, their quotes and Undo all. A
@@ -544,6 +607,12 @@ function magicFillState<T extends object>(
         void Promise.resolve(described).then(() => {
           fill.resume(data);
         });
+      },
+      // A draft discarded instead of restored: the media its session
+      // uploaded, which no value uses, are offered for deletion (R190).
+      discard: (data) => {
+        const uploaded = readMapoAiFillSession(data)?.media?.uploaded ?? [];
+        media.offerCleanup(uploaded);
       },
     });
     onScopeDispose(leave);
@@ -674,7 +743,24 @@ function magicFillState<T extends object>(
           (sum, part) => sum + part.text.length,
           0,
         );
-        setFile(id, { state: "read", parts: answer.parts, chars });
+        setFile(id, {
+          state: "read",
+          parts: answer.parts,
+          chars,
+          ...(answer.media?.length ? { media: answer.media } : {}),
+        });
+      } else if (isMediumOfOperator(answer.status, file)) {
+        // No reader takes it, and it is a medium: a candidate of the call,
+        // once the gateway has checked and cleaned it.
+        const checked = await media.checkLocal(id, file);
+        if (readers.get(id) !== controller) return;
+        if (checked.status === "ready" && checked.kind) {
+          setFile(id, { state: "media", kind: checked.kind });
+        } else if (checked.status === "refused") {
+          setFile(id, { state: "refused", reason: checked.reason });
+        } else {
+          setFile(id, { state: "failed" });
+        }
       } else if (answer.status === "too-long") {
         setFile(id, { state: "too-long", chars: answer.chars });
       } else {
@@ -689,9 +775,17 @@ function magicFillState<T extends object>(
     }
   }
 
+  /** A file no reader takes that is a medium, where the gateway checks the operator's files. */
+  function isMediumOfOperator(state: string, file: File): boolean {
+    const isUnread = state === "unsupported";
+    const isChecked = status.value?.mediaFiles === true;
+    return isUnread && isChecked && !!mapoAiMediaKindOfName(file.name);
+  }
+
   function detach(id: number): void {
     readers.get(id)?.abort();
     readers.delete(id);
+    media.forgetLocal(id);
     files.value = files.value.filter((file) => file.id !== id);
   }
 
@@ -746,6 +840,71 @@ function magicFillState<T extends object>(
     links.value = links.value.filter((link) => link.id !== id);
   }
 
+  // ─── The sources of a call, with their media ──────────────────────────────
+
+  /** The media of the pasted text, as `read` found them, for the text they were found in. */
+  let pastedMedia: { text: string; media: MapoAiMediaCandidate[] } = {
+    text: "",
+    media: [],
+  };
+
+  /**
+   * The media of the pasted text: the addresses of media it writes, read
+   * through `read` as a text file (R186), once per text. None when the
+   * sources give no media, or the text cannot be read.
+   */
+  async function mediaOfText(pasted: string): Promise<MapoAiMediaCandidate[]> {
+    const isAsked = status.value?.media === true && pasted.trim() !== "";
+    if (!isAsked) return [];
+    if (pastedMedia.text === pasted) return pastedMedia.media;
+    try {
+      const file = new File([pasted], "text.txt", { type: "text/plain" });
+      const answer = await readMapoAiFile(file, { post });
+      const found = answer.status === "read" ? (answer.media ?? []) : [];
+      pastedMedia = { text: pasted, media: found };
+      return found;
+    } catch {
+      // The text goes as it is, without media.
+      return [];
+    }
+  }
+
+  /**
+   * The sources of a call: the pasted text, the files and the pages in the
+   * panel's order, each medium once across them under the references of
+   * the call, the operator's media files as candidates.
+   */
+  async function sourcesOfCall(): Promise<MapoAiJoinedSources> {
+    const pasted = text.value;
+    const sources: MapoAiMediaSource[] = [
+      {
+        parts: pasted.trim() ? [{ kind: "text", text: pasted }] : [],
+        media: await mediaOfText(pasted),
+      },
+      ...files.value.flatMap((file): MapoAiMediaSource[] => {
+        if (file.state === "read") {
+          return [{ parts: file.parts ?? [], media: file.media ?? [] }];
+        }
+        const isMedium = file.state === "media" && file.kind !== undefined;
+        return isMedium && file.kind
+          ? [
+              {
+                parts: [],
+                local: { id: file.id, name: file.name, kind: file.kind },
+              },
+            ]
+          : [];
+      }),
+      ...links.value.flatMap((link): MapoAiMediaSource[] =>
+        link.state === "read"
+          ? [{ parts: link.parts ?? [], media: link.media ?? [] }]
+          : [],
+      ),
+    ];
+    const joined = joinMapoAiSources(sources);
+    return { ...joined, parts: mapoAiSourceParts("", [joined.parts]) };
+  }
+
   // ─── The call ─────────────────────────────────────────────────────────────
 
   /** Counts the calls: a call that is no longer the last one stops. */
@@ -767,12 +926,22 @@ function magicFillState<T extends object>(
       // the fill reads the same answer at once.
       await detail.metadata?.().catch(() => undefined);
       if (own !== call) return;
+      const sources = await sourcesOfCall();
+      if (own !== call) return;
       phase.value = "waiting";
-      await fill.fill(parts.value, {
+      media.beginCall(sources.media);
+      const before = fill.rounds.value;
+      await fill.fill(sources.parts, {
         instructions: instructions.value,
         ...(provider ? { provider } : {}),
+        ...(sources.media.length
+          ? { media: mapoAiRunMedia(sources.media) }
+          : {}),
       });
       if (own !== call) return;
+      // The media are this answer's when it joined the session; a newer
+      // call has taken the round over.
+      media.endCall(fill.rounds.value > before);
       // An answer or a refusal: the banner shows it, the panel closes.
       const isAnswered = fill.error.value === undefined;
       if (isAnswered) open.value = false;
@@ -860,10 +1029,12 @@ function magicFillState<T extends object>(
       askedWith.value = previewInputs();
       const schema = metadata ? schemaReaderOf()(metadata) : undefined;
       const provider = providerOfChoice();
+      const sources = await sourcesOfCall();
+      if (previewing !== own) return;
       // `run` takes one part at least: an empty one stands for the source
       // not written yet.
-      const source: MapoAiSourcePart[] = parts.value.length
-        ? parts.value
+      const source: MapoAiSourcePart[] = sources.parts.length
+        ? sources.parts
         : [{ kind: "text", text: "" }];
       const answer = await previewMapoAiFill(
         {
@@ -875,6 +1046,9 @@ function magicFillState<T extends object>(
           instructions: instructions.value,
           ...(provider ? { provider } : {}),
           entity: entityOf(),
+          ...(sources.media.length
+            ? { media: mapoAiRunMedia(sources.media) }
+            : {}),
           signal: own.signal,
         },
         { post, get },
@@ -997,13 +1171,21 @@ function magicFillState<T extends object>(
     if (!item) return false;
     // A list is ticked while any of its items is.
     if (item.list) return selectedItems(path).length > 0;
+    // A list of media is ticked while any of its media is.
+    const isMediaList = item.media && fill.mediaOf(path)?.shape === "many";
+    if (isMediaList) return media.ticked(path).length > 0;
     const tick = ticks.value.get(tickOfItem(item));
-    return tick ?? preselected.value.has(path);
+    if (tick !== undefined) return tick;
+    return item.media ? media.defaultTick(item) : preselected.value.has(path);
   }
 
   function select(path: string, on: boolean): void {
     const item = waitingAt(path);
     if (!item) return;
+    if (item.media && fill.mediaOf(path)?.shape === "many") {
+      media.tickAll(path, on);
+      return;
+    }
     if (item.list) {
       // Every item the list may add: one the field holds never is.
       const added = item.list
@@ -1051,12 +1233,18 @@ function magicFillState<T extends object>(
     // A write may change what waits: another field's `onChange` can fill a
     // field ticked as empty, whose value would now replace it. Each path is
     // looked at again before it is applied.
+    const withMedia: { path: string; options: MapoAiFillApplyOptions }[] = [];
     for (const path of [...selected.value]) {
       if (!isSelected(path)) continue;
       const isList = waitingAt(path)?.list !== undefined;
       // A list adds its ticked items, and its proposal is used (R133).
-      fill.apply(path, isList ? { items: selectedItems(path) } : {});
+      const options = isList ? { items: selectedItems(path) } : {};
+      // A value that names media goes in once they are in the library,
+      // all after one confirmation.
+      if (fill.mediaOf(path)) withMedia.push({ path, options });
+      else fill.apply(path, options);
     }
+    if (withMedia.length) void media.applyFields(withMedia);
   }
 
   function ignoreWaiting(): void {
@@ -1104,7 +1292,13 @@ function magicFillState<T extends object>(
     startedAt,
     extract,
     cancel,
-    undoAll: () => fill.undo(),
+    undoAll: () => {
+      // The media the session uploaded, which no value uses once undone,
+      // are offered for deletion (R190).
+      const uploaded = media.unsaved();
+      fill.undo();
+      media.offerCleanup(uploaded);
+    },
     toCheck: fill.toCheck,
     canReveal: detail.revealField !== undefined,
     nextToCheck,
@@ -1122,6 +1316,7 @@ function magicFillState<T extends object>(
     labelOf,
     itemLabelOf,
     t,
+    media: media.state,
   };
 }
 
@@ -1223,7 +1418,13 @@ function linkChangeOf(
 ): Partial<MapoAiMagicFillLink> {
   if (answer.status === "read") {
     const chars = answer.parts.reduce((sum, part) => sum + part.text.length, 0);
-    return { state: "read", parts: answer.parts, address: answer.url, chars };
+    return {
+      state: "read",
+      parts: answer.parts,
+      address: answer.url,
+      chars,
+      ...(answer.media?.length ? { media: answer.media } : {}),
+    };
   }
   if (answer.status === "too-long") {
     return { state: "too-long", chars: answer.chars };

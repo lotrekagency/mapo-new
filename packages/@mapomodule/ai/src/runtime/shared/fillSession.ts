@@ -2,9 +2,10 @@
  * The session of a form's fill as a draft keeps it: what `snapshot()` of
  * `useMapoAiFill()` writes and `resume()` reads back. Only what the session
  * knows of the form: the AI's values with their quotes, what became of
- * each, what undoing puts back, and who answered. Never the source, the
- * files or the operator's instructions. It comes back from the browser's
- * storage, so it is read as outside data.
+ * each, what undoing puts back, who answered, and the media of the source
+ * the answers named (never their files). Never the source, the files or the
+ * operator's instructions. It comes back from the browser's storage, so it
+ * is read as outside data.
  */
 
 import type {
@@ -14,6 +15,8 @@ import type {
 } from "./fill";
 import { holdsRelation, isSafePath, readMapoAiFieldOutcome } from "./fill";
 import { isRecord } from "./guards";
+import { readMapoAiMediaSession } from "./mediaFill";
+import type { MapoAiMediaSession } from "./mediaFill";
 import { MAPO_AI_RELATION_CANDIDATES_MAX, isScalar } from "./relations";
 import type { MapoAiRelationCandidate, MapoAiRelationMatch } from "./relations";
 import type { AiFieldOutcome } from "./sanitize";
@@ -21,12 +24,12 @@ import type { AiFieldOutcome } from "./sanitize";
 /**
  * The format of a kept session: a draft of another one is not read, but
  * for the first, which kept no related records (its relations were the
- * operator's to set).
+ * operator's to set), and the second, which kept no media.
  */
-export const MAPO_AI_FILL_SESSION_FORMAT = 2;
+export const MAPO_AI_FILL_SESSION_FORMAT = 3;
 
 /** Formats the reader takes. */
-const READABLE_FORMATS: ReadonlySet<unknown> = new Set([1, 2]);
+const READABLE_FORMATS: ReadonlySet<unknown> = new Set([1, 2, 3]);
 
 /** An answer that joined a session: who gave it, and when. */
 export interface MapoAiFillAnswer {
@@ -84,6 +87,8 @@ export interface MapoAiFillSession {
   rounds: number;
   answers: MapoAiFillAnswer[];
   fields: MapoAiFillSessionField[];
+  /** The media of the source its answers named, those uploaded, the folder. */
+  media?: MapoAiMediaSession;
 }
 
 /** Every action, as a record: a new one does not compile until it is named here. */
@@ -132,7 +137,14 @@ export function readMapoAiFillSession(
     paths.add(field.path);
     fields.push(field);
   }
-  return { format: MAPO_AI_FILL_SESSION_FORMAT, rounds, answers, fields };
+  const media = readMapoAiMediaSession(value.media);
+  return {
+    format: MAPO_AI_FILL_SESSION_FORMAT,
+    rounds,
+    answers,
+    fields,
+    ...(media ? { media } : {}),
+  };
 }
 
 /**

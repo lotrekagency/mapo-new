@@ -99,6 +99,12 @@ export interface MapoAiStatus {
    * needs no network.
    */
   mediaFiles?: boolean;
+  /**
+   * The folder of the media library Magic Fill uploads a source's media
+   * into, at first: its id, or `null` for the root (`mapo.ai.mediaFolder`).
+   * The operator picks another for a session.
+   */
+  mediaFolder?: number | null;
 }
 
 /** A format `read` takes, as `status` lists it. */

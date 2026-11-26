@@ -7,10 +7,14 @@
  * held, what to set by hand, what the gateway discarded and what the AI
  * did not find, with Undo all. Below it, the preview of the values that
  * wait: to fill, to replace (before and after), without proof, each with
- * a tick, and Apply for the ticked ones. On a phone, where the sidebar
- * card comes after the form, and on a page that leaves out the sidebar's
- * button, it also opens the panel. The module adds it to every
- * `MapoDetail`, with the button.
+ * a tick, and Apply for the ticked ones. A value that names media of the
+ * source shows each with its thumbnail and what became of it (looked for
+ * in the library, fetched and checked, refused); a list of media ticks
+ * each one; the folder of the uploads is above, with the uploads under
+ * way, and the cleaning of what the session uploaded opens here. On a
+ * phone, where the sidebar card comes after the form, and on a page that
+ * leaves out the sidebar's button, it also opens the panel. The module
+ * adds it to every `MapoDetail`, with the button.
  */
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import {
@@ -18,6 +22,11 @@ import {
   useMapoAiMagicFill,
 } from "../composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../composables/useMapoAiMagicFill";
+import type {
+  MapoAiMagicFillMedium,
+  MapoAiMediaLibrary,
+} from "../composables/magicFillMedia";
+import type { MapoAiMediaKind } from "../shared/media";
 import { mapoAiValueText } from "../shared/fill";
 import { effectiveMatch, isExactMatch } from "../shared/relations";
 import type {
@@ -29,12 +38,14 @@ import type {
 const props = defineProps<{
   /** The detail it fills: the context of `MapoDetail`, from `useMapoDetail()`. */
   detail: MapoAiMagicFillDetail;
+  /** The app's media library, where the media of a source go up: the plugin of Magic Fill gives uikit's. */
+  library?: MapoAiMediaLibrary;
 }>();
 
 /** Seconds of waiting after which the banner says that a call can take minutes. */
 const SLOW_AFTER_SECONDS = 20;
 
-const magic = useMapoAiMagicFill(props.detail);
+const magic = useMapoAiMagicFill(props.detail, { library: props.library });
 const { t, available, choices, phase, startedAt, summary, open, selected } =
   magic;
 const { error, response, fields, rounds, answers } = magic.fill;
@@ -302,10 +313,16 @@ function canApply(item: MapoAiToConfirm): boolean {
   return !item.reasons.includes("hidden");
 }
 
-/** The box of a value: off for a hidden field, and for a list with nothing to add. */
+/**
+ * The box of a value: off for a hidden field, for a list with nothing to
+ * add, and for a medium that cannot go in.
+ */
 function canTick(item: MapoAiToConfirm): boolean {
   const hasNothingToAdd = item.list?.every((one) => one.held) === true;
-  return canApply(item) && !hasNothingToAdd;
+  const shape = shapeOf(item);
+  const isOneMedium = shape === "one" || shape === "enhanced";
+  const hasNoMedium = isOneMedium && !mediaOfItem(item).some(canUseMedium);
+  return canApply(item) && !hasNothingToAdd && !hasNoMedium;
 }
 
 /** A tick of a value's checkbox: for a list, every item it may add. */
@@ -316,6 +333,113 @@ function onTick(path: string, value: unknown): void {
 /** A tick of an item of a list. */
 function onItemTick(path: string, index: number, value: unknown): void {
   magic.selectItem(path, index, value === true);
+}
+
+// ─── Media ──────────────────────────────────────────────────────────────────
+
+const media = magic.media;
+const { hasUploads, folder, uploading, canUpload } = media;
+const folderPicker = media.library?.folderPicker;
+const isPickingFolder = shallowRef(false);
+
+const folderText = computed(() => {
+  const chosen = folder.value;
+  const name =
+    chosen.name ??
+    (chosen.id === null
+      ? t("mapo.ai.magicFill.media.root")
+      : t("mapo.ai.magicFill.media.appFolder"));
+  return t("mapo.ai.magicFill.media.folder", { name });
+});
+
+function onFolder(picked: { id: number; name?: string } | null): void {
+  media.pickFolder(
+    picked
+      ? { id: picked.id, ...(picked.name ? { name: picked.name } : {}) }
+      : null,
+  );
+  isPickingFolder.value = false;
+}
+
+/** How a value holds media: `one`, `many`, `enhanced`, `rich`, `items`; none without media. */
+function shapeOf(item: MapoAiToConfirm): string | undefined {
+  return item.media ? magic.fill.mediaOf(item.path)?.shape : undefined;
+}
+
+/** The media of a value that is no list of items, with what became of each. */
+function mediaOfItem(item: MapoAiToConfirm): MapoAiMagicFillMedium[] {
+  return item.media && !item.list ? media.of(item.path) : [];
+}
+
+const USABLE = new Set(["ready", "in-library", "uploaded"]);
+
+/** A medium that can go into its value: the library has it, or the user may upload it. */
+function canUseMedium(medium: MapoAiMagicFillMedium): boolean {
+  return USABLE.has(medium.status) && (!!medium.item || canUpload.value);
+}
+
+function isTrouble(medium: MapoAiMagicFillMedium): boolean {
+  const isBad = !USABLE.has(medium.status) && !isPreparing(medium);
+  return isBad || !canUseMedium(medium);
+}
+
+function isPreparing(medium: MapoAiMagicFillMedium): boolean {
+  return medium.status === "searching" || medium.status === "fetching";
+}
+
+function canDownload(medium: MapoAiMagicFillMedium): boolean {
+  return medium.status === "ready" || !!medium.item;
+}
+
+const KIND_ICONS: Record<MapoAiMediaKind, string> = {
+  image: "i-lucide-image",
+  video: "i-lucide-film",
+  audio: "i-lucide-music",
+  document: "i-lucide-file-text",
+};
+
+function sizeOf(bytes: number | undefined): string {
+  if (bytes === undefined) return "";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} kB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What became of a medium, in words. */
+function mediumStatus(medium: MapoAiMagicFillMedium): string {
+  const title =
+    medium.item?.title || medium.item?.file.split("/").pop() || medium.ref;
+  switch (medium.status) {
+    case "ready":
+      return canUpload.value
+        ? t("mapo.ai.magicFill.media.ready", { size: sizeOf(medium.size) })
+        : t("mapo.ai.magicFill.media.noUpload");
+    case "in-library":
+      return medium.again
+        ? t("mapo.ai.magicFill.media.again")
+        : t("mapo.ai.magicFill.media.inLibrary", { title });
+    case "uploaded":
+      return t("mapo.ai.magicFill.media.uploaded", { title });
+    case "refused":
+      return t("mapo.ai.magicFill.media.refused", {
+        reason: t(
+          `mapo.ai.magicFill.media.refusals.${medium.reason ?? "unknown"}`,
+        ),
+      });
+    case "failed":
+      return t("mapo.ai.magicFill.media.failed");
+    default:
+      return t(`mapo.ai.magicFill.media.${medium.status}`);
+  }
+}
+
+/** A tick of a medium of a list of media. */
+function onMediumTick(path: string, ref: string, value: unknown): void {
+  media.tick(path, ref, value === true);
+}
+
+/** The media an item of a list names. */
+function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
+  return media.ofItem(path, index);
 }
 </script>
 
@@ -441,6 +565,30 @@ function onItemTick(path: string, index: number, value: unknown): void {
       <!-- The preview: the values that wait, by group, each with a tick.
            Apply writes the ticked ones; the others keep waiting. -->
       <div v-if="groups.length" class="space-y-3 border-t border-default pt-3">
+        <!-- Where the media of the source go up, and the uploads under way. -->
+        <div
+          v-if="hasUploads"
+          class="flex flex-wrap items-center gap-2 text-xs text-muted"
+        >
+          <UIcon name="i-lucide-folder" class="size-4" aria-hidden="true" />
+          <span>{{ folderText }}</span>
+          <UButton
+            v-if="folderPicker"
+            size="xs"
+            variant="link"
+            :label="t('mapo.ai.magicFill.media.change')"
+            :disabled="!!uploading"
+            @click="isPickingFolder = true"
+          />
+        </div>
+        <p v-if="uploading" role="status" aria-live="polite" class="text-xs">
+          {{
+            t("mapo.ai.magicFill.media.uploading", {
+              done: Math.min(uploading.done + 1, uploading.total),
+              total: uploading.total,
+            })
+          }}
+        </p>
         <fieldset v-for="group in groups" :key="group.key" class="space-y-1">
           <legend class="font-medium">
             {{ t(`mapo.ai.magicFill.summary.${group.key}Title`) }}
@@ -484,6 +632,91 @@ function onItemTick(path: string, index: number, value: unknown): void {
                   </span>
                 </template>
               </UCheckbox>
+              <!-- The media a value names, each with its thumbnail and what
+                   became of it; those of a list of media each with a tick. -->
+              <ul v-if="mediaOfItem(item).length" class="mt-1 space-y-1 ps-6">
+                <li
+                  v-for="medium in mediaOfItem(item)"
+                  :key="medium.ref"
+                  class="flex items-center gap-2"
+                >
+                  <UCheckbox
+                    v-if="shapeOf(item) === 'many'"
+                    :model-value="media.isTicked(item.path, medium.ref)"
+                    :disabled="!canUseMedium(medium) || !canApply(item)"
+                    :aria-label="medium.source.name ?? medium.ref"
+                    @update:model-value="
+                      onMediumTick(item.path, medium.ref, $event)
+                    "
+                  />
+                  <img
+                    v-if="medium.thumbnail"
+                    :src="medium.thumbnail"
+                    alt=""
+                    class="size-10 shrink-0 rounded object-cover"
+                  />
+                  <span
+                    v-else
+                    class="flex size-10 shrink-0 items-center justify-center rounded bg-elevated"
+                  >
+                    <UIcon
+                      :name="
+                        isPreparing(medium)
+                          ? 'i-lucide-loader-circle'
+                          : KIND_ICONS[medium.source.kind]
+                      "
+                      class="size-5 text-muted"
+                      :class="
+                        isPreparing(medium)
+                          ? 'animate-spin motion-reduce:animate-none'
+                          : ''
+                      "
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-xs">{{
+                      medium.source.name ?? medium.ref
+                    }}</span>
+                    <span
+                      class="block truncate text-xs"
+                      :class="isTrouble(medium) ? 'text-error' : 'text-muted'"
+                      >{{ mediumStatus(medium) }}</span
+                    >
+                  </span>
+                  <UButton
+                    v-if="
+                      medium.status === 'in-library' &&
+                      !medium.again &&
+                      canUpload
+                    "
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    :label="t('mapo.ai.magicFill.media.uploadAgain')"
+                    @click="media.uploadAgain(item.path, medium.ref)"
+                  />
+                  <UButton
+                    v-if="canDownload(medium)"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    icon="i-lucide-download"
+                    :aria-label="t('mapo.ai.magicFill.media.download')"
+                    @click="media.download(item.path, medium.ref)"
+                  />
+                </li>
+              </ul>
+              <UButton
+                v-if="shapeOf(item) === 'rich' && canApply(item)"
+                class="ms-6"
+                size="xs"
+                variant="link"
+                icon="i-lucide-image-off"
+                :label="t('mapo.ai.magicFill.media.applyWithout')"
+                :disabled="!!uploading"
+                @click="media.applyWithout(item.path)"
+              />
               <!-- A list's items, each with its own tick: they go after the
                    items the field holds, and one it holds is not added. -->
               <ul v-if="item.list" class="mt-1 space-y-1 ps-6">
@@ -498,6 +731,41 @@ function onItemTick(path: string, index: number, value: unknown): void {
                       onItemTick(item.path, one.index, $event)
                     "
                   />
+                  <!-- The media the item names: they go up with it. -->
+                  <span
+                    v-if="itemMedia(item.path, one.index).length"
+                    class="mt-1 flex flex-wrap items-center gap-1 ps-6"
+                  >
+                    <template
+                      v-for="medium in itemMedia(item.path, one.index)"
+                      :key="medium.ref"
+                    >
+                      <img
+                        v-if="medium.thumbnail"
+                        :src="medium.thumbnail"
+                        :alt="medium.source.name ?? ''"
+                        :title="mediumStatus(medium)"
+                        class="size-8 rounded object-cover"
+                      />
+                      <span
+                        v-else
+                        class="flex size-8 items-center justify-center rounded bg-elevated"
+                        :title="mediumStatus(medium)"
+                      >
+                        <UIcon
+                          :name="KIND_ICONS[medium.source.kind]"
+                          class="size-4"
+                          :class="
+                            isTrouble(medium) ? 'text-error' : 'text-muted'
+                          "
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span class="sr-only">{{
+                        `${medium.source.name ?? medium.ref}: ${mediumStatus(medium)}`
+                      }}</span>
+                    </template>
+                  </span>
                 </li>
               </ul>
             </li>
@@ -519,7 +787,7 @@ function onItemTick(path: string, index: number, value: unknown): void {
                 n: selected.length,
               })
             "
-            :disabled="selected.length === 0"
+            :disabled="selected.length === 0 || !!uploading"
             @click="magic.applySelected()"
           />
         </div>
@@ -546,5 +814,14 @@ function onItemTick(path: string, index: number, value: unknown): void {
       />
     </div>
     <MapoAiMagicFillPanel v-if="rendersPanel" :detail="detail" />
+    <MapoAiMagicFillCleanup v-if="rendersPanel" :detail="detail" />
+    <component
+      :is="folderPicker"
+      v-if="folderPicker && isPickingFolder"
+      v-model:open="isPickingFolder"
+      :title="t('mapo.ai.magicFill.media.pickFolder')"
+      :confirm-label="t('mapo.ai.magicFill.media.pickFolderConfirm')"
+      @confirm="onFolder"
+    />
   </div>
 </template>

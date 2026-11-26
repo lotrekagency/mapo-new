@@ -233,6 +233,7 @@ describe("GET /_mapo/ai/status", () => {
       links: true,
       media: true,
       mediaFiles: true,
+      mediaFolder: null,
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
@@ -289,6 +290,7 @@ describe("GET /_mapo/ai/status", () => {
       links: true,
       media: true,
       mediaFiles: true,
+      mediaFolder: null,
     });
   });
 
@@ -347,6 +349,7 @@ describe("GET /_mapo/ai/status", () => {
       links: true,
       media: true,
       mediaFiles: true,
+      mediaFolder: null,
     });
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });

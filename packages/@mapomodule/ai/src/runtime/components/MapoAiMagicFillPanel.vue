@@ -21,6 +21,7 @@ import type {
 } from "../composables/useMapoAiMagicFill";
 import { sourceChars } from "../shared/magicFill";
 import { isMapoAiLink } from "../shared/read";
+import { MAPO_AI_MEDIA_EXTENSIONS } from "../shared/media";
 import type { MapoAiProviderChoice } from "../shared/magicFill";
 
 const props = defineProps<{
@@ -60,13 +61,19 @@ const takesLinks = computed(() => status.value?.links === true);
 const takesInstructions = computed(
   () => (limits.value?.maxInstructionsChars ?? 1) > 0,
 );
+// The operator's media files are taken too, where the gateway checks them.
 const accept = computed(() =>
-  readers.value
-    .flatMap((reader) => [
+  [
+    ...readers.value.flatMap((reader) => [
       ...reader.extensions.map((extension) => `.${extension}`),
       ...reader.types,
-    ])
-    .join(","),
+    ]),
+    ...(status.value?.mediaFiles === true
+      ? Object.values(MAPO_AI_MEDIA_EXTENSIONS)
+          .flat()
+          .map((extension) => `.${extension}`)
+      : []),
+  ].join(","),
 );
 const filesHint = computed(() =>
   t("mapo.ai.magicFill.filesHint", {
@@ -129,13 +136,23 @@ function problemText(problem: MapoAiMagicFillProblem): string {
 function fileText(file: MapoAiMagicFillFile): string {
   return t(`mapo.ai.magicFill.fileStates.${file.state}`, {
     n: file.chars ?? 0,
+    kind: file.kind ? t(`mapo.ai.magicFill.media.kinds.${file.kind}`) : "",
+    reason: file.reason
+      ? t(`mapo.ai.magicFill.media.refusals.${file.reason}`)
+      : "",
   });
 }
 
 function fileIcon(file: MapoAiMagicFillFile): string {
   if (file.state === "reading") return "i-lucide-loader-circle";
   if (file.state === "read") return "i-lucide-file-text";
+  if (file.state === "media") return "i-lucide-image";
   return "i-lucide-file-x";
+}
+
+/** A file whose state is no failure: read, or a medium that passed the checks. */
+function isFileFine(file: MapoAiMagicFillFile): boolean {
+  return file.state === "read" || file.state === "media";
 }
 
 /** The link being written, before Read sends it. */
@@ -256,7 +273,7 @@ function close(): void {
               <span class="min-w-0 flex-1 truncate">{{ file.name }}</span>
               <span
                 class="shrink-0 text-xs"
-                :class="file.state === 'read' ? 'text-muted' : 'text-error'"
+                :class="isFileFine(file) ? 'text-muted' : 'text-error'"
               >
                 {{ fileText(file) }}
               </span>

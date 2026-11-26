@@ -69,6 +69,11 @@ export function mapoAiMediaAreOn(event?: H3Event): boolean {
   return mediaAreOn(mapoAiRunOptions(event)) && canSeal(useMapoAiSecret(event));
 }
 
+/** The folder of the media library Magic Fill uploads into at first, as `status` says it. */
+export function mapoAiMediaFolder(event?: H3Event): number | null {
+  return mapoAiRunOptions(event).mediaFolder;
+}
+
 /** Whether the gateway checks the operator's files, as `status` says it. */
 export function mapoAiMediaFilesAreOn(event?: H3Event): boolean {
   return mediaFilesAreOn(mapoAiRunOptions(event));

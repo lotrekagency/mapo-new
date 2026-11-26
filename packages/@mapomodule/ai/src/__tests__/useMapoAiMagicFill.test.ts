@@ -1334,7 +1334,7 @@ describe("useMapoAiMagicFill — the page's draft", () => {
 
     expect(page.touch).toHaveBeenCalled();
     expect(part?.save()).toMatchObject({
-      format: 2,
+      format: 3,
       rounds: 1,
       answers: [{ provider: { id: "ollama", model: "gemma4:12b" } }],
     });

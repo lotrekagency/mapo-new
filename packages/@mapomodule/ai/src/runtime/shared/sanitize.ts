@@ -53,7 +53,11 @@ import {
 import type { CalendarDay, ClockTime, OneWordQuotes } from "./citations";
 import { isRecord } from "./guards";
 import { markdownLinks, markdownToHtml, markdownToText } from "./markdown";
-import { withMediaMarksCut, withMediaPlaceholders } from "./media";
+import {
+  mediaPlaceholdersOf,
+  withMediaMarksCut,
+  withMediaPlaceholders,
+} from "./media";
 import {
   MAX_ANSWER_PATTERN_STEPS,
   MAX_PATTERN_STEPS,
@@ -178,6 +182,12 @@ export type AiFieldOutcome =
       dropped?: AiDroppedValue[];
       /** Fewer values or items than the list needs: kept, for review. */
       tooFew?: boolean;
+      /**
+       * The value names media of the source: the references of a media
+       * field, or rich text with a medium's placeholder. It waits for the
+       * operator, who uploads the media.
+       */
+      media?: true;
     }
   | {
       status: "discarded";
@@ -988,6 +998,7 @@ function field(
       value: one.value,
       verified: isHeld(one.probe),
       quotes,
+      ...(namesMedia(asked, one.value) ? { media: true as const } : {}),
     };
   }
 
@@ -1016,7 +1027,15 @@ function field(
     quotes,
     ...(dropped.length ? { dropped } : {}),
     ...(tooFew ? { tooFew } : {}),
+    ...(asked.kind === "media" ? { media: true as const } : {}),
   };
+}
+
+/** A value names media of the source: a media field's, or rich text with a placeholder. */
+function namesMedia(asked: AiContractField, value: AiSingleValue): boolean {
+  if (asked.kind === "media") return true;
+  const isRich = asked.kind === "html" && typeof value === "string";
+  return isRich && mediaPlaceholdersOf(value).length > 0;
 }
 
 // ─── Lists ───────────────────────────────────────────────────────────────────
@@ -1095,7 +1114,9 @@ function listOutcome(
 /**
  * One item: verified when every value it gives is, it has every value its
  * fields require, and it follows no template, since no quote can prove
- * which kind of block it is.
+ * which kind of block it is. A medium proves nothing and is never
+ * verified, so it does not count: the item needs a value besides its media,
+ * and its media wait for the operator anyway.
  */
 function readItem(
   items: AiContractItems,
@@ -1140,9 +1161,17 @@ function readItem(
   // Nothing of the item is left: it is taken out, with the first reason.
   if (!hasFilled && firstDiscarded?.status === "discarded")
     return { kind: "error", reason: firstDiscarded.reason };
-  const isEveryValueVerified = given.every(
-    (outcome) => outcome.status === "filled" && outcome.verified,
+  const mediaKeys = new Set(
+    fields.filter((asked) => asked.kind === "media").map((asked) => asked.key),
   );
+  const proving = Object.entries(outcomes)
+    .filter(
+      ([key, outcome]) => outcome.status !== "empty" && !mediaKeys.has(key),
+    )
+    .map(([, outcome]) => outcome);
+  const isEveryValueVerified =
+    proving.length > 0 &&
+    proving.every((outcome) => outcome.status === "filled" && outcome.verified);
   const isComplete = fields.every(
     (asked) => !asked.required || outcomes[asked.key]?.status === "filled",
   );

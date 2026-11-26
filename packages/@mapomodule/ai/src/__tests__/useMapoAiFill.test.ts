@@ -1974,7 +1974,7 @@ describe("useMapoAiFill — the session in a draft", () => {
     expect(text).not.toContain("A line no field quotes");
     expect(text).not.toContain("Only the title");
     expect(kept).toMatchObject({
-      format: 2,
+      format: 3,
       rounds: 1,
       answers: [
         { round: 1, provider: { id: "mock", model: "mock" }, prompt: 1 },
@@ -2113,7 +2113,7 @@ describe("useMapoAiFill — the session in a draft", () => {
     const ai = useMapoAiFill(form);
     await ai.fill("x");
 
-    expect(ai.resume({ format: 3, rounds: 1, fields: [] })).toBe(false);
+    expect(ai.resume({ format: 4, rounds: 1, fields: [] })).toBe(false);
 
     expect(ai.fields.value).toEqual([]);
     expect(form.annotations.value).toEqual({});

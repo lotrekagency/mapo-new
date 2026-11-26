@@ -180,6 +180,11 @@ export interface MapoAiRunOptions {
     currency: string;
     providers: Record<string, Record<string, MapoAiModelPrice>>;
   };
+  /**
+   * The folder of the media library Magic Fill uploads a source's media
+   * into at first, by its id; `null` for the root.
+   */
+  mediaFolder: number | null;
 }
 
 /** How `read/link` reads a page, from `mapo.ai.web`, read and complete. */
@@ -288,7 +293,23 @@ export function readRunOptions(
     limits: limitsOf(options.limits, warn),
     audit: auditOf(options.audit, warn),
     prices: pricesOf(options.prices, warn),
+    mediaFolder: mediaFolderOf(options.mediaFolder, warn),
   };
+}
+
+/** `mapo.ai.mediaFolder`: a folder's id, a whole number; the root otherwise. */
+function mediaFolderOf(
+  value: unknown,
+  warn: (message: string) => void,
+): number | null {
+  if (value === undefined || value === null) return null;
+  const id = typeof value === "string" ? Number(value) : value;
+  const isId = typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+  if (isId) return id;
+  warn(
+    "mapo.ai.mediaFolder is not the id of a folder of the media library, so Magic Fill uploads into the root.",
+  );
+  return null;
 }
 
 function providersOf(

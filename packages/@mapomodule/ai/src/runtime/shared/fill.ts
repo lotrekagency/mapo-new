@@ -24,6 +24,7 @@ import { MAPO_AI_GATEWAY_PATH } from "./gateway";
 import type {
   MapoAiFillRequest,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunResponse,
   MapoAiSourcePart,
   MapoAiUsage,
@@ -83,6 +84,11 @@ export interface MapoAiFillInput<T = Record<string, unknown>> {
   provider?: { id?: string; model?: string };
   /** What the AI should know about the record. */
   entity?: MapoAiFillEntity;
+  /**
+   * The media of the source, as its parts mark them: a media field picks
+   * among them, and rich text keeps their places (`run`'s `media`).
+   */
+  media?: readonly MapoAiRunMedium[];
 }
 
 /**
@@ -144,6 +150,9 @@ export function mapoAiFillRequest<T>(
   if (input.language) request.language = input.language;
   if (instructions) request.instructions = instructions;
   if (input.provider) request.provider = { ...input.provider };
+  if (input.media?.length) {
+    request.media = input.media.map((medium) => ({ ...medium }));
+  }
   return request;
 }
 
@@ -313,6 +322,7 @@ function filledOf(
     outcome.dropped = dropped;
   }
   if (value.tooFew === true) outcome.tooFew = true;
+  if (value.media === true) outcome.media = true;
   // A list of items comes with the outcome of each item, which says what
   // the item holds: without them, nothing tells a related record inside.
   const isItemList = Array.isArray(written) && !written.every(isSingle);
@@ -599,6 +609,23 @@ export function planMapoAiFill(
 }
 
 /**
+ * Whether an outcome names media of the source: its own value (a media
+ * field, rich text with a medium's placeholder) or a value of one of its
+ * items. Such a value never goes in by itself.
+ */
+export function holdsMapoAiMedia(outcome: AiFieldOutcome): boolean {
+  if (outcome.status !== "filled") return false;
+  if (outcome.media === true) return true;
+  const isRich =
+    typeof outcome.value === "string" &&
+    mediaPlaceholdersOf(outcome.value).length > 0;
+  if (isRich) return true;
+  return (outcome.items ?? []).some((item) =>
+    Object.values(item.fields).some(holdsMapoAiMedia),
+  );
+}
+
+/**
  * The value a field takes from an outcome: the AI's, or, for one that
  * names related records, the records found in their place
  * (`relationValueOf()`). `undefined` for nothing to write.
@@ -652,17 +679,14 @@ function actionOf(
     isResolved || isItemList(outcome) || hasFoundRelation(relations);
   if (!canWrite) return "manual";
   // Only into an empty field: a list's items are no exception. A record
-  // found under another name, or not found, waits; so does rich text that
-  // shows media of the source, which the operator uploads first.
-  const holdsMedia =
-    typeof outcome.value === "string" &&
-    mediaPlaceholdersOf(outcome.value).length > 0;
+  // found under another name, or not found, waits; so does a value that
+  // names media of the source, which the operator uploads first.
   const isDirect =
     outcome.verified &&
     !field.holdsValue &&
     field.shown &&
     isResolved &&
-    !holdsMedia;
+    !holdsMapoAiMedia(outcome);
   return isDirect ? "apply" : "confirm";
 }
 

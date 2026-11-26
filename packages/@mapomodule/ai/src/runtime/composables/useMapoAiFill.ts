@@ -23,6 +23,7 @@ import type {
 import {
   MapoAiFillAnswerError,
   dataOf,
+  holdsMapoAiMedia,
   declaredKeys,
   foundQuoteOf,
   holdsRelation,
@@ -48,8 +49,27 @@ import type {
   MapoAiFillReview,
   MapoAiModelWrite,
 } from "../shared/fill";
-import type { MapoAiRefusalReason, MapoAiSourcePart } from "../shared/gateway";
+import type {
+  MapoAiRefusalReason,
+  MapoAiRunMedium,
+  MapoAiSourcePart,
+} from "../shared/gateway";
 import { isRecord } from "../shared/guards";
+import { MAPO_AI_MEDIA_REF, mediaPlaceholdersOf } from "../shared/media";
+import {
+  mapoAiLibraryLabel,
+  mapoAiMediaFieldValue,
+  mapoAiMediaFields,
+  mapoAiMediaRefsOf,
+  mapoAiMediumHtml,
+  resolveMapoAiMediaHtml,
+} from "../shared/mediaFill";
+import type {
+  MapoAiLibraryMedium,
+  MapoAiMediaSession,
+  MapoAiMediaShape,
+  MapoAiSourceMedium,
+} from "../shared/mediaFill";
 import {
   MAPO_AI_FILL_SESSION_FORMAT,
   isPlainData,
@@ -142,6 +162,64 @@ export interface MapoAiFillOptions {
   schemaFromMetadata?: (
     metadata: Record<string, unknown>,
   ) => JSONSchema | undefined;
+  /**
+   * How the media of the source the AI names go into the form: Magic Fill
+   * gives them, through the app's media library. Without it, a value that
+   * names media is never written: its media are the operator's to set.
+   */
+  media?: MapoAiFillMediaOptions;
+}
+
+/**
+ * A field of the session whose value names media of the source, and how:
+ * `one`, `many` or `enhanced` for a media field, `rich` for rich text that
+ * keeps their places, `items` for a list whose items name some.
+ */
+export interface MapoAiFillMedia {
+  shape: MapoAiMediaShape | "rich" | "items";
+  /** The references the value names, in order, each once. */
+  refs: string[];
+  /** For a list: the references each item names, by its place in the AI's list. */
+  items?: Record<number, string[]>;
+}
+
+/** A medium of the library that a reference of the answer stands for. */
+export interface MapoAiFillMediumResolved {
+  item: MapoAiLibraryMedium;
+  /** The source's medium: its kind, its texts and its file's name. */
+  medium: {
+    kind: MapoAiSourceMedium["kind"];
+    alt?: string;
+    caption?: string;
+    name?: string;
+  };
+}
+
+/** How the media the AI names reach the form, as Magic Fill gives them. */
+export interface MapoAiFillMediaOptions {
+  /**
+   * The medium of the library a reference of a field's value stands for,
+   * by the field's path: `null` leaves the medium out, `undefined` says it
+   * is not in the library yet, and then nothing is written.
+   */
+  resolve(
+    path: string,
+    ref: string,
+  ): MapoAiFillMediumResolved | null | undefined;
+  /**
+   * Apply on a field some of whose media are not in the library yet: the
+   * media go there first (after the operator confirms the upload), then
+   * the field is applied with the same options.
+   */
+  request(path: string, options: MapoAiFillApplyOptions): void;
+  /** How the marks name a medium of a field. */
+  label?(path: string, ref: string): string | undefined;
+  /** The mark's own buttons for a field whose value names media. */
+  actions?(path: string): FieldAnnotationAction[];
+  /** What a draft keeps of the media, with the session. */
+  snapshot?(): MapoAiMediaSession | undefined;
+  /** Takes back what a draft kept of the media, as `resume()` takes back the session. */
+  resume?(data: MapoAiMediaSession | undefined): void;
 }
 
 /** What one call of `fill()` adds to the request. */
@@ -150,6 +228,11 @@ export interface MapoAiFillCall {
   instructions?: string;
   /** The provider and the model to call, among those `status` lists; the app's default otherwise. */
   provider?: { id?: string; model?: string };
+  /**
+   * The media of the source, as its parts mark them: a media field picks
+   * among them, and rich text keeps their places.
+   */
+  media?: readonly MapoAiRunMedium[];
 }
 
 /** A field of the session, and what became of the AI's value. */
@@ -308,6 +391,12 @@ export interface MapoAiFill {
    */
   recordsHeld(path: string): number | undefined;
   /**
+   * What a field of the session names of the source's media, by its path:
+   * a media field's references, the placeholders of rich text, those of a
+   * list's items. `undefined` for a value that names none.
+   */
+  mediaOf(path: string): MapoAiFillMedia | undefined;
+  /**
    * The paths of the marks that wait for the operator, in the order of the
    * form (the body's fields, then the sidebar's, the items of a list by
    * their place): a value to apply, a record to pick, a value to set by
@@ -448,6 +537,9 @@ const WAITING_MESSAGES = new Set(["rateLimited", "unavailable"]);
 /** Quotes a mark shows of a value, the first ones the AI gave. */
 const MAX_QUOTES = 2;
 
+/** A value whose media are not in the library yet: nothing can be written. */
+const WAITING: unique symbol = Symbol("waiting for media");
+
 /**
  * Fills a detail form with the AI, through the gateway's `run`. It sends
  * the form's fields and the backend's schema of the record, read from its
@@ -487,6 +579,8 @@ export function useMapoAiFill<T extends object>(
   // The backend's records, with the operator's session, as the form's own
   // relation fields read them.
   const get = gatewayGetter(app);
+  // `apply()` takes options of its own: the composable's are read by this name.
+  const fillOptions = options;
 
   const pending = shallowRef(false);
   const error = shallowRef<MapoAiFillError>();
@@ -557,6 +651,7 @@ export function useMapoAiFill<T extends object>(
           instructions: call.instructions,
           provider: call.provider,
           entity: options.entity,
+          ...(call.media?.length ? { media: call.media } : {}),
           form: {
             pathOf: (key) => locate(key)?.path,
             read: (path) => readModelValue(target.model.value, path),
@@ -680,6 +775,9 @@ export function useMapoAiFill<T extends object>(
     if (field.applied || field.review !== undefined || !canWrite()) {
       return false;
     }
+    // A value that names media goes in only with them resolved: never as
+    // the AI's references.
+    if (!planned && mediaOf(path)) return false;
     const chosen = planned ?? plannedWrite(field);
     if (chosen === undefined) return false;
     const records = writeField(located, chosen.value);
@@ -1065,9 +1163,192 @@ export function useMapoAiFill<T extends object>(
     const isList = isItemList(field.outcome);
     const list = isList ? listWith(field, options.items) : undefined;
     if (isList && !list) return;
-    if (!write(path, list)) return;
+    let planned = list;
+    const media = mediaOf(path);
+    if (media) {
+      // The media first: a value goes in with them in place of the AI's
+      // references, and waits while one is not in the library yet.
+      const base = list ?? plannedWrite(field);
+      if (!base || !fillOptions.media) return;
+      const ready = withMedia(field, media, base);
+      if (ready === WAITING) {
+        fillOptions.media.request(path, options);
+        return;
+      }
+      if (!ready) return;
+      planned = ready;
+    }
+    if (!write(path, planned)) return;
     const reworded = retakeWaiting();
     refreshMarks([...markPathsOf(field), ...marksAt([path, ...reworded])]);
+  }
+
+  // ─── Media ────────────────────────────────────────────────────────────────
+
+  /** The form's media fields, where the AI may pick a medium: as the form shows them now. */
+  const mediaPlaces = computed(() =>
+    mapoAiMediaFields([
+      ...target.fields.value,
+      ...(target.sidebarFields?.value ?? []),
+    ]),
+  );
+
+  /** How the media field at a path of the answer holds media, for an item's template. */
+  function shapeAt(
+    path: string,
+    template?: string,
+  ): MapoAiMediaShape | undefined {
+    const places = mediaPlaces.value.filter((place) => place.path === path);
+    const own =
+      places.find((place) => place.template === template) ??
+      places.find((place) => place.template === undefined);
+    return own?.shape;
+  }
+
+  function mediaOf(path: string): MapoAiFillMedia | undefined {
+    const field = fieldAt(path);
+    if (!field || !holdsMapoAiMedia(field.outcome)) return undefined;
+    const { outcome } = field;
+    if (outcome.status !== "filled") return undefined;
+    if (isItemList(outcome)) {
+      const values: readonly unknown[] = Array.isArray(outcome.value)
+        ? outcome.value
+        : [];
+      const items: Record<number, string[]> = {};
+      values.forEach((item, index) => {
+        const template = outcome.items?.[index]?.template;
+        const refs = itemRefsOf(field.key, item, template);
+        if (refs.length) items[index] = refs;
+      });
+      const refs = [...new Set(Object.values(items).flat())];
+      return refs.length ? { shape: "items", refs, items } : undefined;
+    }
+    const shape = shapeAt(field.key);
+    if (shape) {
+      const refs = mapoAiMediaRefsOf(outcome.value);
+      return refs.length ? { shape, refs } : undefined;
+    }
+    if (typeof outcome.value !== "string") return undefined;
+    const refs = mediaPlaceholdersOf(outcome.value);
+    return refs.length ? { shape: "rich", refs } : undefined;
+  }
+
+  /** The references an item of a list names: its media fields', and the placeholders of its rich text. */
+  function itemRefsOf(
+    listKey: string,
+    item: unknown,
+    template: string | undefined,
+  ): string[] {
+    if (!isRecord(item)) return [];
+    const refs: string[] = [];
+    for (const [key, value] of Object.entries(item)) {
+      const shape = shapeAt(`${listKey}.*.${key}`, template);
+      if (shape) refs.push(...mapoAiMediaRefsOf(value));
+      else if (typeof value === "string") {
+        refs.push(...mediaPlaceholdersOf(value));
+      }
+    }
+    return [...new Set(refs)];
+  }
+
+  /**
+   * A value of a field, or of an item's field, with the AI's references
+   * resolved to the media of the library: {@link WAITING} while one is not
+   * there yet; `undefined` when nothing is left to write.
+   */
+  function withMediaValue(
+    path: string,
+    shape: MapoAiMediaShape | "rich",
+    value: unknown,
+    current: unknown,
+  ): unknown {
+    const handler = fillOptions.media;
+    if (!handler) return WAITING;
+    if (shape === "rich") {
+      if (typeof value !== "string") return value;
+      const html = resolveMapoAiMediaHtml(value, (ref) => {
+        const resolved = handler.resolve(path, ref);
+        if (resolved === undefined || resolved === null) return resolved;
+        return mapoAiMediumHtml(resolved.item, resolved.medium);
+      });
+      return html ?? WAITING;
+    }
+    const resolved = mapoAiMediaRefsOf(value).map((ref) =>
+      handler.resolve(path, ref),
+    );
+    if (resolved.some((one) => one === undefined)) return WAITING;
+    const picked = resolved.filter(
+      (one): one is MapoAiFillMediumResolved => !!one,
+    );
+    return mapoAiMediaFieldValue(shape, picked, current);
+  }
+
+  /**
+   * A write with the media it names resolved, a list's added items
+   * included: {@link WAITING} while one is not in the library yet,
+   * `undefined` when nothing is left to write.
+   */
+  function withMedia(
+    field: MapoAiFillField,
+    media: MapoAiFillMedia,
+    planned: PlannedWrite,
+  ): PlannedWrite | undefined | typeof WAITING {
+    if (media.shape !== "items") {
+      const current = readModelValue(target.model.value, field.path);
+      const value = withMediaValue(
+        field.path,
+        media.shape,
+        planned.value,
+        current,
+      );
+      if (value === WAITING) return WAITING;
+      return value === undefined ? undefined : { ...planned, value };
+    }
+    const list: unknown[] = Array.isArray(planned.value)
+      ? [...(planned.value as unknown[])]
+      : [];
+    const own = planned.own ?? 0;
+    const { outcome } = field;
+    for (const [rank, index] of (planned.added ?? []).entries()) {
+      const at = own + rank;
+      const template =
+        outcome.status === "filled"
+          ? outcome.items?.[index]?.template
+          : undefined;
+      const item = withItemMedia(field, list[at], template);
+      if (item === WAITING) return WAITING;
+      list[at] = item;
+    }
+    return { ...planned, value: list };
+  }
+
+  /** An item the AI's list adds, with the media its fields name resolved. */
+  function withItemMedia(
+    field: MapoAiFillField,
+    item: unknown,
+    template: string | undefined,
+  ): unknown {
+    if (!isRecord(item)) return item;
+    const copy: Record<string, unknown> = { ...item };
+    for (const [key, value] of Object.entries(item)) {
+      const shape = shapeAt(`${field.key}.*.${key}`, template);
+      const isRich =
+        !shape &&
+        typeof value === "string" &&
+        mediaPlaceholdersOf(value).length > 0;
+      if (!shape && !isRich) continue;
+      const resolved = withMediaValue(
+        field.path,
+        shape ?? "rich",
+        value,
+        undefined,
+      );
+      if (resolved === WAITING) return WAITING;
+      // A medium left out leaves its field empty, as the form saves one.
+      const none = shape === "many" ? [] : null;
+      copy[key] = resolved === undefined ? none : resolved;
+    }
+    return copy;
   }
 
   function choose(markPath: string, candidate: number): void {
@@ -1401,6 +1682,8 @@ export function useMapoAiFill<T extends object>(
       })),
       fields: fields.value.map(keptField),
     };
+    const media = fillOptions.media?.snapshot?.();
+    if (media) session.media = media;
     return session;
   }
 
@@ -1500,6 +1783,7 @@ export function useMapoAiFill<T extends object>(
     answers.value = session.answers;
     const orders = [...memory.values()].flat().map((one) => one.order);
     writes = Math.max(0, ...orders);
+    fillOptions.media?.resume?.(session.media);
     refreshMarks(taken.flatMap(markPathsOf));
     return true;
   }
@@ -1562,6 +1846,30 @@ export function useMapoAiFill<T extends object>(
 
   // A save makes the values the record's: the session ends there.
   target.onSaved?.(() => close());
+
+  // What becomes of a value's media (fetched, refused, uploaded) changes
+  // what its mark says and offers: the marks follow the handler's state.
+  const mediaFieldsNow = (): MapoAiFillField[] =>
+    fields.value.filter((field) => mediaOf(field.path) !== undefined);
+  watch(
+    () =>
+      mediaFieldsNow()
+        .map((field) => JSON.stringify([field.path, mediaMarkFacts(field)]))
+        .join("\n"),
+    () => refreshMarks(mediaFieldsNow().flatMap(markPathsOf)),
+  );
+
+  /** What a media field's mark takes from the handler: its media's names and its buttons. */
+  function mediaMarkFacts(field: MapoAiFillField): string[] {
+    const handler = fillOptions.media;
+    if (!handler) return [];
+    const refs = mediaOf(field.path)?.refs ?? [];
+    const names = refs.map((ref) => handler.label?.(field.path, ref) ?? ref);
+    const buttons = (handler.actions?.(field.path) ?? []).map(
+      (action) => action.label,
+    );
+    return [...names, ...buttons];
+  }
 
   function refreshMarks(paths: readonly string[]): void {
     const unique = [...new Set(paths)];
@@ -1683,7 +1991,7 @@ export function useMapoAiFill<T extends object>(
    * decided has no mark, nor one that already held the value, and neither
    * does a value with no quote at all while it waits: it is listed apart.
    * A record to pick or to set by hand keeps its mark, the only place that
-   * says so.
+   * says so, and so does a value naming media, which no quote proves.
    */
   function markGroupOf(markPath: string): {
     group: MapoAiFillField[];
@@ -1699,6 +2007,7 @@ export function useMapoAiFill<T extends object>(
         field.review === undefined &&
         (field.applied ||
           !isUnprovenValue(field.outcome) ||
+          holdsMapoAiMedia(field.outcome) ||
           isWithoutProofs() ||
           relationLines(field).length > 0),
     );
@@ -1808,10 +2117,19 @@ export function useMapoAiFill<T extends object>(
     // with none, its items are the operator's to choose. A list of records
     // adds those found that the field does not hold.
     const applicable = waiting.filter((field) => {
+      // A value that names media goes in through the media library alone.
+      const hasMedia = mediaOf(field.path) !== undefined;
+      if (hasMedia && !fillOptions.media) return false;
       if (isItemList(field.outcome)) return itemsByDefault(field).length > 0;
       if (isRecordList(field.outcome)) return recordsWith(field) !== undefined;
       return true;
     });
+    // The media library's own buttons, for a value that names media.
+    const mediaActions = waiting.flatMap((field) =>
+      mediaOf(field.path)
+        ? (fillOptions.media?.actions?.(field.path) ?? [])
+        : [],
+    );
     // The candidates of a record to pick, and the Ignore of the pick in a
     // value already in.
     const pick = pickAt(markPath);
@@ -1848,6 +2166,7 @@ export function useMapoAiFill<T extends object>(
         // An earlier answer's value in the field: Restore puts it back too.
         actions: [
           ...(applicable.length ? [applyAll] : []),
+          ...mediaActions,
           ...picks,
           ...(undoable.length ? [restoreAll] : []),
           ignore,
@@ -1990,6 +2309,12 @@ export function useMapoAiFill<T extends object>(
     if (outcome.verified && quote !== undefined) {
       return t("mapo.ai.fill.proven", { quote: mapoAiValueText(quote, 200) });
     }
+    // No quote proves a medium: the AI picks it among the source's.
+    const isMediaPick =
+      outcome.media === true &&
+      outcome.quotes.length === 0 &&
+      mapoAiMediaRefsOf(outcome.value).length > 0;
+    if (isMediaPick) return t("mapo.ai.fill.mediumPicked");
     const missing = outcome.quotes
       .filter((one) => !one.found && one.quote.trim() !== "")
       .slice(0, 1)
@@ -2163,11 +2488,38 @@ export function useMapoAiFill<T extends object>(
    * names of related records, its text, or how many items a list has.
    */
   function shown(field: MapoAiFillField, value: unknown): string {
+    const media = mediaLabelsOf(field, value);
+    if (media) return media;
     const label = labelsOf(field, value);
     if (label) return label;
     const text = mapoAiValueText(value);
     if (text || !Array.isArray(value)) return text;
     return t("mapo.ai.fill.items", { n: value.length });
+  }
+
+  /**
+   * A value that names media as the marks show it: the media of the
+   * source by their names, the media a field holds by their titles.
+   * `undefined` for any other value.
+   */
+  function mediaLabelsOf(
+    field: MapoAiFillField,
+    value: unknown,
+  ): string | undefined {
+    const values: readonly unknown[] = Array.isArray(value) ? value : [value];
+    if (!values.length) return undefined;
+    const isRefs = values.every(
+      (one) => typeof one === "string" && MAPO_AI_MEDIA_REF.test(one),
+    );
+    const isMediaField = shapeAt(field.key) !== undefined;
+    if (isRefs && isMediaField) {
+      return mapoAiMediaRefsOf(value)
+        .map((ref) => fillOptions.media?.label?.(field.path, ref) ?? ref)
+        .join(", ");
+    }
+    const held = values.map(mapoAiLibraryLabel);
+    const isHeld = held.every((one) => one !== undefined);
+    return isHeld ? held.join(", ") : undefined;
   }
 
   function textOf(path: string, value: unknown): string {
@@ -2258,6 +2610,7 @@ export function useMapoAiFill<T extends object>(
     textOf,
     recordsToAdd,
     recordsHeld,
+    mediaOf,
     toCheck,
     nextToCheck,
     pending,

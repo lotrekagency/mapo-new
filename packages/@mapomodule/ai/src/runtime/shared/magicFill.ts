@@ -14,6 +14,7 @@ import type { AiSkipReason } from "./entity";
 import {
   MapoAiFillAnswerError,
   foundQuoteOf,
+  holdsMapoAiMedia,
   isItemHeld,
   isItemList,
   isRecordList,
@@ -47,6 +48,7 @@ import type {
   MapoAiPreviewSkipped,
   MapoAiProviderStatus,
   MapoAiReaderStatus,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiSecretState,
   MapoAiSourcePart,
@@ -54,6 +56,7 @@ import type {
   MapoAiStorageState,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { MAPO_AI_MEDIA_REF, isMediaKind } from "./media";
 
 // ─── status ──────────────────────────────────────────────────────────────────
 
@@ -106,6 +109,10 @@ export function readMapoAiStatus(value: unknown): MapoAiStatus | undefined {
   if (value.links === true) status.links = true;
   if (value.media === true) status.media = true;
   if (value.mediaFiles === true) status.mediaFiles = true;
+  const folder = value.mediaFolder;
+  const isFolder =
+    folder === null || (typeof folder === "number" && Number.isInteger(folder));
+  if (isFolder) status.mediaFolder = folder;
   return status;
 }
 
@@ -451,8 +458,33 @@ export function readMapoAiRunPreview(
     instructions,
     ...(operator ? { operator } : {}),
     parts: parts.map(previewPartOf).filter(isPresent),
+    ...previewMediaOf(value.media),
     entities: entities.map(previewEntityOf).filter(isPresent),
   };
+}
+
+/** The media of a preview, as the model reads them: those that are not one are left out. */
+function previewMediaOf(value: unknown): { media?: MapoAiRunMedium[] } {
+  if (!Array.isArray(value)) return {};
+  const media = value.flatMap((entry: unknown): MapoAiRunMedium[] => {
+    if (!isRecord(entry)) return [];
+    const ref = textOf(entry.ref);
+    const kind = textOf(entry.kind);
+    const isMedium =
+      ref !== undefined &&
+      MAPO_AI_MEDIA_REF.test(ref) &&
+      kind !== undefined &&
+      isMediaKind(kind);
+    if (!isMedium) return [];
+    const texts = (["alt", "caption", "part", "name"] as const).flatMap(
+      (name) => {
+        const text = textOf(entry[name]);
+        return text ? [[name, text] as const] : [];
+      },
+    );
+    return [{ ref, kind, ...Object.fromEntries(texts) }];
+  });
+  return media.length ? { media } : {};
 }
 
 function previewPartOf(
@@ -591,6 +623,12 @@ export interface MapoAiToConfirm {
   list?: MapoAiProposedItem[];
   /** For a verified value: the words of the source that prove it. */
   quote?: string;
+  /**
+   * The value names media of the source: a media field, or rich text that
+   * keeps their places. No quote proves a medium, so it is never `unproven`,
+   * and Magic Fill ticks it by what became of its media.
+   */
+  media?: true;
   /**
    * For a value that would replace one, or a list of items or of related
    * records that would join the field's own: what the field holds now, at
@@ -747,10 +785,14 @@ export function summarizeMapoAiFill(
           : {}),
         ...(isRecordList(outcome) && field.adds ? { adds: field.adds } : {}),
         ...(isRecordList(outcome) && field.held ? { held: field.held } : {}),
+        ...(holdsMapoAiMedia(outcome) ? { media: true as const } : {}),
       };
       // Without quotes asked, a value without any is no proposal without
       // proof: it waits to fill, as any value no quote proves.
-      const isUnproven = options.evidence !== false && isUnprovenValue(outcome);
+      const isUnproven =
+        options.evidence !== false &&
+        !holdsMapoAiMedia(outcome) &&
+        isUnprovenValue(outcome);
       if (field.replaces) summary.toReplace.push(waiting);
       else if (isUnproven) summary.unproven.push(waiting);
       else summary.toFill.push(waiting);
@@ -768,6 +810,7 @@ export function summarizeMapoAiFill(
  */
 export function mapoAiPreselected(summary: MapoAiFillSummary): string[] {
   return summary.toFill
+    .filter((item) => !item.media)
     .filter((item) => !item.reasons.includes("hidden"))
     .filter((item) => !item.reasons.includes("renamed"))
     .filter((item) => !item.list || mapoAiPreselectedItems(item).length > 0)

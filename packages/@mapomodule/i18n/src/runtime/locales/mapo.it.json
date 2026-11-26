@@ -304,6 +304,7 @@
         "proven": "Lo dice la sorgente: “{quote}”",
         "provenIn": "La sorgente dice, in {where}: “{quote}”",
         "notProven": "Nessuna citazione della sorgente lo prova: controllalo.",
+        "mediumPicked": "L'AI l'ha scelto tra i media della sorgente: controlla che sia quello giusto.",
         "quotedNotFound": "L'AI cita “{quote}”, che non è nella sorgente.",
         "notAsked": "Questa pagina non chiede citazioni all'AI: controllalo.",
         "proposes": "L'AI propone “{value}”.",
@@ -382,7 +383,9 @@
           "empty": "Non contiene testo.",
           "too-long": "Troppo lungo: {n} caratteri.",
           "too-large": "Più grande di quanto il server accetta.",
-          "failed": "Non si è potuto leggere."
+          "failed": "Non si è potuto leggere.",
+          "media": "{kind}, controllato: un media della sorgente",
+          "refused": "Rifiutato: {reason}"
         },
         "removeFile": "Togli {name}",
         "links": "Pagine web",
@@ -445,7 +448,8 @@
             "unsupported": "un tipo che l'AI non compila",
             "conflict": "form e backend non concordano",
             "too-deep": "annidato troppo in profondità"
-          }
+          },
+          "media": "Media della sorgente"
         },
         "model": "Provider e modello",
         "sentTo": "Quello che invii va a {provider}.",
@@ -509,6 +513,69 @@
           "again": "Compila con AI",
           "refused": "L'AI ha rifiutato: {refusal}",
           "unreadable": "La risposta dell'AI non si è potuta leggere: non è stato compilato nulla."
+        },
+        "media": {
+          "kinds": {
+            "image": "immagine",
+            "video": "video",
+            "audio": "audio",
+            "document": "documento"
+          },
+          "searching": "Cerco nella libreria dei media…",
+          "fetching": "Scarico e controllo…",
+          "ready": "Controllato, {size}: si carica con il suo valore",
+          "noUpload": "Controllato: non puoi aggiungere media, scaricalo",
+          "inLibrary": "In libreria: {title}",
+          "again": "Si carica di nuovo",
+          "uploaded": "Caricato: {title}",
+          "refused": "Rifiutato: {reason}",
+          "failed": "Non scaricato",
+          "expired": "Scaduto: rileggi la sorgente",
+          "missing": "Riallega il file",
+          "download": "Scarica",
+          "downloadOne": "Scarica {name}",
+          "uploadAgain": "Carica comunque",
+          "applyWithout": "Applica senza immagini",
+          "folder": "Cartella dei caricamenti: {name}",
+          "root": "la radice",
+          "appFolder": "la cartella dell'app",
+          "change": "Cambia",
+          "pickFolder": "Cartella dei caricamenti",
+          "pickFolderConfirm": "Carica qui",
+          "uploading": "Caricamento {done} di {total}…",
+          "confirmTitle": "Carica nella libreria dei media",
+          "confirmMessage": "{n} media vanno in {folder}: {names}. Si caricano puliti, e ognuno tiene nella descrizione l'indirizzo da cui viene.",
+          "confirmAction": "Carica",
+          "unreadable": "La risposta della libreria non è un media",
+          "refusals": {
+            "empty": "un file vuoto",
+            "unknown": "un tipo che Mapo non conosce",
+            "active": "può eseguire codice",
+            "archive": "un archivio",
+            "image-format": "un formato d'immagine che Mapo non sa pulire",
+            "office-legacy": "un documento Office nel formato vecchio",
+            "macros": "macro od oggetti incorporati",
+            "external": "carica contenuti da fuori",
+            "pdf-active": "un PDF che agisce da solo",
+            "pdf-encrypted": "un PDF cifrato",
+            "not-image": "non è un'immagine",
+            "not-video": "non è un video",
+            "not-audio": "non è un audio",
+            "not-document": "non è un documento",
+            "pixels": "troppi pixel",
+            "frames": "troppi fotogrammi",
+            "unreadable": "danneggiato, o illeggibile",
+            "app": "i controlli dell'app"
+          },
+          "cleanup": {
+            "title": "Eliminare i media caricati?",
+            "message": "La sessione ha caricato questi media nella libreria, e il record non li usa. Togli la spunta a quelli da tenere.",
+            "noPermission": "La sessione ha caricato questi media nella libreria, e il record non li usa. Non puoi eliminare media: restano.",
+            "keep": "Tienili tutti",
+            "remove": "Elimina {n}",
+            "ok": "Ok",
+            "failed": "{n} non eliminati"
+          }
         }
       },
       "settings": {

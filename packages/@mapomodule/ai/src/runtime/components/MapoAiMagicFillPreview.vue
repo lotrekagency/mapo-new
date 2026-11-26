@@ -47,6 +47,19 @@ const sourceLines = computed(() => {
     );
 });
 
+/** The media of the source, as the model reads them: reference, kind, file. */
+const mediaLines = computed(() =>
+  (answer.value?.media ?? []).map((medium) =>
+    [
+      medium.ref,
+      t(`mapo.ai.magicFill.media.kinds.${medium.kind}`),
+      medium.name ?? "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ),
+);
+
 /** Why a field is kept away, in words; a reason this client does not name, as written. */
 function reasonText(reason: string): string {
   const key = mapoAiSkipReasonKey(reason);
@@ -120,6 +133,14 @@ function reasonText(reason: string): string {
         <dd>
           <ul>
             <li v-for="line in sourceLines" :key="line">{{ line }}</li>
+          </ul>
+        </dd>
+      </div>
+      <div v-if="mediaLines.length">
+        <dt class="font-medium">{{ t("mapo.ai.magicFill.preview.media") }}</dt>
+        <dd>
+          <ul>
+            <li v-for="line in mediaLines" :key="line">{{ line }}</li>
           </ul>
         </dd>
       </div>

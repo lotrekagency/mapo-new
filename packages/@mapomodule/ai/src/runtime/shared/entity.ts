@@ -1527,6 +1527,8 @@ interface Nesting {
   secretWords?: readonly (readonly string[])[];
   /** The kinds of the media the source gives: the same at every depth. */
   mediaKinds?: readonly MapoAiMediaKind[];
+  /** The fields are those of a list's items, not of an object. */
+  items?: boolean;
   /**
    * What the schemas around this entity say about one of its keys: every
    * declaration on the way, in `allOf` parts, union branches and conditions.
@@ -1635,11 +1637,16 @@ function keepOutReason(input: FieldInput): AiSkipReason | undefined {
 /**
  * A media field of the form, which no declaration calls a file, that takes
  * a kind of the media the source gives: the AI may pick one of them for it.
+ * Only a field of the record or of the items of one of its lists: the page
+ * writes the media of those, and a field deeper, or in an object, stays out.
  */
 function picksMedium(input: FieldInput): boolean {
   const { field, backend, inherited, nesting } = input;
   const isFile = field.file || backend?.file === true || inherited.file;
   if (isFile) return false;
+  const isOwn = nesting.depth === 0;
+  const isListItems = nesting.items === true && nesting.depth === 1;
+  if (!isOwn && !isListItems) return false;
   const isMediaField = Object.hasOwn(MEDIA_SHAPES, field.fieldType);
   if (!isMediaField) return false;
   const given = nesting.mediaKinds ?? [];
@@ -1892,6 +1899,7 @@ function innerNesting(
   refs: readonly string[],
   names: string,
   around: (key: string) => AroundFlags,
+  items = false,
 ): Nesting {
   const { nesting, field } = input;
   return {
@@ -1902,6 +1910,7 @@ function innerNesting(
     around,
     ...(nesting.secretWords ? { secretWords: nesting.secretWords } : {}),
     ...(nesting.mediaKinds ? { mediaKinds: nesting.mediaKinds } : {}),
+    ...(items ? { items } : {}),
   };
 }
 
@@ -2054,8 +2063,12 @@ function listField(
   if (!deciding) return skip("unsupported");
   const isCycle = deciding.refs.some((name) => nesting.chain.has(name));
   if (isCycle || nesting.depth >= MAX_NESTED_LEVELS) return skip("unsupported");
-  const inner = innerNesting(input, deciding.refs, field.key, (child) =>
-    input.flagsAt(`${field.key}.*.${child}`),
+  const inner = innerNesting(
+    input,
+    deciding.refs,
+    field.key,
+    (child) => input.flagsAt(`${field.key}.*.${child}`),
+    true,
   );
   const other = formDecides ? itemsOf(nested.backend) : undefined;
   const items = itemsModel(

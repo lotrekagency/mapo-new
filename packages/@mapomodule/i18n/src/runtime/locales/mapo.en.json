@@ -304,6 +304,7 @@
         "proven": "The source says: “{quote}”",
         "provenIn": "The source says, in {where}: “{quote}”",
         "notProven": "No quote of the source proves it: check it.",
+        "mediumPicked": "The AI picked it among the media of the source: check that it is the right one.",
         "quotedNotFound": "The AI quotes “{quote}”, which is not in the source.",
         "notAsked": "This page asks the AI for no quotes: check it.",
         "proposes": "The AI proposes “{value}”.",
@@ -382,7 +383,9 @@
           "empty": "No text in it.",
           "too-long": "Too long: {n} characters.",
           "too-large": "Larger than the server takes.",
-          "failed": "It could not be read."
+          "failed": "It could not be read.",
+          "media": "{kind}, checked: a medium of the source",
+          "refused": "Refused: {reason}"
         },
         "removeFile": "Remove {name}",
         "links": "Web pages",
@@ -445,7 +448,8 @@
             "unsupported": "not a kind the AI fills",
             "conflict": "the form and the backend disagree",
             "too-deep": "nested too deep"
-          }
+          },
+          "media": "Media of the source"
         },
         "model": "Provider and model",
         "sentTo": "What you send goes to {provider}.",
@@ -509,6 +513,69 @@
           "again": "Fill with AI",
           "refused": "The AI declined: {refusal}",
           "unreadable": "The AI's answer could not be read: nothing was filled."
+        },
+        "media": {
+          "kinds": {
+            "image": "image",
+            "video": "video",
+            "audio": "audio",
+            "document": "document"
+          },
+          "searching": "Looking in the media library…",
+          "fetching": "Fetching and checking…",
+          "ready": "Checked, {size}: goes up with its value",
+          "noUpload": "Checked: you cannot add media, download it",
+          "inLibrary": "In the library: {title}",
+          "again": "Goes up again",
+          "uploaded": "Uploaded: {title}",
+          "refused": "Refused: {reason}",
+          "failed": "Not fetched",
+          "expired": "Expired: read the source again",
+          "missing": "Attach the file again",
+          "download": "Download",
+          "downloadOne": "Download {name}",
+          "uploadAgain": "Upload anyway",
+          "applyWithout": "Apply without images",
+          "folder": "Upload folder: {name}",
+          "root": "the root",
+          "appFolder": "the app's folder",
+          "change": "Change",
+          "pickFolder": "Folder of the uploads",
+          "pickFolderConfirm": "Upload here",
+          "uploading": "Uploading {done} of {total}…",
+          "confirmTitle": "Upload to the media library",
+          "confirmMessage": "{n} media go into {folder}: {names}. They go up cleaned, and each keeps in its description the address it came from.",
+          "confirmAction": "Upload",
+          "unreadable": "The library's answer is no medium",
+          "refusals": {
+            "empty": "an empty file",
+            "unknown": "a type Mapo does not know",
+            "active": "it can run code",
+            "archive": "an archive",
+            "image-format": "an image format Mapo cannot clean",
+            "office-legacy": "an Office document in the old format",
+            "macros": "macros or embedded objects",
+            "external": "it loads content from outside",
+            "pdf-active": "a PDF that acts on its own",
+            "pdf-encrypted": "an encrypted PDF",
+            "not-image": "it is not an image",
+            "not-video": "it is not a video",
+            "not-audio": "it is not a sound",
+            "not-document": "it is not a document",
+            "pixels": "too many pixels",
+            "frames": "too many frames",
+            "unreadable": "damaged, or unreadable",
+            "app": "the app's checks"
+          },
+          "cleanup": {
+            "title": "Delete the media uploaded?",
+            "message": "The session uploaded these media into the library, and the record does not use them. Untick those to keep.",
+            "noPermission": "The session uploaded these media into the library, and the record does not use them. You cannot delete media: they stay.",
+            "keep": "Keep them all",
+            "remove": "Delete {n}",
+            "ok": "OK",
+            "failed": "{n} not deleted"
+          }
         }
       },
       "settings": {

@@ -6,12 +6,12 @@ How `@mapomodule/ai` is built, why it is built this way, what it does well and w
 
 The module is meant to help an operator enter data with a language model, in two ways:
 
-- **Magic Fill**, to fill the form of one record from a text or a file;
+- **Magic Fill**, to fill the form of one record from a text, a file or a page, with the media they refer to;
 - **Import AI**, to extract several related records from a long source.
 
 In both, the model only proposes: the operator reviews every value before anything is saved, and the gateway never writes to the backend.
 
-Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
+Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and puts a source's media into the app's media library only when the operator applies them, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
 
 What comes next is in [Next and nice to have](#next-and-nice-to-have): readers for PDFs and images first, then web search and the import of several records, in an order decided with web search.
 
@@ -944,16 +944,19 @@ The call goes through `$mapoFetch` when the app has it, so a session that ended 
 
 Magic Fill is the browser's part that an operator uses: a button and a banner on every `MapoDetail`, a panel, and what they share. It adds no rule of its own about what goes into a form: it runs `useMapoAiFill()`, so the rule of [Filling a form](#filling-a-form) holds.
 
-| File                                                | Role                                                                                                  |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/module.ts`                                     | The option `magicFill`, the components by name, the page's key typed, the plugin generated in the app |
-| `src/runtime/shared/magicFill.ts`                   | Pure: `status` read, the models, the source, What I send, the summary and the preview's ticks         |
-| `src/runtime/composables/useMapoAiMagicFill.ts`     | One state per detail: source, files, model, the call and its phases, the summary, the ticks           |
-| `src/runtime/composables/useMapoAiStatus.ts`        | What `status` answers, read once per app and asked again on every detail                              |
-| `src/runtime/components/MapoAiMagicFillAction.vue`  | The button in the sidebar card (`actions`)                                                            |
-| `src/runtime/components/MapoAiMagicFillBanner.vue`  | The banner above the form (`body-top`): the call, its errors, the summary, the preview, Undo all      |
-| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: text, files, instructions, What I send, the model, Extract                                 |
-| `src/runtime/components/MapoAiMagicFillPreview.vue` | What I send to the AI, from `run/preview`                                                             |
+| File                                                | Role                                                                                                                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/module.ts`                                     | The option `magicFill`, the components by name, the page's key typed, the plugin generated in the app                                                                                               |
+| `src/runtime/shared/magicFill.ts`                   | Pure: `status` read, the models, the source, What I send, the summary and the preview's ticks                                                                                                       |
+| `src/runtime/shared/mediaFill.ts`                   | Pure: the sources' media joined under one list, what the model reads of them, a medium's title and source line, its HTML, the media fields of a form, a library's medium read, the media of a draft |
+| `src/runtime/composables/useMapoAiMagicFill.ts`     | One state per detail: source, files, model, the call and its phases, the summary, the ticks                                                                                                         |
+| `src/runtime/composables/magicFillMedia.ts`         | The media of a session: the library looked up, the fetches, the ticks, the uploads, the cleaning; the handler of `useMapoAiFill()`'s `media`                                                        |
+| `src/runtime/composables/useMapoAiStatus.ts`        | What `status` answers, read once per app and asked again on every detail                                                                                                                            |
+| `src/runtime/components/MapoAiMagicFillAction.vue`  | The button in the sidebar card (`actions`)                                                                                                                                                          |
+| `src/runtime/components/MapoAiMagicFillBanner.vue`  | The banner above the form (`body-top`): the call, its errors, the summary, the preview, Undo all                                                                                                    |
+| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: text, files, instructions, What I send, the model, Extract                                                                                                                               |
+| `src/runtime/components/MapoAiMagicFillPreview.vue` | What I send to the AI, from `run/preview`                                                                                                                                                           |
+| `src/runtime/components/MapoAiMagicFillCleanup.vue` | The dialog that offers the session's media for deletion, after Undo all or a discarded draft                                                                                                        |
 
 ### How it reaches every detail
 
@@ -975,6 +978,23 @@ A value that names related records is listed as the field would take it, with th
 
 The preview is in the banner, not in the panel the design first drew it in: the panel is a modal slideover, which keeps the form inert and closes when the answer arrives (R105), while the banner sits above the form, stays while something waits, and comes back with the draft.
 
+### Media in Magic Fill
+
+The model picks media by reference; what reaches the record is a medium of the app's library, and only the operator puts one there (R167, R185). The browser does the whole of it, in two halves.
+
+- **`useMapoAiFill()`** (`options.media`) knows which values name media (`mediaOf()`: the outcome's `media` flag, the placeholders of rich text, the fields of a list's items) and never writes one with the AI's references: `write()` refuses it, and `apply()` asks the handler to `resolve()` each reference into a medium of the library. While one is missing it calls `request()`, which uploads and then applies again with the same options. The marks name the media by their names (`label()`), add the handler's buttons (`actions()`: Download, Apply without images), and follow the handler's state through a watcher, since a medium fetched or refused after the answer changes what its mark offers. A value that names media is never one without proof: no quote is asked for a medium, so its mark says that the AI picked it among the source's media.
+- **`createMagicFillMedia()`** (`magicFillMedia.ts`) is the handler, in Magic Fill's state: the media of each answer by its round, kept from the start of the call so the marks the answer writes as it joins can name them; the library looked up, the fetches three at a time, the ticks, the uploads, the cleaning, and what the draft keeps.
+
+The sources join in `joinMapoAiSources()` (`shared/mediaFill.ts`): each source's references are renumbered after the earlier sources' in one pass, their marks rewritten with them, and a medium two sources give, by its address, keeps its first reference. The pasted text goes through `read` as `text.txt` (R186), once per text, so its addresses count as a file's do; the operator's media files are checked by `media/check` as they are attached (R203) and become candidates of their own (`local`), with no address and no ticket.
+
+The reuse is a search, never a record of Mapo's (R189, R201): `findMedia()` with the file's name, which every library searches, and a medium counts only when its description holds the exact line `Source: <address>` (`holdsMapoAiMediumSource()`), the line Magic Fill writes, fixed and in English (R202). Camomilla searches the title, the alternative text and the file, never the description, so a search by address would find nothing: the file's name finds the candidates, the line decides. A medium uploaded by hand, or one whose file the backend renamed, is not found and goes up again; Upload anyway does it on purpose.
+
+Within a session a medium goes up once: the uploads are kept by address and by the SHA-256 of their bytes, and each says whether a saved record holds it (`saved`). The cleaning (R190) offers only the session's uploads that no value of the record holds and no save made the record's; a medium the library held before is never the session's.
+
+Rich text keeps a placeholder only Mapo writes, `<img data-mapo-ai-media="M3" alt="…">`, until it is applied: `resolveMapoAiMediaHtml()` puts in its place an `<img>` with the library's address and the source's alternative text, a link to the file for a video, a sound or a document, or nothing for a medium left out; `undefined` means a medium still to upload, and the value waits.
+
+A list's items name media too (R205): the entity takes a media field in a list's items, one level down, as at the root, and each item's media are resolved as the items are written. The sanitizer verifies an item by its other fields: a medium proves nothing, so an item of media alone is never verified.
+
 ### Strengths and weaknesses
 
 - **One rule for every page**: Magic Fill writes through `useMapoAiFill()`, so what goes in by itself is decided in one place.
@@ -990,6 +1010,11 @@ The preview is in the banner, not in the panel the design first drew it in: the 
 - **The preview grows with the answer**: on a large record, many values that wait make a long banner above the form.
 - **A list's items, one by one**: the preview lists them under the list, each with its tick, ticked from the start only when verified, so a list of blocks waits whole for the operator (R132). After the write, one mark stands for the whole list: it counts the items the AI added and the verified ones, but does not name those to check.
 - **An override of a part must say so**: one that does not pass `part` is unknown to the others, so the banner shows its own button beside an override of the button.
+- **No medium goes in by itself**: a medium always waits for the operator, and uploading asks once, naming the media and the folder. The gateway never writes to the backend: the uploads and the deletions are the browser's, with the operator's session.
+- **The reuse rests on the backend's search**: a library that does not search file names, or a file the backend renamed, never finds the medium, which goes up again. The line of the source sits in the description, where an editor can delete it.
+- **The thumbnails cost a fetch**: every medium a value names is looked up and fetched when the answer arrives, before the operator decides, and again after a reload.
+- **Rich text can outgrow its field**: its limits are measured without the placeholders, and the images' addresses are not counted after they are resolved; the backend refuses a value too long when the record is saved.
+- **A list's media go with its items**: the preview shows each item's thumbnails, without a tick of their own.
 
 ## Testing
 
@@ -1205,10 +1230,9 @@ This page, for people who work on Mapo, follows every change to the source. At t
 
 In this order:
 
-1. **Magic Fill with a source's media**: the AI suggests, among the media a source refers to ([Finding a source's media](#finding-a-source-s-media)), those for the record's media fields and the images of its rich text, and the operator uploads them from the browser, fetched and checked by the gateway: Mapo creates no media.
-2. **Readers for PDFs and images**: a PDF's text, and images and scans, read into text, which is all `run` takes; then the `where` of a quote, the part it names, can narrow its search. A link to a PDF is read as soon as its reader exists.
-3. **Web search**: the operator searches the web from the panel, through a search API the app chooses, picks the results, and each page is read by `read/link`; so the model keeps no tool, every quote is verified on the text the gateway read, and every provider can do it, the local ones too. The providers' own search (OpenAI's, Anthropic's) is the alternative, with less code but for two providers only, a tool in the model's hands and no text to verify the quotes on. Its place in the plan is decided with it.
-4. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
+1. **Readers for PDFs and images**: a PDF's text, and images and scans, read into text, which is all `run` takes; then the `where` of a quote, the part it names, can narrow its search. A link to a PDF is read as soon as its reader exists.
+2. **Web search**: the operator searches the web from the panel, through a search API the app chooses, picks the results, and each page is read by `read/link`; so the model keeps no tool, every quote is verified on the text the gateway read, and every provider can do it, the local ones too. The providers' own search (OpenAI's, Anthropic's) is the alternative, with less code but for two providers only, a tool in the model's hands and no text to verify the quotes on. Its place in the plan is decided with it.
+3. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
 
 ### Nice to have
 
@@ -1245,4 +1269,5 @@ Ideas with no place in the plan yet:
 - Expire a batch and its drafts through one record, instead of one expiry each.
 - Keep the drafts in the browser (IndexedDB), for installations that cannot have a server storage.
 - Versions on records, for two tabs that write the same one.
+- Media: fields of type `file` and `format: binary` among those the AI fills (B69); a record of the media each session uploaded, so that the reuse needs no backend search; the search in the description where the backend does it; the length of rich text checked again once its images are in.
 - Expose Magic Fill and Import AI as tools of a conversational agent. The module is designed for it: every action of its interface is an operation that can also run without the interface.

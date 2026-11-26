@@ -97,6 +97,20 @@ export type {
   MapoAiMediaOutcome,
   MapoAiMediaRefusal,
 } from "./runtime/shared/media";
+export type {
+  MapoAiLibraryMedium,
+  MapoAiMediaSession,
+  MapoAiSourceMedium,
+  MapoAiUploadedMedium,
+} from "./runtime/shared/mediaFill";
+export type {
+  MapoAiMagicFillMedia,
+  MapoAiMagicFillMedium,
+  MapoAiMagicFillMediumStatus,
+  MapoAiMediaCleanup,
+  MapoAiMediaFolder,
+  MapoAiMediaLibrary,
+} from "./runtime/composables/magicFillMedia";
 export type { MapoAiMediaContext } from "./runtime/server/media/types";
 export type { MapoAiMedia } from "./runtime/composables/useMapoAiMedia";
 export type {
@@ -159,6 +173,9 @@ export type {
   MapoAiFillCall,
   MapoAiFillError,
   MapoAiFillField,
+  MapoAiFillMedia,
+  MapoAiFillMediaOptions,
+  MapoAiFillMediumResolved,
   MapoAiFillOptions,
   MapoAiFillReplaced,
   MapoAiFillTarget,
@@ -363,6 +380,14 @@ export interface MapoAiOptions {
    * @default { retentionDays: 90 }
    */
   audit?: { retentionDays?: number };
+  /**
+   * The folder of the media library where Magic Fill uploads the media of a
+   * source at first, by its id: the operator picks another for a session.
+   * Without it, the root. `NUXT_MAPO_AI_MEDIA_FOLDER` changes it at runtime.
+   * @default null
+   * @example 12
+   */
+  mediaFolder?: number | null;
   /**
    * The app's prices of its models, for the costs of the usage on the AI
    * settings page: by provider id, then model id, the price of a million
