@@ -23,6 +23,7 @@ import type {
   MapoAiRunPreviewResponse,
   MapoAiRunRequest,
   MapoAiRunResponse,
+  MapoAiSourcePart,
   MapoAiUsage,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
@@ -32,6 +33,7 @@ import {
   sanitizeFillAnswer,
 } from "../../shared/sanitize";
 import { requireModelPermission } from "../auth/nitro";
+import { partsOf } from "../readers/read";
 import type { MapoAiSession } from "../auth/nitro";
 import type { MapoAiModelAction, MapoAiUser } from "../auth/user";
 import { composeMapoAiPrompt, operatorLayer } from "../prompts/compose";
@@ -49,6 +51,7 @@ import type {
   MapoAiAuditRecord,
 } from "./audit";
 import { compiledOf } from "./contract";
+import { MAX_PARTS } from "./request";
 import type { CompiledRequest } from "./contract";
 import type { LimitOutcome, RateLimiter } from "./limiter";
 import { chooseProvider } from "./policy";
@@ -93,6 +96,34 @@ export interface MapoAiPromptContext {
   addRule(rule: string): void;
 }
 
+/**
+ * What the `mapo-ai:source` hook receives, once the request is let in and
+ * before the prompt is composed: the parts of the source `run` reads, the
+ * pasted text and every file and page alike. A hook touches them up, as a
+ * barrier the app keeps between the operators and the providers: it
+ * changes a part's text, removes parts, adds some. The model reads what the
+ * hooks leave, and the quotes are searched in it. A hook that throws stops
+ * the call.
+ */
+export interface MapoAiSourceContext {
+  /** The request. */
+  readonly event: H3Event;
+  /** Who asks, as the gateway reads them. */
+  readonly user: MapoAiUser;
+  /** Whether they administer the AI. */
+  readonly admin: boolean;
+  /** `fill` for one record, `extract` for every record of a source. */
+  readonly task: MapoAiRunRequest["task"];
+  /**
+   * Whether the request is a preview of the call, "What I send to the AI"
+   * (`run/preview`): no provider is called, and the preview counts the
+   * characters of the parts the hooks leave.
+   */
+  readonly preview: boolean;
+  /** The parts of the source: a copy, which the hooks change in place. */
+  parts: MapoAiSourcePart[];
+}
+
 /** What {@link runMapoAi} needs from the server. */
 export interface RunDependencies {
   policy: MapoAiPolicy;
@@ -103,6 +134,11 @@ export interface RunDependencies {
   promptRules(
     facts: Omit<MapoAiPromptContext, "event" | "addRule">,
   ): Promise<string[]>;
+  /**
+   * Runs the app's `mapo-ai:source` hooks on a copy of the parts: the parts
+   * they leave, as outside data.
+   */
+  touchUpSource(facts: Omit<MapoAiSourceContext, "event">): Promise<unknown>;
   /** The clock, in milliseconds. Default `Date.now`. */
   now?: () => number;
 }
@@ -127,6 +163,8 @@ export interface PreviewDependencies {
   perMinute: number;
   /** The rules the app's `mapo-ai:prompt` hooks add for this request. */
   promptRules: RunDependencies["promptRules"];
+  /** The parts the app's `mapo-ai:source` hooks leave. */
+  touchUpSource: RunDependencies["touchUpSource"];
 }
 
 const NO_USAGE: MapoAiUsage = { inputTokens: 0, outputTokens: 0 };
@@ -259,7 +297,7 @@ export async function runMapoAi(
         task: request.task,
         model,
         prompt,
-        parts: structuredClone(request.parts),
+        parts: structuredClone(prepared.parts),
         schema: asked.schema,
         contract: asked,
         ...(usable.apiKey !== undefined ? { apiKey: usable.apiKey } : {}),
@@ -308,7 +346,12 @@ export async function runMapoAi(
       ...base,
     };
   }
-  const response = answered(contract, answer.output, request, deps.policy);
+  const response = answered(
+    contract,
+    answer.output,
+    prepared.parts,
+    deps.policy,
+  );
   return { ...response, ...base };
 }
 
@@ -342,7 +385,7 @@ export async function previewMapoAiRun(
     prompt: prompt.version,
     instructions: prompt.instructions,
     ...(operator.length ? { operator: operator.join("\n\n") } : {}),
-    parts: request.parts.map((part) => ({
+    parts: prepared.parts.map((part) => ({
       ...(part.name !== undefined ? { name: part.name } : {}),
       chars: part.text.length,
     })),
@@ -364,6 +407,8 @@ interface PreparedRun {
   compiled: CompiledRequest;
   described: MapoAiPromptEntity[];
   hookRules: string[];
+  /** The parts of the source, as the app's `mapo-ai:source` hooks leave them. */
+  parts: MapoAiSourcePart[];
 }
 
 /**
@@ -374,7 +419,7 @@ interface PreparedRun {
 async function prepareRun(
   session: MapoAiSession,
   request: MapoAiRunRequest,
-  deps: Pick<RunDependencies, "policy" | "promptRules">,
+  deps: Pick<RunDependencies, "policy" | "promptRules" | "touchUpSource">,
   how: { peek: () => LimitOutcome; preview: boolean },
 ): Promise<PreparedRun> {
   const { options } = deps.policy;
@@ -398,7 +443,61 @@ async function prepareRun(
     entities: described,
     preview: how.preview,
   });
-  return { usable, model, compiled, described, hookRules };
+  const parts = await touchedUpSource(session, request, deps, how.preview);
+  return { usable, model, compiled, described, hookRules, parts };
+}
+
+/**
+ * The parts of the source once the app's `mapo-ai:source` hooks have run:
+ * read as outside data, within what `run` takes, a medium's mark cut as
+ * the reader of a file cuts it.
+ * @throws H3Error 500 when a hook throws or leaves what cannot be read: a
+ *   barrier that fails lets nothing through; 400 when no part is left;
+ *   413 past the parts or the characters `run` takes
+ */
+async function touchedUpSource(
+  session: MapoAiSession,
+  request: MapoAiRunRequest,
+  deps: Pick<RunDependencies, "policy" | "touchUpSource">,
+  preview: boolean,
+): Promise<MapoAiSourcePart[]> {
+  let parts: MapoAiSourcePart[];
+  try {
+    const touched = await deps.touchUpSource({
+      user: session.user,
+      admin: session.admin,
+      task: request.task,
+      preview,
+      parts: structuredClone(request.parts),
+    });
+    parts = partsOf(touched, "The mapo-ai:source hooks").map((part) => ({
+      ...part,
+      text: withMediaMarksCut(part.text),
+    }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[mapo-ai] A mapo-ai:source hook failed: ${message}`);
+    throw createError({
+      statusCode: 500,
+      statusMessage: "The app's checks of the source failed",
+    });
+  }
+  if (!parts.length) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "The app's checks of the source left no text",
+    });
+  }
+  const { maxSourceChars } = deps.policy.options.limits;
+  const chars = parts.reduce((sum, part) => sum + part.text.length, 0);
+  const isOver = parts.length > MAX_PARTS || chars > maxSourceChars;
+  if (isOver) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: `The source the app's checks left is longer than run takes`,
+    });
+  }
+  return parts;
 }
 
 /** The prompt of a request let in: the app's rules, those its hooks added, the admins', the operator's. */
@@ -409,7 +508,7 @@ function promptOf(
 ): MapoAiPrompt {
   return composeMapoAiPrompt({
     contract: prepared.compiled.contract,
-    parts: request.parts,
+    parts: prepared.parts,
     app: [
       options.instructions.all,
       options.instructions[request.task],
@@ -469,7 +568,7 @@ function refuseOverLimit(outcome: LimitOutcome): void {
 function answered(
   contract: AiContract,
   output: unknown,
-  request: MapoAiRunRequest,
+  parts: readonly MapoAiSourcePart[],
   policy: MapoAiPolicy,
 ):
   | {
@@ -486,7 +585,7 @@ function answered(
     // A medium's mark is no text a person reads: no quote is found in it,
     // whatever the length of its alternative text.
     source: withoutMediaMarks(
-      withMediaMarksCut(request.parts.map((part) => part.text).join("\n\n")),
+      withMediaMarksCut(parts.map((part) => part.text).join("\n\n")),
     ),
     rules: policy.options.verification,
   };

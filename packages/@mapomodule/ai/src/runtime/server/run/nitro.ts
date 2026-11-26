@@ -31,6 +31,7 @@ import { policyForUser, policyOf } from "./policy";
 import type { MapoAiPolicy, UnusableProvider, UsableProvider } from "./policy";
 import type {
   MapoAiPromptContext,
+  MapoAiSourceContext,
   PreviewDependencies,
   RunDependencies,
 } from "./run";
@@ -275,6 +276,7 @@ export async function mapoAiRunDependencies(
     audit,
     limiter,
     promptRules: (facts) => askPromptHooks(event, facts),
+    touchUpSource: (facts) => askSourceHooks(event, facts),
   };
 }
 
@@ -292,6 +294,7 @@ export async function mapoAiPreviewDependencies(
     limiter: previewLimiter,
     perMinute: PREVIEWS_PER_MINUTE,
     promptRules: (facts) => askPromptHooks(event, facts),
+    touchUpSource: (facts) => askSourceHooks(event, facts),
   };
 }
 
@@ -313,6 +316,19 @@ async function askPromptHooks(
   };
   await useNitroApp().hooks.callHook("mapo-ai:prompt", Object.freeze(context));
   return rules;
+}
+
+/**
+ * Runs the app's `mapo-ai:source` hooks on a copy of the parts: what they
+ * leave, as outside data, which `run.ts` reads.
+ */
+async function askSourceHooks(
+  event: H3Event,
+  facts: Omit<MapoAiSourceContext, "event">,
+): Promise<unknown> {
+  const context: MapoAiSourceContext = { ...facts, event };
+  await useNitroApp().hooks.callHook("mapo-ai:source", context);
+  return context.parts;
 }
 
 function warnOnce(message: string): void {

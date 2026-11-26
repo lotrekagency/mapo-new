@@ -204,7 +204,7 @@ function resultOf(
  * entry that is no text part goes too, and the log says so.
  * @throws Error when it is no list
  */
-function partsOf(value: unknown, who: string): MapoAiSourcePart[] {
+export function partsOf(value: unknown, who: string): MapoAiSourcePart[] {
   if (!Array.isArray(value)) throw new Error(`${who} gave no list of parts`);
   let others = 0;
   const parts = value.flatMap((entry: unknown): MapoAiSourcePart[] => {

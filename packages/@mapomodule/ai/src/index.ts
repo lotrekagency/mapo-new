@@ -123,6 +123,7 @@ export type { MapoAiPrompt } from "./runtime/server/prompts/compose";
 export type {
   MapoAiPromptContext,
   MapoAiPromptEntity,
+  MapoAiSourceContext,
 } from "./runtime/server/run/run";
 export type {
   MapoAiModelPrice,

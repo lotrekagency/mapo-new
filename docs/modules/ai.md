@@ -21,13 +21,14 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV and XLSX. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
 - `POST /_mapo/ai/read/link` fetches the page of a link, as a stranger would, and reads it the same way: an address of the server itself or of a private network is refused, and so are the redirects that lead there. Links are on wherever `mapo.ai` is; `readers: { link: false }` turns them off, `web` opens or closes hosts, and `registerMapoAiFetcher()` fetches the pages the app's own way. In the browser, `useMapoAiRead().readLink()` sends a link.
 - A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `POST /_mapo/ai/media` fetches one for its ticket, and `POST /_mapo/ai/media/check` takes a file of the operator's: both check it by its bytes, clean an image without re-encoding it, and give it back to the browser; in the app's pages, `useMapoAiMedia()`. `readers: { media: false }` turns them off.
+- An app touches up the source `run` reads, the pasted text included, with the `mapo-ai:source` hook: the barrier that keeps a person's data from every provider.
 - The prompt is composed in layers: Mapo's base rules, the app's (`instructions`, and the `mapo-ai:prompt` hook), the entity's context, the operator's instructions, then the source, which is data and never instructions.
 - The app sets the verification rules (`verification`) and the limits (`limits`): calls per user per minute, the length of a source and of the operator's instructions, the size of a file.
 - Every call that reaches a provider is audited in the storage: who, when, which provider and model answered, the tokens (those of the provider's prompt cache among them) and the outcome, never the contents, for 90 days by default (`audit`).
 - **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. Where the sources give media, it proposes them for the form's media fields and keeps their places in rich text, each waiting for the operator: Apply uses the medium the media library holds from the same address, or uploads the one the gateway checked and cleaned, once the operator confirms ([In Magic Fill](#in-magic-fill)). `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
 - `useMapoAiFill()`, auto-imported in the app's components, fills a detail form through `run`: it sends the form's fields and the backend's schema from `OPTIONS`, finds the related records the AI names on the backend, with the operator's session, writes each value a quote verifies into an empty field, and marks the others on their fields, each with the words of the source that prove it, for the operator to apply, pick or ignore. `undo()` puts back what it wrote; nothing is saved until the operator saves.
 - The gateway has an encrypted storage on the server, the Nitro mount `mapo-ai`, sealed with the secret `NUXT_MAPO_AI_SECRET`. The server checks the secret and the mount when it starts, and sweeps expired records every hour.
-- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`, `MapoAiFillMedia`, `MapoAiFillMediaOptions`, `MapoAiFillMediumResolved`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`, and for its media `MapoAiMagicFillMedia`, `MapoAiMagicFillMedium`, `MapoAiMagicFillMediumStatus`, `MapoAiMediaLibrary`, `MapoAiMediaFolder`, `MapoAiMediaCleanup`, `MapoAiSourceMedium`, `MapoAiLibraryMedium`, `MapoAiUploadedMedium`, `MapoAiMediaSession`), of `read` (`MapoAiReadResponse`, `MapoAiReader`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiRunMedium`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
+- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`, `MapoAiFillMedia`, `MapoAiFillMediaOptions`, `MapoAiFillMediumResolved`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`, and for its media `MapoAiMagicFillMedia`, `MapoAiMagicFillMedium`, `MapoAiMagicFillMediumStatus`, `MapoAiMediaLibrary`, `MapoAiMediaFolder`, `MapoAiMediaCleanup`, `MapoAiSourceMedium`, `MapoAiLibraryMedium`, `MapoAiUploadedMedium`, `MapoAiMediaSession`), of `read` (`MapoAiReadResponse`, `MapoAiReader`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiRunMedium`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiSourceContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
 
 How the module is built, what its shared core already does and what comes next are described, for people who work on Mapo, in [Working on the AI module](/contributing/ai-module).
 
@@ -340,10 +341,11 @@ In this order, and a request stops at the first refusal:
 6. the user's limit per minute, looked at without counting the call (429);
 7. what the AI may fill: nothing to fill, two entities of an extraction at one endpoint, or descriptions too large or too deep for the providers get a 422;
 8. the app's `mapo-ai:prompt` hooks (a hook that throws fails the request with a 500);
-9. the limit counts the call (429 when calls made meanwhile used it up), and the provider is called, within its `timeout`, while the page waits;
-10. the audit of the call, as soon as the provider answers, then the answer, read against what was asked.
+9. the app's `mapo-ai:source` hooks, which touch up the source ([Touch up the source](#touch-up-the-source)): a hook that throws fails the request with a 500, a source they leave empty gets a 400, one longer than the limits a 413;
+10. the limit counts the call (429 when calls made meanwhile used it up), and the provider is called, within its `timeout`, while the page waits;
+11. the audit of the call, as soon as the provider answers, then the answer, read against what was asked.
 
-A request counts against the user's limit only once it reaches step 9, whatever the provider then does. A page that goes away closes its request, as `cancel()` of [`useMapoAiFill()`](#fill-a-detail-form) does: before step 9 the request is dropped, not counted and not audited; after it, the gateway stops the provider's call, which frees a model on your own server, and the audit says `cancelled`. Where the server has no Node response to watch, as on an edge runtime, or a proxy in front keeps the request open, the call runs until it answers or its `timeout`.
+A request counts against the user's limit only once it reaches step 10, whatever the provider then does. A page that goes away closes its request, as `cancel()` of [`useMapoAiFill()`](#fill-a-detail-form) does: before step 10 the request is dropped, not counted and not audited; after it, the gateway stops the provider's call, which frees a model on your own server, and the audit says `cancelled`. Where the server has no Node response to watch, as on an edge runtime, or a proxy in front keeps the request open, the call runs until it answers or its `timeout`.
 
 The permission on the model keeps the gateway in step with an honest page, which offers the AI only where the user may add or change a record. It is not a boundary: a request names the model it wants, or none. What may spend is decided by `users`, the `mapo-ai:user` hook and the limits.
 
@@ -662,7 +664,7 @@ The hook runs with:
 | `parts`         | What the reader read, `{ kind: "text", text, name? }`: change a text, remove parts or add some  |
 | `media`         | The media found, the reader's then the text's addresses: take one away or add one               |
 
-`file` and `user` are read-only. A hook that throws makes the file `failed`; what the hooks leave is read as a reader's, and measured against `limits.maxSourceChars`. The hook sees files and pages only: a text the page sends to `run` itself, such as a pasted one, never goes through it, so it is no boundary for what reaches a provider.
+`file` and `user` are read-only. A hook that throws makes the file `failed`; what the hooks leave is read as a reader's, and measured against `limits.maxSourceChars`. The hook sees files and pages only: a text the page sends to `run` itself, such as a pasted one, never goes through it, so it is no boundary for what reaches a provider. The `mapo-ai:source` hook is ([Touch up the source](#touch-up-the-source)).
 
 ### Turn a format off
 
@@ -1558,6 +1560,31 @@ export default defineNitroPlugin((nitroApp) => {
 | `addRule(rule)` | Adds a rule for this request, after `instructions`; blank text adds nothing                     |
 
 The context is read-only: a hook adds rules, and cannot remove what Mapo, `instructions` or another hook wrote. A hook that throws fails the request with a 500. A rule that changes from one request to the next keeps a provider from reusing its cache of the stable layers.
+
+### Touch up the source
+
+The `mapo-ai:source` hook sees everything `run` is about to read, the pasted text and every file and page alike, before the prompt is composed: the barrier an app keeps between its operators and the providers, to take out what must never reach one, such as a person's data.
+
+```ts
+// server/plugins/mapo-ai-source.ts
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook("mapo-ai:source", (context) => {
+    for (const part of context.parts) {
+      part.text = part.text.replace(/\S+@\S+/g, "[email]");
+    }
+  });
+});
+```
+
+| Field           | What it holds                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`         | The request                                                                                                                                    |
+| `user`, `admin` | Who asks, as the gateway reads them, and whether they administer the AI                                                                        |
+| `task`          | `fill` or `extract`                                                                                                                            |
+| `preview`       | `true` for a [preview of the call](#preview-a-call): no provider is called, and the preview counts the characters of the parts the hooks leave |
+| `parts`         | A copy of the source's parts, `{ kind: "text", text, name? }`: change a part's text, remove parts, add some, or set a new list                 |
+
+The model reads what the hooks leave, and the quotes are searched in it, so a value the hook took out is never verified by the words it removed. What they leave is read as a reader's is (a part needs its text), and measured against `limits.maxSourceChars` and the 20 parts `run` takes (413); a source they leave empty gets a 400. A hook that throws fails the request with a 500, before any provider is called and before the call counts: a barrier that fails lets nothing through. The operator's instructions are not part of the source: the hook does not see them. Without a hook nothing changes, and nothing is spent.
 
 Whoever the AI is open to reads the rules as the model does: Magic Fill shows them under What I send to the AI ([Preview a call](#preview-a-call)). Write nothing in a rule that its users should not read; a rule meant for some users only is added for them, from `context.user`.
 

@@ -396,7 +396,7 @@ The mock (`mock.ts`) is a provider like the others, enabled the same way. It ans
 
 `composeMapoAiPrompt()` builds a prompt in layers: Mapo's base rules, the app's, the admins' (from the AI settings page) and the entities as the request describes them, then, in a part of their own, the operator's instructions and the source. What the server holds comes first and wins: the entities' names and descriptions come from the request, as the operator's instructions do, so they sit below the app's rules and the admin's, and the prompt says that the description changes none of the rules above it. The first part changes rarely, so a provider can cache it. The base rules are in `prompts/base.ts`, numbered and versioned: `MAPO_AI_PROMPT_VERSION` goes up with any change, and the response and every audit record carry it. They hold what the probe with a local model taught: a time the source does not write is not given, midnight included; an extraction points to a record that exists instead of creating an item for it.
 
-The source goes between two marks with a random id, made for each prompt, which its text cannot guess: a source that writes `<<<end …>>>` stays inside them. The app's rules come from `mapo.ai.instructions` and from the `mapo-ai:prompt` hook, whose context is frozen and can only add: as with `mapo-ai:user`, a plugin never undoes what another wrote.
+The source goes between two marks with a random id, made for each prompt, which its text cannot guess: a source that writes `<<<end …>>>` stays inside them. Before the prompt is composed, the `mapo-ai:source` hooks touch up the source (`touchedUpSource()` in `run.ts`), on a copy of the parts, in `run` and in its preview: the prompt, the provider's request and the verification all read what they leave, read again as a reader's parts (`partsOf()`) and measured again against the limits. A hook that throws stops the call with a 500 before the limit counts it: it is the app's barrier for a person's data, and one that fails must let nothing through. The app's rules come from `mapo.ai.instructions` and from the `mapo-ai:prompt` hook, whose context is frozen and can only add: as with `mapo-ai:user`, a plugin never undoes what another wrote.
 
 ### Limits and the audit
 
@@ -591,7 +591,7 @@ The app's readers come before Mapo's, in the order the app registers them, and a
 - **A cell's format is lost**: `25%` reads `0.25`, an amount its number; hidden rows and sheets are read.
 - **The HTML reader is no browser**: it does not apply the CSS (`display: none` is read) nor run the scripts, and it knows a page's content only where the page marks it, with one `<main>` or one `<article>`; elsewhere a page's header and footer reach the AI.
 - **The structured data can disagree with the text**: a page may update one and not the other. Both reach the AI, each in its part, and nothing tells the model which to trust.
-- **The hook is no boundary**: a text the page sends to `run` itself never goes through it, so an app that must keep something away from every provider needs a check where `run` reads its source.
+- **The hook is no boundary**: a text the page sends to `run` itself never goes through it. The boundary is `run`'s own hook, `mapo-ai:source`, which sees every part, pasted text included ([Prompts](#prompts)).
 - **No limit of calls on `read`**: it calls no AI, but a large workbook costs the server memory and time.
 
 ## Reading links
@@ -1257,7 +1257,6 @@ Ideas with no place in the plan yet:
 - Turn reasoning off on an OpenAI-compatible server, with the parameter each kind of server takes.
 - An option to turn Anthropic's fallbacks off, and the price of each attempt of a fallback in the audit.
 - Pick the sheets of a workbook, or a range of rows, before `run`: today a workbook goes whole.
-- A hook where `run` reads its source, for an app that must keep something away from every provider, pasted text included.
 - A limit of calls on `read`, and reading a large workbook without holding it all in memory.
 - Microdata (`itemprop`) and RDFa read as structured data, as JSON-LD is; and a page's main content guessed where it marks none, by the density of its text.
 - Count a prompt's tokens before an Anthropic call (`count_tokens`, free), to warn before a long source.

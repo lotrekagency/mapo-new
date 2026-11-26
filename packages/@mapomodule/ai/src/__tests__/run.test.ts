@@ -16,7 +16,10 @@ import memoryDriver from "unstorage/drivers/memory";
 import type { MapoAiProvider } from "../runtime/server/providers/types";
 import { readAuditRecord } from "../runtime/server/run/audit";
 import type { MapoAiAuditRecord } from "../runtime/server/run/audit";
-import type { MapoAiPromptContext } from "../runtime/server/run/run";
+import type {
+  MapoAiPromptContext,
+  MapoAiSourceContext,
+} from "../runtime/server/run/run";
 import { createSealedStorage } from "../runtime/server/storage/sealed";
 import { MAPO_AI_GATEWAY_PATH } from "../runtime/shared/gateway";
 import { documented } from "./servers";
@@ -1557,6 +1560,166 @@ describe("POST /_mapo/ai/run — the prompt and the app's providers", () => {
       key: "code",
       pattern: "^(a+)+$",
     });
+  });
+});
+
+describe("POST /_mapo/ai/run — the mapo-ai:source hooks", () => {
+  /** A hook that takes every email address out of the parts. */
+  function redactingEmails(): void {
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      for (const part of source.parts) {
+        part.text = part.text.replace(/\S+@\S+/g, "[email]");
+      }
+    });
+  }
+
+  it("lets a hook take a person's data out of the pasted text before the provider reads it", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      providers: { acme: {} },
+    };
+    redactingEmails();
+    const seen: Array<{ prompt: { input: string }; parts: unknown[] }> = [];
+    const { registerMapoAiProvider } = await providers();
+    registerMapoAiProvider({
+      id: "acme",
+      label: "Acme",
+      capabilities: {
+        structuredOutput: "json",
+        pdf: false,
+        images: false,
+        streaming: false,
+        tools: false,
+      },
+      models: ["acme-1"],
+      async run(request) {
+        seen.push(request as never);
+        return {
+          status: "answered",
+          output: { values: { title: "", summary: "", status: "" } },
+          usage: { inputTokens: 3, outputTokens: 1 },
+        };
+      },
+    });
+
+    const response = await (
+      await gateway()
+    )(
+      runRequest(
+        fillBody("Title: About us\nWrite to anna.rossi@example.com", {
+          provider: { id: "acme" },
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    const [request] = seen;
+    expect(request?.prompt.input).toContain("Write to [email]");
+    expect(JSON.stringify(request)).not.toContain("anna.rossi@example.com");
+  });
+
+  it("searches the quotes in the text the hooks leave, which the model read", async () => {
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      source.parts = source.parts.map((part) => ({
+        ...part,
+        text: part.text.replace("About us", "About them"),
+      }));
+    });
+
+    const body = await json(
+      await (
+        await gateway()
+      )(runRequest(fillBody("Title: About us"))),
+    );
+
+    expect(body.status).toBe("answered");
+    if (body.status !== "answered" || body.task !== "fill") return;
+    expect(body.result.fields.title).toMatchObject({
+      value: "About them",
+      verified: true,
+    });
+  });
+
+  it("stops the call when a hook throws: no provider, no audit, nothing counted", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      limits: { perUserPerMinute: 1 },
+    };
+    let fails = true;
+    onHook("mapo-ai:source", () => {
+      if (fails) throw new Error("The redaction service is down");
+    });
+    const handle = await gateway();
+
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      500,
+    );
+    expect(await auditRecords()).toEqual([]);
+    // The one call of the minute is still there.
+    fails = false;
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      200,
+    );
+  });
+
+  it("refuses a source the hooks leave empty, or longer than run takes", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      limits: { maxSourceChars: 100 },
+    };
+    let grow = false;
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      source.parts = grow
+        ? [{ kind: "text", text: "x ".repeat(80) }]
+        : [{ kind: "text", text: "   " }];
+    });
+    const handle = await gateway();
+
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      400,
+    );
+    grow = true;
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      413,
+    );
+  });
+
+  it("runs for the preview too, which says so and counts the parts the hooks leave", async () => {
+    const previews: boolean[] = [];
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      previews.push(source.preview);
+      source.parts = source.parts.map((part) => ({
+        ...part,
+        text: "Title: X",
+      }));
+    });
+    const preview = (await import("../runtime/server/routes/run-preview.post"))
+      .default;
+    const handle = toWebHandler(
+      createApp().use(
+        createRouter().post(`${MAPO_AI_GATEWAY_PATH}/run/preview`, preview),
+      ),
+    );
+
+    const response = await handle(
+      new Request(`http://localhost${MAPO_AI_GATEWAY_PATH}/run/preview`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "sessionid=editor",
+        },
+        body: JSON.stringify(fillBody("Title: About us")),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as MapoAiRunPreviewResponse;
+    expect(body.parts).toEqual([{ chars: 8 }]);
+    expect(previews).toEqual([true]);
   });
 });
 
