@@ -907,7 +907,7 @@ A media field's value is ticked from the start when its field is empty and shown
 Apply selected, or Apply on a field, asks once, naming the media to upload and the folder, then uploads them one at a time, with the progress in the banner. Each medium goes up:
 
 - cleaned, as `media` or `media/check` gave it;
-- with its title, its caption or else its alternative text or else its file's name, and its alternative text, as the source writes them;
+- with its title, its caption or else its alternative text or else its file's name, and its alternative text, as the source writes them, each cut to 200 characters at a word, what Camomilla's media keep;
 - with `Source: ` and its address as the description, so that a later session finds it; the operator's own file has none;
 - into the session's folder: `mediaFolder` at first, the root without it, or the folder the operator picks with Change.
 

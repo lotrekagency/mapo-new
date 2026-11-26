@@ -10,6 +10,8 @@ import {
   mapoAiMediumHtml,
   mapoAiMediumName,
   mapoAiMediumSource,
+  MAPO_AI_LIBRARY_TEXT,
+  mapoAiLibraryText,
   mapoAiMediumTitle,
   mapoAiRunMedia,
   readMapoAiMediaSession,
@@ -208,6 +210,23 @@ describe("mapoAiMediumTitle", () => {
     );
     expect(mapoAiMediumTitle({ ...base, alt: "Alt" })).toBe("Alt");
     expect(mapoAiMediumTitle(base)).toBe("la-cupola");
+  });
+
+  it("keeps the title within the 200 characters a library keeps, at a word", () => {
+    const words = "La cupola dell'osservatorio vista dal cortile ".repeat(6);
+    const title = mapoAiMediumTitle({
+      ref: "M1",
+      kind: "image",
+      caption: words,
+    });
+
+    expect(title.length).toBeLessThanOrEqual(MAPO_AI_LIBRARY_TEXT);
+    expect(title.endsWith("…")).toBe(true);
+    expect(title.slice(0, -1)).toBe(title.slice(0, -1).trimEnd());
+    expect(words.startsWith(title.slice(0, -1))).toBe(true);
+    expect(mapoAiLibraryText("x".repeat(250))).toHaveLength(
+      MAPO_AI_LIBRARY_TEXT,
+    );
   });
 });
 

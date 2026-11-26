@@ -1292,6 +1292,9 @@ describe("Magic Fill's banner: media", () => {
     expect(text).toContain("mapo.ai.magicFill.media.ready");
     expect(text).toContain("mapo.ai.magicFill.media.folder");
     expect(checkbox("Cover")?.checked).toBe(true);
+    // A medium the AI picked says so, never that no quote proves it.
+    expect(text).toContain("mapo.ai.fill.mediumPicked");
+    expect(text).not.toContain("mapo.ai.magicFill.summary.reasons.not-proven");
 
     button(APPLY_SELECTED)?.click();
     await settleAll();

@@ -245,12 +245,18 @@ function notesText(item: MapoAiToConfirm, said: MapoAiWaitReason[]): string {
     ? t("mapo.ai.magicFill.summary.recordsHeld", { n: held })
     : "";
   const records = recordNotes(item);
-  const told: MapoAiWaitReason[] = item.list ? [...said, "not-proven"] : said;
+  // No quote proves a medium: the AI picked it among the source's, which
+  // the preview says instead.
+  const shape = shapeOf(item);
+  const isPick = shape === "one" || shape === "many" || shape === "enhanced";
+  const picked = isPick ? t("mapo.ai.fill.mediumPicked") : "";
+  const told: MapoAiWaitReason[] =
+    item.list || isPick ? [...said, "not-proven"] : said;
   // The records' own notes say what these reasons would.
   const quiet: MapoAiWaitReason[] = records.length
     ? [...told, "renamed", "to-pick"]
     : told;
-  return [proof, joins, alreadyIn, ...records, reasonsText(item, quiet)]
+  return [proof, picked, joins, alreadyIn, ...records, reasonsText(item, quiet)]
     .filter(Boolean)
     .join(" · ");
 }

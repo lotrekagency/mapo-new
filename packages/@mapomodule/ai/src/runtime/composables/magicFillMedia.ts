@@ -26,6 +26,7 @@ import type {
 import {
   holdsMapoAiMediumSource,
   mapoAiMediaKindOfName,
+  mapoAiLibraryText,
   mapoAiMediumSource,
   mapoAiMediumTitle,
   readMapoAiLibraryMedium,
@@ -735,7 +736,7 @@ export function createMagicFillMedia(
           const answer = await library.upload({
             file,
             title: mapoAiMediumTitle(medium),
-            alt_text: medium.alt ?? "",
+            alt_text: mapoAiLibraryText(medium.alt ?? ""),
             ...(medium.url
               ? { description: mapoAiMediumSource(medium.url) }
               : {}),

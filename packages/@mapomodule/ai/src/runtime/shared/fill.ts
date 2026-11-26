@@ -1192,7 +1192,7 @@ export function mapoAiValueText(value: unknown, max = 120): string {
 }
 
 function valueText(value: unknown): string {
-  if (typeof value === "string") return value.replace(/<[^>]*>/g, " ");
+  if (typeof value === "string") return markupText(value);
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
   if (isCoordinates(value)) return `${value.lat}, ${value.lng}`;
@@ -1203,4 +1203,42 @@ function valueText(value: unknown): string {
   }
   if (!Array.isArray(value) || !value.every(isSingle)) return "";
   return value.map(valueText).join(", ");
+}
+
+/**
+ * A text as it reads: rich text's words, its tags out and its entities
+ * read (`&#39;` is an apostrophe), any other text as it is. For display
+ * only: the result is never HTML.
+ */
+function markupText(value: string): string {
+  const isMarkup = /<[a-z/][^>]*>/i.test(value);
+  if (!isMarkup) return value;
+  return value.replace(/<[^>]*>/g, " ").replace(ENTITY, entityText);
+}
+
+const ENTITY = /&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi;
+
+/** The named entities `markdownToHtml()` and an editor write. */
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+function entityText(whole: string, name: string): string {
+  const named = name.toLowerCase();
+  if (!name.startsWith("#")) {
+    return Object.hasOwn(NAMED_ENTITIES, named)
+      ? NAMED_ENTITIES[named]!
+      : whole;
+  }
+  const isHex = name[1] === "x" || name[1] === "X";
+  const code = isHex
+    ? parseInt(name.slice(2), 16)
+    : parseInt(name.slice(1), 10);
+  const isChar = code > 0 && code <= 0x10ffff;
+  return isChar ? String.fromCodePoint(code) : whole;
 }

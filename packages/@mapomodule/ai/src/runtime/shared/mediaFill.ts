@@ -219,12 +219,29 @@ export function mapoAiRunMedia(
  */
 export function mapoAiMediumTitle(medium: MapoAiSourceMedium): string {
   const caption = medium.caption?.trim();
-  if (caption) return caption.slice(0, MAPO_AI_MAX_MEDIA_TEXT);
+  if (caption) return mapoAiLibraryText(caption);
   const alt = medium.alt?.trim();
-  if (alt) return alt.slice(0, MAPO_AI_MAX_MEDIA_TEXT);
+  if (alt) return mapoAiLibraryText(alt);
   const name = medium.name ?? "";
   const dot = name.lastIndexOf(".");
-  return (dot > 0 ? name.slice(0, dot) : name).trim();
+  return mapoAiLibraryText(dot > 0 ? name.slice(0, dot) : name);
+}
+
+/**
+ * How many characters a library keeps of a medium's title and alternative
+ * text: Camomilla's media, as Django's usual `CharField`, keep 200, and
+ * refuse a longer one. A source's texts hold up to 300 (`MAPO_AI_MAX_MEDIA_TEXT`).
+ */
+export const MAPO_AI_LIBRARY_TEXT = 200;
+
+/** A text cut to what a library keeps, at a word where one ends near the limit. */
+export function mapoAiLibraryText(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAPO_AI_LIBRARY_TEXT) return trimmed;
+  const cut = trimmed.slice(0, MAPO_AI_LIBRARY_TEXT - 1);
+  const space = cut.lastIndexOf(" ");
+  const atWord = space > MAPO_AI_LIBRARY_TEXT * 0.8 ? cut.slice(0, space) : cut;
+  return `${atWord.trimEnd()}…`;
 }
 
 /**

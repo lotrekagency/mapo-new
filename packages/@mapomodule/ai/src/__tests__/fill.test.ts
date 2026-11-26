@@ -863,6 +863,19 @@ describe("mapoAiValueText", () => {
     expect(mapoAiValueText(["a", "b"])).toBe("a, b");
   });
 
+  it("reads the entities of rich text, as the operator reads it, and leaves a plain text as it is", () => {
+    expect(
+      mapoAiValueText(
+        "<p>La cupola dell&#39;osservatorio &amp; il cielo &#x2014; &quot;sì&quot;</p>",
+      ),
+    ).toBe('La cupola dell\'osservatorio & il cielo — "sì"');
+    // An entity it does not know stays as written.
+    expect(mapoAiValueText("<p>&unknown; &#0;</p>")).toBe("&unknown; &#0;");
+    // A text that is no HTML keeps its ampersands, and a comparison its signs.
+    expect(mapoAiValueText("R&amp;D")).toBe("R&amp;D");
+    expect(mapoAiValueText("1 < 2 and 3 > 2")).toBe("1 < 2 and 3 > 2");
+  });
+
   it("has no text for a list of items, and cuts a long text", () => {
     expect(mapoAiValueText([{ name: "Ada" }])).toBe("");
     expect(mapoAiValueText("x".repeat(10), 5)).toBe("xxxx…");

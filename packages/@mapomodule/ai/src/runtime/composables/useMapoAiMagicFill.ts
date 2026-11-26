@@ -43,6 +43,7 @@ import { readMapoAiFile, readMapoAiLink } from "../shared/read";
 import type { MapoAiMediaCandidate, MapoAiMediaKind } from "../shared/media";
 import {
   joinMapoAiSources,
+  mapoAiMediaFields,
   mapoAiMediaKindOfName,
   mapoAiRunMedia,
 } from "../shared/mediaFill";
@@ -1256,14 +1257,27 @@ function magicFillState<T extends object>(
   }
 
   function itemLabelOf(key: string, item: MapoAiProposedItem): string {
-    const descriptor = descriptorOf(descriptorsOf(detail), key);
+    const descriptors = descriptorsOf(detail);
+    const descriptor = descriptorOf(descriptors, key);
     const template =
       item.template && descriptor
         ? templateLabel(descriptor, item.template)
         : (item.template ?? "");
+    // A media field of the item says a reference (`M2`): its thumbnail,
+    // under the item, names the medium.
+    const mediaKeys = new Set(
+      mapoAiMediaFields(descriptors)
+        .filter((place) => place.path.startsWith(`${key}.*.`))
+        .filter(
+          (place) =>
+            place.template === undefined || place.template === item.template,
+        )
+        .map((place) => place.path.slice(key.length + 3)),
+    );
     const values = isRecord(item.value)
       ? Object.entries(item.value)
           .filter(([name]) => name !== "_template")
+          .filter(([name]) => !mediaKeys.has(name))
           .map(([name, value]) => itemValueText(item, name, value))
           .filter(Boolean)
           .slice(0, 2)

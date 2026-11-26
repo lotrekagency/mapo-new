@@ -256,11 +256,17 @@ async function extracted(
   fields: Record<string, unknown>,
   library?: MapoAiMediaLibrary,
   form = detail(),
+  texts: Record<string, Record<string, string>> = {},
 ) {
+  // The page's media, with other texts where a test asks for them.
+  const answer = {
+    ...LINK_ANSWER,
+    media: LINK_ANSWER.media.map((one) => ({ ...one, ...texts[one.ref] })),
+  };
   const calls = gateway(
     {
       "/_mapo/ai/status": () => STATUS,
-      "/_mapo/ai/read/link": () => LINK_ANSWER,
+      "/_mapo/ai/read/link": () => answer,
       "/_mapo/ai/run": () => answerFor(fields),
     },
     { "/_mapo/ai/media": MEDIA_ROUTE },
@@ -461,6 +467,24 @@ describe("Magic Fill — applying media", () => {
     });
   });
 
+  it("keeps the texts it uploads within what a library keeps", async () => {
+    const library = libraryOf();
+    const long = "La cupola dell'osservatorio vista dal cortile ".repeat(6);
+    const { magic } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+      detail(),
+      { M1: { caption: long, alt: long } },
+    );
+
+    magic.applySelected();
+    await flush();
+
+    const [[payload]] = library.upload.mock.calls;
+    expect(payload?.title?.length).toBeLessThanOrEqual(200);
+    expect(payload?.alt_text?.length).toBeLessThanOrEqual(200);
+  });
+
   it("uploads nothing and writes nothing when the operator does not confirm", async () => {
     const library = libraryOf({ confirm: false });
     const { magic, form } = await extracted(
@@ -536,6 +560,12 @@ describe("Magic Fill — applying media", () => {
     expect(magic.media.ofItem("blocks", 0)).toMatchObject([
       { ref: "M2", status: "ready" },
     ]);
+    // The item's label names it by its words, never by the reference of
+    // its medium, which its thumbnail shows.
+    const [item] =
+      magic.summary.value?.toFill.find((one) => one.key === "blocks")?.list ??
+      [];
+    expect(item && magic.itemLabelOf("blocks", item)).toBe("Il telescopio");
     magic.applySelected();
     await flush();
 
