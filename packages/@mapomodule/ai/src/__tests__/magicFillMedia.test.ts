@@ -598,6 +598,38 @@ describe("Magic Fill — the cleaning", () => {
     expect(magic.media.cleanup.value).toBeUndefined();
   });
 
+  it("offers no medium a rich text the operator kept shows, by its address", async () => {
+    const rich = {
+      status: "filled",
+      value: '<p>La cupola <img data-mapo-ai-media="M1" alt="La cupola"></p>',
+      verified: true,
+      quotes: [{ quote: "La cupola", where: "", found: true }],
+      media: true,
+    };
+    const library = libraryOf();
+    const kept = await extracted({ body: rich }, library);
+    kept.magic.applySelected();
+    await flush();
+    expect(String(kept.form.model.value.body)).toContain(
+      "https://cdn.example/media/cupola.jpg",
+    );
+
+    // The operator keeps the text: Undo all leaves it, and its image is in use.
+    kept.magic.fill.keep("body");
+    kept.magic.undoAll();
+    expect(kept.form.model.value.body).toContain("cupola.jpg");
+    expect(kept.magic.media.cleanup.value).toBeUndefined();
+
+    // A text Undo all takes back leaves its image unused: it is offered.
+    const undone = await extracted({ body: rich }, libraryOf());
+    undone.magic.applySelected();
+    await flush();
+    undone.magic.undoAll();
+    expect(undone.magic.media.cleanup.value).toMatchObject({
+      media: [{ id: 100 }],
+    });
+  });
+
   it("says that the media stay when the user cannot delete media, and offers none the record uses", async () => {
     const library = libraryOf({ canDelete: false });
     const { magic, form } = await extracted(

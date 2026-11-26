@@ -301,8 +301,6 @@ export function createMagicFillMedia(
   /** Object URLs the page made, to let go of them. */
   const objectUrls = new Set<string>();
   const uploads = shallowRef<readonly MapoAiUploadedMedium[]>([]);
-  /** Where each upload went, by its id: a value there still uses it. */
-  const uploadPaths = new Map<number, Set<string>>();
   const ticks = shallowRef<ReadonlyMap<string, boolean>>(new Map());
   /** The media each value goes in with, while it is applied: the rest are left out. */
   const intents = new Map<string, ReadonlySet<string>>();
@@ -701,21 +699,7 @@ export function createMagicFillMedia(
       } finally {
         intents.delete(request.path);
       }
-      for (const ref of usable) {
-        const medium = mediumAt(request.path, ref);
-        const item = medium ? itemOf(medium) : undefined;
-        if (item) pathsOf(item.id).add(request.path);
-      }
     }
-  }
-
-  function pathsOf(id: number): Set<string> {
-    let paths = uploadPaths.get(id);
-    if (!paths) {
-      paths = new Set();
-      uploadPaths.set(id, paths);
-    }
-    return paths;
   }
 
   function libraryItemOf(upload: MapoAiUploadedMedium): MapoAiLibraryMedium {
@@ -830,10 +814,21 @@ export function createMagicFillMedia(
 
   // ─── The cleaning ─────────────────────────────────────────────────────────
 
-  /** Whether the record's values hold a medium anywhere: it is in use. */
+  /**
+   * Whether the record's values hold a medium anywhere, so it is in use: a
+   * media field's value (`{ id, file }`), or its file's address in a text,
+   * as rich text holds an image or a link of the library.
+   */
   function isHeld(upload: MapoAiUploadedMedium): boolean {
     const seen = new Set<unknown>();
+    // The address as a text writes it, and as HTML escapes it.
+    const addresses = upload.file
+      ? [upload.file, upload.file.replaceAll("&", "&amp;")]
+      : [];
     const visit = (value: unknown, depth: number): boolean => {
+      if (typeof value === "string") {
+        return addresses.some((address) => value.includes(address));
+      }
       if (depth > 16 || value === null || typeof value !== "object") {
         return false;
       }
@@ -945,7 +940,6 @@ export function createMagicFillMedia(
   function reset(): void {
     rounds.clear();
     intents.clear();
-    uploadPaths.clear();
     for (const url of objectUrls) URL.revokeObjectURL?.(url);
     objectUrls.clear();
     states.value = new Map();
