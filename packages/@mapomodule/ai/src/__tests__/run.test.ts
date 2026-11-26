@@ -1563,6 +1563,42 @@ describe("POST /_mapo/ai/run — the prompt and the app's providers", () => {
   });
 });
 
+describe("POST /_mapo/ai/run — where a quote was found", () => {
+  it("says the part and the page of a PDF a quote stands in, whatever the AI says", async () => {
+    const body = await json(
+      await (
+        await gateway()
+      )(
+        runRequest(
+          fillBody("", {
+            parts: [
+              { kind: "text", text: "Una nota.", name: "nota.txt" },
+              {
+                kind: "text",
+                text: "[Page 1]\nIntroduzione.\n\n[Page 2]\nTitle: About us",
+                name: "programma.pdf",
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+
+    expect(body.status).toBe("answered");
+    if (body.status !== "answered" || body.task !== "fill") return;
+    expect(body.result.fields.title).toMatchObject({
+      verified: true,
+      quotes: [
+        {
+          quote: "Title: About us",
+          found: true,
+          at: { part: "programma.pdf", page: 2 },
+        },
+      ],
+    });
+  });
+});
+
 describe("POST /_mapo/ai/run — the mapo-ai:source hooks", () => {
   /** A hook that takes every email address out of the parts. */
   function redactingEmails(): void {

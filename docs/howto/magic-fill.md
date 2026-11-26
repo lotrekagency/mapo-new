@@ -56,7 +56,7 @@ Extract reads the record's description first (the detail's `OPTIONS`), then asks
 
 ### Review the values
 
-After an answer, each field the AI gave a value for carries a mark next to its label. The mark opens a popover with the value, the words of the source that prove it (two at most, each with where the AI says it found them) and what the operator can do:
+After an answer, each field the AI gave a value for carries a mark next to its label. The mark opens a popover with the value, the words of the source that prove it (two at most, each with where Mapo found them: the file or the web page, and the page of a PDF) and what the operator can do:
 
 | Mark                            | What happened                                                                         | Actions                       |
 | ------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------- |

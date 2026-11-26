@@ -2162,7 +2162,7 @@ describe("useMapoAiFill — the session in a draft", () => {
 });
 
 describe("useMapoAiFill — the proof in the mark", () => {
-  it("shows each quote of a value with where the AI places it, two at most and each once", async () => {
+  it("shows each quote of a value with where Mapo found it, never where the AI says, two at most and each once", async () => {
     serve(
       answered({
         title: {
@@ -2170,9 +2170,14 @@ describe("useMapoAiFill — the proof in the mark", () => {
           value: "About us",
           verified: true,
           quotes: [
-            { quote: "About us", where: "page 2", found: true },
-            { quote: "About us", where: "page 2", found: true },
-            { quote: "Title: About us", where: "", found: true },
+            {
+              quote: "About us",
+              where: "page 9",
+              found: true,
+              at: { part: "programma.pdf", page: 2 },
+            },
+            { quote: "About us", where: "page 9", found: true },
+            { quote: "Title: About us", where: "page 1", found: true },
             { quote: "A third", where: "", found: true },
           ],
         },
@@ -2183,7 +2188,43 @@ describe("useMapoAiFill — the proof in the mark", () => {
     await useMapoAiFill(form).fill("x");
 
     expect(form.annotations.value.title?.description).toBe(
-      'mapo.ai.fill.provenIn {"quote":"About us","where":"page 2"} mapo.ai.fill.proven {"quote":"Title: About us"}',
+      'mapo.ai.fill.provenIn {"quote":"About us","where":"mapo.ai.fill.quotePlace.partPage {\\"part\\":\\"programma.pdf\\",\\"page\\":2}"} mapo.ai.fill.proven {"quote":"Title: About us"}',
+    );
+  });
+
+  it("names a quote's part alone, or its page alone, as Mapo found it", async () => {
+    serve(
+      answered({
+        title: {
+          status: "filled",
+          value: "About us",
+          verified: true,
+          quotes: [
+            {
+              quote: "About us",
+              where: "",
+              found: true,
+              at: { part: "note.txt" },
+            },
+          ],
+        },
+        excerpt: {
+          status: "filled",
+          value: "Ours",
+          verified: true,
+          quotes: [{ quote: "Ours", where: "", found: true, at: { page: 4 } }],
+        },
+      }),
+    );
+    const form = target();
+
+    await useMapoAiFill(form).fill("x");
+
+    expect(form.annotations.value.title?.description).toBe(
+      'mapo.ai.fill.provenIn {"quote":"About us","where":"note.txt"}',
+    );
+    expect(form.annotations.value.excerpt?.description).toBe(
+      'mapo.ai.fill.provenIn {"quote":"Ours","where":"mapo.ai.fill.quotePlace.page {\\"page\\":4}"}',
     );
   });
 

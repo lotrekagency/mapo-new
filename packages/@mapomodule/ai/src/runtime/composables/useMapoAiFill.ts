@@ -25,7 +25,7 @@ import {
   dataOf,
   holdsMapoAiMedia,
   declaredKeys,
-  foundQuoteOf,
+  firstFoundQuote,
   holdsRelation,
   isItemHeld,
   isItemList,
@@ -36,6 +36,7 @@ import {
   isEmptyFormValue,
   isSafePath,
   isUnprovenValue,
+  mapoAiQuotePlace,
   mapoAiValueText,
   readModelValue,
   runMapoAiFill,
@@ -92,7 +93,12 @@ import type {
   MapoAiRelationField,
   MapoAiRelationMatch,
 } from "../shared/relations";
-import type { AiFieldOutcome, AiItemOutcome } from "../shared/sanitize";
+import type {
+  AiFieldOutcome,
+  AiItemOutcome,
+  AiQuote,
+  AiQuoteAt,
+} from "../shared/sanitize";
 import { gatewayGetter, gatewayPoster } from "./poster";
 import { translatorOf } from "./translate";
 import type { Translate } from "./translate";
@@ -2262,11 +2268,7 @@ export function useMapoAiFill<T extends object>(
           verified: verified.length,
         }),
         ...(addedQuote !== undefined
-          ? [
-              t("mapo.ai.fill.proven", {
-                quote: mapoAiValueText(addedQuote, 200),
-              }),
-            ]
+          ? [provenText(mapoAiValueText(addedQuote.quote, 200), addedQuote.at)]
           : []),
         ...notes,
       ].join(" ");
@@ -2282,10 +2284,11 @@ export function useMapoAiFill<T extends object>(
 
   /**
    * What a mark says of a value's proof: the words of the source that
-   * prove it, each with where the AI places them (a file, a page), or a
-   * list's first quote among its items; otherwise the words the AI quoted
-   * that are not in the source, for the operator to look for, and that no
-   * quote proves it, or that the page asks for none.
+   * prove it, each with where Mapo found them (a file, a page of a PDF),
+   * never where the AI says they are, or a list's first quote among its
+   * items; otherwise the words the AI quoted that are not in the source,
+   * for the operator to look for, and that no quote proves it, or that the
+   * page asks for none.
    */
   function proofOf(outcome: AiFieldOutcome): string {
     if (outcome.status !== "filled") return "";
@@ -2296,18 +2299,13 @@ export function useMapoAiFill<T extends object>(
         const quote = mapoAiValueText(one.quote, 200);
         if (seen.has(quote)) return [];
         seen.add(quote);
-        const where = mapoAiValueText(one.where, 60);
-        return [
-          where
-            ? t("mapo.ai.fill.provenIn", { quote, where })
-            : t("mapo.ai.fill.proven", { quote }),
-        ];
+        return [provenText(quote, one.at)];
       });
       return lines.slice(0, MAX_QUOTES).join(" ");
     }
-    const quote = foundQuoteOf(outcome);
-    if (outcome.verified && quote !== undefined) {
-      return t("mapo.ai.fill.proven", { quote: mapoAiValueText(quote, 200) });
+    const first = firstFoundQuote(outcome);
+    if (outcome.verified && first) {
+      return provenText(mapoAiValueText(first.quote, 200), first.at);
     }
     // No quote proves a medium: the AI picks it among the source's.
     const isMediaPick =
@@ -2327,6 +2325,14 @@ export function useMapoAiFill<T extends object>(
       ? t("mapo.ai.fill.notAsked")
       : t("mapo.ai.fill.notProven");
     return [...missing, lead].join(" ");
+  }
+
+  /** A quote that proves a value, with where it stands when Mapo knows. */
+  function provenText(quote: string, at: AiQuoteAt | undefined): string {
+    const where = mapoAiQuotePlace(at, t);
+    return where
+      ? t("mapo.ai.fill.provenIn", { quote, where })
+      : t("mapo.ai.fill.proven", { quote });
   }
 
   /** The page asks for no quotes: a value without any is no proposal without proof. */
@@ -2404,10 +2410,10 @@ export function useMapoAiFill<T extends object>(
   }
 
   /** The first quote of an item found in the source, among its values. */
-  function itemQuoteOf(item: AiItemOutcome | undefined): string | undefined {
+  function itemQuoteOf(item: AiItemOutcome | undefined): AiQuote | undefined {
     if (!item) return undefined;
     return Object.values(item.fields)
-      .map(foundQuoteOf)
+      .map(firstFoundQuote)
       .find((one) => one !== undefined);
   }
 

@@ -27,7 +27,7 @@ import type {
   MapoAiMediaLibrary,
 } from "../composables/magicFillMedia";
 import type { MapoAiMediaKind } from "../shared/media";
-import { mapoAiValueText } from "../shared/fill";
+import { mapoAiQuotePlace, mapoAiValueText } from "../shared/fill";
 import { effectiveMatch, isExactMatch } from "../shared/relations";
 import type {
   MapoAiProposedItem,
@@ -223,6 +223,15 @@ function reasonsText(item: MapoAiToConfirm, said: MapoAiWaitReason[]): string {
     .join(" · ");
 }
 
+/** The words that prove a value, with where they stand when the gateway found it. */
+function proofText(quote: string, item: MapoAiToConfirm): string {
+  const words = mapoAiValueText(quote, 80);
+  const where = mapoAiQuotePlace(item.quoteAt, t);
+  return where
+    ? t("mapo.ai.fill.provenIn", { quote: words, where })
+    : t("mapo.ai.fill.proven", { quote: words });
+}
+
 /**
  * What the preview says under a value: the words that prove it, and why it
  * waits. A list says how many items its field holds, which its own join;
@@ -230,10 +239,7 @@ function reasonsText(item: MapoAiToConfirm, said: MapoAiWaitReason[]): string {
  * list itself names no quote and does not say that none proves it.
  */
 function notesText(item: MapoAiToConfirm, said: MapoAiWaitReason[]): string {
-  const proof =
-    item.quote && !item.list
-      ? t("mapo.ai.fill.proven", { quote: mapoAiValueText(item.quote, 80) })
-      : "";
+  const proof = item.quote && !item.list ? proofText(item.quote, item) : "";
   // A list, of items or of records, goes after what its field holds.
   const own = Array.isArray(item.current) ? item.current.length : 0;
   const isJoining = !item.reasons.includes("replaces") && own > 0;

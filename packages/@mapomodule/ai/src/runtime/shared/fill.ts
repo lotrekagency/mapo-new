@@ -53,6 +53,7 @@ import type {
   AiItemOutcome,
   AiItemValue,
   AiQuote,
+  AiQuoteAt,
   AiScalar,
   AiSingleValue,
   AiValue,
@@ -373,9 +374,23 @@ function quotesOf(value: unknown): AiQuote[] | undefined {
     const isWhere = typeof where === "string";
     const isFound = typeof found === "boolean";
     if (!isQuote || !isWhere || !isFound) return undefined;
-    quotes.push({ quote, where, found });
+    const at = found ? quoteAtOf(raw.at) : undefined;
+    quotes.push({ quote, where, found, ...(at ? { at } : {}) });
   }
   return quotes;
+}
+
+/** Where the gateway found a quote, as outside data: a part's name, a page from 1. */
+function quoteAtOf(value: unknown): AiQuoteAt | undefined {
+  if (!isRecord(value)) return undefined;
+  const { part, page } = value;
+  const isPart = typeof part === "string" && part.trim() !== "";
+  const isPage = Number.isInteger(page) && Number(page) > 0;
+  if (!isPart && !isPage) return undefined;
+  return {
+    ...(isPart ? { part } : {}),
+    ...(isPage ? { page: Number(page) } : {}),
+  };
 }
 
 function discardReason(reason: string): AiDiscardReason {
@@ -804,19 +819,37 @@ export function isUnprovenValue(outcome: AiFieldOutcome): boolean {
 
 /**
  * The first quote of a value that was found in the source, on itself or
- * on one of its items; `undefined` when none was.
+ * on one of its items, with where it stands; `undefined` when none was.
  */
-export function foundQuoteOf(outcome: AiFieldOutcome): string | undefined {
+export function firstFoundQuote(outcome: AiFieldOutcome): AiQuote | undefined {
   if (outcome.status !== "filled") return undefined;
-  const own = outcome.quotes.find((one) => one.found)?.quote;
-  if (own !== undefined) return own;
+  const own = outcome.quotes.find((one) => one.found);
+  if (own) return own;
   for (const item of outcome.items ?? []) {
     for (const inner of Object.values(item.fields)) {
-      const quote = foundQuoteOf(inner);
-      if (quote !== undefined) return quote;
+      const quote = firstFoundQuote(inner);
+      if (quote) return quote;
     }
   }
   return undefined;
+}
+
+/**
+ * Where a quote stands, as the operator reads it: the part's name, the
+ * page of a PDF, or both (`programma.pdf, page 3`); `""` without either.
+ *
+ * @param t The app's translation, for the word of a page.
+ */
+export function mapoAiQuotePlace(
+  at: AiQuoteAt | undefined,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  const part = at?.part ? mapoAiValueText(at.part, 60) : "";
+  const page = at?.page;
+  if (part && page)
+    return t("mapo.ai.fill.quotePlace.partPage", { part, page });
+  if (page) return t("mapo.ai.fill.quotePlace.page", { page });
+  return part;
 }
 
 function quotesSomething(outcome: AiFieldOutcome): boolean {

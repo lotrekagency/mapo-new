@@ -303,6 +303,10 @@
         "discarded": "Scartato",
         "proven": "Lo dice la sorgente: “{quote}”",
         "provenIn": "La sorgente dice, in {where}: “{quote}”",
+        "quotePlace": {
+          "partPage": "{part}, pagina {page}",
+          "page": "pagina {page}"
+        },
         "notProven": "Nessuna citazione della sorgente lo prova: controllalo.",
         "mediumPicked": "L'AI l'ha scelto tra i media della sorgente: controlla che sia quello giusto.",
         "quotedNotFound": "L'AI cita “{quote}”, che non è nella sorgente.",

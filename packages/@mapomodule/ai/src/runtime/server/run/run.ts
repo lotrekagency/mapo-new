@@ -581,12 +581,16 @@ function answered(
       status: "answered";
       result: ReturnType<typeof sanitizeExtractAnswer>;
     } {
+  // A medium's mark is no text a person reads: no quote is found in it,
+  // whatever the length of its alternative text.
+  const searched = parts.map((part) => ({
+    ...(part.name ? { name: part.name } : {}),
+    text: withoutMediaMarks(withMediaMarksCut(part.text)),
+  }));
   const options = {
-    // A medium's mark is no text a person reads: no quote is found in it,
-    // whatever the length of its alternative text.
-    source: withoutMediaMarks(
-      withMediaMarksCut(parts.map((part) => part.text).join("\n\n")),
-    ),
+    source: searched.map((part) => part.text).join("\n\n"),
+    // A quote found says its part and the page of a PDF.
+    parts: searched,
     rules: policy.options.verification,
   };
   return contract.task === "fill"

@@ -9,11 +9,11 @@
  */
 
 import type { AiOmittedField } from "./contract";
-import type { AiFieldOutcome } from "./sanitize";
+import type { AiFieldOutcome, AiQuoteAt } from "./sanitize";
 import type { AiSkipReason } from "./entity";
 import {
   MapoAiFillAnswerError,
-  foundQuoteOf,
+  firstFoundQuote,
   holdsMapoAiMedia,
   isItemHeld,
   isItemList,
@@ -626,6 +626,8 @@ export interface MapoAiToConfirm {
   list?: MapoAiProposedItem[];
   /** For a verified value: the words of the source that prove it. */
   quote?: string;
+  /** Where the gateway found those words: a part's name, the page of a PDF. */
+  quoteAt?: AiQuoteAt;
   /**
    * The value names media of the source: a media field, or rich text that
    * keeps their places. No quote proves a medium, so it is never `unproven`,
@@ -745,7 +747,7 @@ export function summarizeMapoAiFill(
     else if (action === "discard") summary.discarded += 1;
     else if (action === "empty") summary.notFound += 1;
     else if (outcome.status === "filled") {
-      const quote = outcome.verified ? foundQuoteOf(outcome) : undefined;
+      const proof = outcome.verified ? firstFoundQuote(outcome) : undefined;
       const isList = isItemList(outcome);
       // What a list's items, or records, join is shown too, as what a
       // value replaces.
@@ -778,7 +780,8 @@ export function summarizeMapoAiFill(
               },
             }
           : {}),
-        ...(quote !== undefined ? { quote } : {}),
+        ...(proof ? { quote: proof.quote } : {}),
+        ...(proof?.at ? { quoteAt: proof.at } : {}),
         ...(hasCurrent ? { current: field.current } : {}),
         ...(isList
           ? { list: proposedItems(outcome, field.current, relations) }

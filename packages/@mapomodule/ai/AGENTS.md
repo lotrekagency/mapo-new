@@ -36,7 +36,8 @@ src/
                                markdown.ts the restricted Markdown of rich text, to HTML from a closed list of tags,
                                            a medium's mark as its placeholder
                                citations.ts finding a quote in the source, and a value in a quote: words, numbers,
-                                           points of a map, dates, times and time zones, links
+                                           points of a map, dates, times and time zones, links; the marks of a
+                                           PDF's pages, and the part and the page a quote stands in
                                numbers.ts  numbers as the backend checks them (`multipleOf`)
                                patterns.ts the bound on a pattern's work, before the sanitizer runs it
                                fill.ts     the browser's half of `run`: the request from the two descriptions, the

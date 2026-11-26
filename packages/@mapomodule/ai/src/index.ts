@@ -194,6 +194,7 @@ export type {
   AiFillResult,
   AiItemOutcome,
   AiQuote,
+  AiQuoteAt,
   AiValue,
   AiVerificationRules,
 } from "./runtime/shared/sanitize";

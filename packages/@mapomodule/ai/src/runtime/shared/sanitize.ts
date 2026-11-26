@@ -18,7 +18,8 @@
  * is verified only when every item is. The rules of what a quote must hold
  * can be changed (`AiVerificationRules`), never so far that a value is
  * verified without a quote found in the source. Without the source's text
- * nothing is verified.
+ * nothing is verified. With the source's parts, a quote found says where it
+ * stands: its part and the page of a PDF (`at`).
  *
  * A field's patterns are tested only when their work has a small bound
  * (`patterns.ts`): they come from schemas that may come from outside, and a
@@ -44,13 +45,20 @@ import {
   numberTokensIn,
   numbersIn,
   pointsIn,
+  quoteAt,
+  searchableParts,
   searchableSource,
   writesDate,
   writesDateTime,
   writesLink,
   writesTime,
 } from "./citations";
-import type { CalendarDay, ClockTime, OneWordQuotes } from "./citations";
+import type {
+  CalendarDay,
+  ClockTime,
+  OneWordQuotes,
+  SearchablePart,
+} from "./citations";
 import { isRecord } from "./guards";
 import { markdownLinks, markdownToHtml, markdownToText } from "./markdown";
 import {
@@ -125,17 +133,32 @@ export type AiDiscardReason =
   | "pattern"
   | "too-many-values";
 
+/**
+ * Where a quote found in the source stands, as Mapo finds it: the name of
+ * the part that holds it (a file, a page of the web) and, in a PDF, the
+ * page. A quote across two pages has its part alone.
+ */
+export interface AiQuoteAt {
+  part?: string;
+  page?: number;
+}
+
 /** A quote the answer gives for a field. */
 export interface AiQuote {
   /** The words of the source, as the answer copies them. */
   quote: string;
-  /** Where they are, such as a page; `""` when the source has no parts. */
+  /**
+   * Where the AI says they are, such as a page; `""` when the source has no
+   * parts. A hint, never checked: {@link AiQuote.at} is where Mapo found them.
+   */
   where: string;
   /**
    * Found in the source's text, as whole words: two words or numbers at
    * least, or one the source writes once (by the `oneWordQuotes` rule).
    */
   found: boolean;
+  /** Where Mapo found the quote, when the source's parts were given and name it. */
+  at?: AiQuoteAt;
 }
 
 /** A value of a list taken out, and why. */
@@ -346,6 +369,11 @@ export interface SanitizeOptions {
   /** The source's text, where the quotes are searched. Without it nothing is verified. */
   source?: string;
   /**
+   * The source's parts, whose texts joined make `source`: a quote found
+   * says the part it stands in and the page of a PDF (`AiQuote.at`).
+   */
+  parts?: readonly { name?: string; text: string }[];
+  /**
    * The verification rules that differ from {@link DEFAULT_VERIFICATION_RULES},
    * read with {@link verificationRulesOf}: a rule with a value of the wrong
    * type keeps its default.
@@ -396,6 +424,8 @@ interface LinkTargets {
 /** The state of one answer being read. */
 interface Reading {
   readings?: string[];
+  /** The source's parts, as they are searched, when they were given. */
+  parts?: SearchablePart[];
   rules: AiVerificationRules;
   warnings: AiAnswerWarning[];
   /** Patterns already reported, unreadable or too costly, by field key. */
@@ -1317,11 +1347,21 @@ function quotesOf(
       reading.warnings.push({ kind: "unknown-field", path: at, field: name });
       return;
     }
+    const oneWord = reading.rules.oneWordQuotes;
     const found =
-      !!reading.readings &&
-      isQuoted(reading.readings, quote, reading.rules.oneWordQuotes);
+      !!reading.readings && isQuoted(reading.readings, quote, oneWord);
     const where = typeof written === "string" ? written : "";
-    byWire.set(wire, [...(byWire.get(wire) ?? []), { quote, where, found }]);
+    const place =
+      found && reading.parts
+        ? quoteAt(reading.parts, quote, oneWord)
+        : undefined;
+    const one: AiQuote = {
+      quote,
+      where,
+      found,
+      ...(place ? { at: place } : {}),
+    };
+    byWire.set(wire, [...(byWire.get(wire) ?? []), one]);
   });
   return byWire;
 }
@@ -1397,6 +1437,9 @@ function readingOf(options: SanitizeOptions): Reading {
   return {
     ...(options.source !== undefined
       ? { readings: searchableSource(options.source) }
+      : {}),
+    ...(options.source !== undefined && options.parts
+      ? { parts: searchableParts(options.parts) }
       : {}),
     rules: verificationRulesOf(options.rules),
     warnings: [],

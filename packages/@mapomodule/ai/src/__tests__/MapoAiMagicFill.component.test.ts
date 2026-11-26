@@ -618,6 +618,37 @@ describe("Magic Fill's parts on a detail", () => {
     expect(checkbox("Title")).toBeUndefined();
   });
 
+  it("say where the gateway found the proof of a value that waits", async () => {
+    gateway(STATUS, {
+      title: {
+        status: "filled",
+        value: "About us",
+        verified: true,
+        quotes: [
+          {
+            quote: "Title: About us",
+            where: "",
+            found: true,
+            at: { part: "programma.pdf", page: 2 },
+          },
+        ],
+      },
+    });
+    const form = { ...detail(FIELDS), isNew: computed(() => false) };
+    form.model.value = { title: "Home" };
+    const root = mountDetail(form);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.text.value = "Title: About us";
+
+    await magic.extract();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.fill.provenIn");
+    expect(textOf(root)).not.toContain("mapo.ai.fill.proven ");
+  });
+
   it("name a choice by its label and a record by its name, and leave a record found under another name unticked", async () => {
     gateway(
       STATUS,

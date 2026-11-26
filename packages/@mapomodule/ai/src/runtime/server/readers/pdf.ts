@@ -14,6 +14,7 @@
  * opens without it and only guards its permissions, is `protected`.
  */
 
+import { pageMarkOf } from "../../shared/citations";
 import type { MapoAiSourcePart } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
 import { DEFAULT_LIMITS } from "../run/options";
@@ -296,7 +297,7 @@ function repeatKey(line: string): string {
 
 /** A page as the source writes it: its mark, its lines, its links. */
 function pageText(page: PageText): string {
-  return [`[Page ${page.number}]`, ...page.lines, ...page.links].join("\n");
+  return [pageMarkOf(page.number), ...page.lines, ...page.links].join("\n");
 }
 
 /**

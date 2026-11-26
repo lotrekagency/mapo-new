@@ -303,6 +303,10 @@
         "discarded": "Discarded",
         "proven": "The source says: “{quote}”",
         "provenIn": "The source says, in {where}: “{quote}”",
+        "quotePlace": {
+          "partPage": "{part}, page {page}",
+          "page": "page {page}"
+        },
         "notProven": "No quote of the source proves it: check it.",
         "mediumPicked": "The AI picked it among the media of the source: check that it is the right one.",
         "quotedNotFound": "The AI quotes “{quote}”, which is not in the source.",

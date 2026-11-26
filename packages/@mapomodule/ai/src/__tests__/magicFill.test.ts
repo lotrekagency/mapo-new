@@ -474,6 +474,35 @@ describe("summarizeMapoAiFill", () => {
     });
   });
 
+  it("carries where the gateway found the proof of a value, for the preview to say it", () => {
+    const outcome: AiFieldOutcome = {
+      status: "filled",
+      value: "Open data at ten",
+      verified: true,
+      quotes: [
+        { quote: "Not in the source", where: "", found: false },
+        {
+          quote: "Open data at ten",
+          where: "page 9",
+          found: true,
+          at: { part: "programma.pdf", page: 2 },
+        },
+      ],
+    };
+
+    const summary = summarizeMapoAiFill([
+      entry("title", "confirm", outcome, {
+        replaces: true,
+        current: "Building Admin UIs",
+      }),
+    ]);
+
+    expect(summary.toReplace[0]).toMatchObject({
+      quote: "Open data at ten",
+      quoteAt: { part: "programma.pdf", page: 2 },
+    });
+  });
+
   it("lists a value with no quote at all in a group of its own", () => {
     const summary = summarizeMapoAiFill([
       entry("status", "confirm", filled("review", false, false)),

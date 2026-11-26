@@ -283,6 +283,36 @@ describe("readMapoAiFillResponse", () => {
     });
   });
 
+  it("keeps where the gateway found a quote, and leaves out a place it cannot read", () => {
+    const quotes = [
+      { quote: "A", where: "", found: true, at: { part: "a.pdf", page: 3 } },
+      { quote: "B", where: "", found: true, at: { part: "b.txt" } },
+      { quote: "C", where: "", found: true, at: { part: "", page: 0 } },
+      { quote: "D", where: "", found: true, at: { page: 1.5, part: 7 } },
+      { quote: "E", where: "", found: false, at: { part: "e.txt" } },
+      { quote: "F", where: "", found: true, at: "page 2" },
+    ];
+    const fields = {
+      title: { status: "filled", value: "x", verified: true, quotes },
+    };
+
+    const response = readMapoAiFillResponse(answered(fields));
+    const title =
+      response?.status === "answered"
+        ? response.result.fields.title
+        : undefined;
+
+    expect(title?.status === "filled" && title.quotes).toEqual([
+      { quote: "A", where: "", found: true, at: { part: "a.pdf", page: 3 } },
+      { quote: "B", where: "", found: true, at: { part: "b.txt" } },
+      { quote: "C", where: "", found: true },
+      { quote: "D", where: "", found: true },
+      // Only a quote found has a place.
+      { quote: "E", where: "", found: false },
+      { quote: "F", where: "", found: true },
+    ]);
+  });
+
   it("keeps a key such as __proto__ as data", () => {
     const fields = JSON.parse(
       '{"__proto__": {"status": "filled", "value": "x", "verified": true, "quotes": []}}',
