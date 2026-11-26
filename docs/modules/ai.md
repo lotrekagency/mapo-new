@@ -843,7 +843,7 @@ The AI reads the marks with the text, so it knows which paragraph an image belon
 
 ### Find them with the app's code
 
-A reader the app registers may return `{ parts, media }` instead of its parts alone, its text marking a medium's place with the medium's `ref`; a `ref` it leaves out, or that another medium has, gets one of the gateway's. The `mapo-ai:read` hook gets the media found in `context.media`, the reader's and then the addresses of the text: it takes one away (one the operator must not get), or adds one. What both give is read as outside data: a medium needs an address of the web and a kind, and the rest is text, cut to 300 characters.
+A reader the app registers may return `{ parts, media }` instead of its parts alone, its text marking a medium's place with the medium's `ref`; a `ref` it leaves out, or that another medium has, gets one of the gateway's. The `mapo-ai:read` hook gets the media found in `context.media`, the reader's and then the addresses of the text: it takes one away (one the operator must not get), or adds one. What both give is read as outside data: a medium needs an address of the web and a kind, and the rest is text, cut to 300 characters. A mark's alternative text is cut to 300 characters too, so a longer one is still a mark: it leaves the text when its medium does, and no quote is searched in it.
 
 ### Fetch a medium
 

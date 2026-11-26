@@ -208,6 +208,57 @@ export function withoutMediaMarks(
   );
 }
 
+/** What closes a mark after its alternative text: `](M3)`, read from the `(`. */
+const MARK_END = /^\((M[1-9]\d{0,3})\)/;
+/** Characters of `(M9999)`, the longest end of a mark after its `]`. */
+const MARK_END_LENGTH = 7;
+
+/**
+ * A text whose marks of media have an alternative text of
+ * {@link MAPO_AI_MAX_MEDIA_TEXT} characters at most: a longer one, as an
+ * app's reader or a `mapo-ai:read` hook may write it, or a model copy it,
+ * is cut to that. Every other part of Mapo reads a mark only within that
+ * length, so a longer one would stay in the text as words, and be searched
+ * for quotes.
+ *
+ * Linear: an alternative text holds no `]` and no line break, so each
+ * stretch between two of them is read once, from its first `![`.
+ */
+export function withMediaMarksCut(text: string): string {
+  if (!text.includes("![")) return text;
+  let out = "";
+  let copied = 0;
+  // Where the mark that the next `]` would close starts: the first `![`
+  // since the last `]` or line break.
+  let opened = -1;
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === "\n") {
+      opened = -1;
+      continue;
+    }
+    const opens = char === "!" && text[at + 1] === "[";
+    if (opens && opened === -1) {
+      opened = at;
+      continue;
+    }
+    if (char !== "]") continue;
+    const start = opened;
+    opened = -1;
+    const altLength = at - (start + 2);
+    const isLong = start !== -1 && altLength > MAPO_AI_MAX_MEDIA_TEXT;
+    if (!isLong) continue;
+    const end = MARK_END.exec(text.slice(at + 1, at + 1 + MARK_END_LENGTH));
+    const ref = end?.[1];
+    if (!end || !ref) continue;
+    out += text.slice(copied, start);
+    out += mapoAiMediaMark(ref, text.slice(start + 2, at));
+    copied = at + 1 + end[0].length;
+    at = copied - 1;
+  }
+  return copied === 0 ? text : out + text.slice(copied);
+}
+
 /** The media of an answer of `read` or `read/link`, read as outside data: those that are not candidates go. */
 export function readMapoAiMediaCandidates(
   value: unknown,

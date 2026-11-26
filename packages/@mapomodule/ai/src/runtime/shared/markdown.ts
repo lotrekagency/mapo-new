@@ -28,9 +28,13 @@ const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
  */
 const LINK =
   /^\[([^\]\n]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
-/** An image: an alternative text of up to 500 characters, an address as a link's. */
+/**
+ * An image: an alternative text of up to 300 characters, as long as the
+ * mark of a source's medium may hold (`MAPO_AI_MAX_MEDIA_TEXT`), an address
+ * as a link's.
+ */
 const IMAGE =
-  /^!\[[^\]\n]{0,500}\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
+  /^!\[[^\]\n]{0,300}\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
 /** Markup outside the restricted set, dropped from the start of a line. */
 const LINE_MARKUP = /^\s*(?:#{1,6}\s+|>\s?|```.*$)/;
 

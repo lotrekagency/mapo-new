@@ -229,6 +229,17 @@ describe("sanitizeFillAnswer — values of each kind", () => {
     });
   });
 
+  it("leaves out of rich text a medium's mark the model copied, whatever the length of its alternative text", () => {
+    const body = aiField("body", "html");
+    const mark = (alt: string) => `La cupola ![${alt}](M1) si apre.`;
+
+    for (const alt of ["Cupola", "c".repeat(300), "c".repeat(400)]) {
+      expect(valueOf(sanitizeOne(body, mark(alt)).outcome)).toBe(
+        "<p>La cupola  si apre.</p>",
+      );
+    }
+  });
+
   it("maps a choice back to the value the record saves", () => {
     const numbered = aiField("rank", "choice", {
       choices: [

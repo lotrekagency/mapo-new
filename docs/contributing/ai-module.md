@@ -661,7 +661,7 @@ Links are on wherever `mapo.ai` is, as every reader is: an operator expects to g
 
 ### The marks
 
-The text keeps a medium's place with a mark, `![alt](M3)`: Markdown's image, with the medium's reference for its address. The model reads which paragraph an image belongs to, and an answer can name a medium by its reference, never by an address it would invent. The marks come out where they would mislead: of the source the quotes are searched in (an image's alternative text is not the page's text), of the rich text the model writes, and of the text of a source that gives no media. An address in a text stays as it is written, since a link field takes it and its quote must be found.
+The text keeps a medium's place with a mark, `![alt](M3)`: Markdown's image, with the medium's reference for its address. The model reads which paragraph an image belongs to, and an answer can name a medium by its reference, never by an address it would invent. The marks come out where they would mislead: of the source the quotes are searched in (an image's alternative text is not the page's text), of the rich text the model writes, and of the text of a source that gives no media. Every part of Mapo reads a mark with an alternative text of 300 characters at most, as the reader of HTML writes it: `withMediaMarksCut()` cuts a longer one, which an app's reader, a hook or the model may write, after the hooks of `read`, before the quotes are searched and before the rich text is read. Without the cut, such a mark would be words: searched for quotes, and left in the text when its medium is left out. An address in a text stays as it is written, since a link field takes it and its quote must be found.
 
 ### One candidate for each address
 

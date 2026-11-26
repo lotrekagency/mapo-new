@@ -25,7 +25,7 @@ import type {
   MapoAiUsage,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
-import { withoutMediaMarks } from "../../shared/media";
+import { withMediaMarksCut, withoutMediaMarks } from "../../shared/media";
 import {
   sanitizeExtractAnswer,
   sanitizeFillAnswer,
@@ -475,9 +475,10 @@ function answered(
       result: ReturnType<typeof sanitizeExtractAnswer>;
     } {
   const options = {
-    // A medium's mark is no text a person reads: no quote is found in it.
+    // A medium's mark is no text a person reads: no quote is found in it,
+    // whatever the length of its alternative text.
     source: withoutMediaMarks(
-      request.parts.map((part) => part.text).join("\n\n"),
+      withMediaMarksCut(request.parts.map((part) => part.text).join("\n\n")),
     ),
     rules: policy.options.verification,
   };

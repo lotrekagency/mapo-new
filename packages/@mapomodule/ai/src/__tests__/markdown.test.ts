@@ -4,6 +4,10 @@ import {
   markdownToHtml,
   markdownToText,
 } from "../runtime/shared/markdown";
+import {
+  MAPO_AI_MAX_MEDIA_TEXT,
+  withoutMediaMarks,
+} from "../runtime/shared/media";
 
 describe("markdownToHtml — the restricted set", () => {
   it.each([
@@ -133,6 +137,14 @@ describe("markdownToHtml — images", () => {
     );
     expect(markdownToText(markdown)).toBe("La cupola  si apre.  Il programma");
     expect(markdownLinks(markdown)).toEqual(["https://museo.example/p.pdf"]);
+  });
+
+  it("reads an image with as long an alternative text as a source's mark of a medium may hold", () => {
+    const alt = "a".repeat(MAPO_AI_MAX_MEDIA_TEXT);
+    const markdown = `La cupola ![${alt}](M1) si apre.`;
+
+    expect(markdownToHtml(markdown)).toBe("<p>La cupola  si apre.</p>");
+    expect(withoutMediaMarks(markdown)).toBe("La cupola si apre.");
   });
 });
 

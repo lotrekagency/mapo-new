@@ -53,6 +53,7 @@ import {
 import type { CalendarDay, ClockTime, OneWordQuotes } from "./citations";
 import { isRecord } from "./guards";
 import { markdownLinks, markdownToHtml, markdownToText } from "./markdown";
+import { withMediaMarksCut } from "./media";
 import {
   MAX_ANSWER_PATTERN_STEPS,
   MAX_PATTERN_STEPS,
@@ -504,13 +505,16 @@ function convert(field: AiContractField, raw: string): Element {
     case "text":
       return asText(text.replace(/\r\n?/g, "\n"));
     case "html": {
-      const html = markdownToHtml(text);
+      // A mark the model copied with a longer alternative text is cut
+      // first, so it leaves the rich text as the others do.
+      const rich = withMediaMarksCut(text);
+      const html = markdownToHtml(rich);
       if (!html) return empty;
       // The words and the links of the rich text, as a quote of the source would hold them.
       const probe: Probe = {
         kind: "rich",
-        text: markdownToText(text),
-        links: markdownLinks(text),
+        text: markdownToText(rich),
+        links: markdownLinks(rich),
       };
       return { kind: "value", value: html, probe };
     }

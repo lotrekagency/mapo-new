@@ -800,6 +800,49 @@ describe("readSourceFile, the media of a source", () => {
       media: [{ ref: "M1", url: "https://a.example/prodotto.webp" }],
     });
   });
+
+  it("cuts a mark an app's reader or hook writes with a longer alternative text, so the marks of the media left out leave the text", async () => {
+    const long = "Una descrizione lunga del prodotto. ".repeat(12);
+    const reader: MapoAiReader = {
+      id: "acme",
+      extensions: ["acme"],
+      read: () => ({
+        parts: [
+          {
+            kind: "text",
+            text: `Scheda ![${long}](M1) e ![${long}](M2) fine`,
+            name: "x.acme",
+          },
+        ],
+        media: [
+          { ref: "M1", url: "https://a.example/uno.webp", kind: "image" },
+          { ref: "M2", url: "https://a.example/due.webp", kind: "image" },
+        ],
+      }),
+    };
+    const fromHook = (facts: { parts: unknown; media: unknown }) => ({
+      parts: [{ kind: "text", text: `Nota ![${long}](M2) fine` }],
+      media: facts.media,
+    });
+
+    const byReader = await readMedia(text("x.acme", "…"), {
+      readers: [reader],
+      perSource: 1,
+    });
+    const byHook = await readMedia(text("x.acme", "…"), {
+      readers: [reader],
+      perSource: 1,
+      touchUp: fromHook,
+    });
+
+    if (byReader.response.status !== "read") throw new Error();
+    if (byHook.response.status !== "read") throw new Error();
+    const kept = long.replace(/\s+/g, " ").trim().slice(0, 300);
+    expect(byReader.response.parts[0]?.text).toBe(
+      `Scheda ![${kept}](M1) e fine`,
+    );
+    expect(byHook.response.parts[0]?.text).toBe("Nota fine");
+  });
 });
 
 describe("mediaAreOn", () => {

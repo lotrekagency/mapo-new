@@ -19,6 +19,7 @@ import {
   isMediaKind,
   type MapoAiMediaCandidate,
   type MapoAiMediaFound,
+  withMediaMarksCut,
   withoutMediaMarks,
 } from "../../shared/media";
 import { addressMedia, settleMedia } from "../media/find";
@@ -116,7 +117,12 @@ export async function readSourceFile(
       : isRecord(touched)
         ? touched
         : {};
-    parts = partsOf(result.parts, hooks);
+    // A mark the app's reader or hooks wrote with a longer alternative text
+    // is cut, so the marks of the media that do not stay leave the text.
+    parts = partsOf(result.parts, hooks).map((part) => ({
+      ...part,
+      text: withMediaMarksCut(part.text),
+    }));
     media = deps.media ? mediaOf(result.media, hooks) : [];
   } catch (error) {
     console.warn(
