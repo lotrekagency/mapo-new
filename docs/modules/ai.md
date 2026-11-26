@@ -18,7 +18,7 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - The same page shows the usage, read from the audit: the AI's admins see every user's calls of a period (7, 30 or 90 days) by user, model and day, the latest calls and the changes of the keys and the settings; each user sees their own. Tokens always, and a cost where the app gives the prices of its models (`prices`).
 - The keys come from three levels, nearest to the user first: the user's own token, where an admin allows one; the key the AI's admins assign to the user, to one of their groups or to everyone, with the models it opens; the project's key, in the server's environment. The browser never sees a key: `status` says which level gives it.
 - The providers `run` may call are the ones `providers` enables: Mapo's `mock`, which answers from fixtures, from lines such as `Title: About us`, or with a failure on command; `openai`, OpenAI's models through its Responses API; `anthropic`, Claude through Anthropic's Messages API; `ollama`, a model served by Ollama; `openai-compatible`, a model served by LM Studio, vLLM, llama.cpp or another server that speaks OpenAI's Chat Completions API; and the ones an app registers with `registerMapoAiProvider()`.
-- `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV and XLSX. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
+- `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV, XLSX and PDF, a PDF page by page, a scan or one with a password said as such. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
 - `POST /_mapo/ai/read/link` fetches the page of a link, as a stranger would, and reads it the same way: an address of the server itself or of a private network is refused, and so are the redirects that lead there. Links are on wherever `mapo.ai` is; `readers: { link: false }` turns them off, `web` opens or closes hosts, and `registerMapoAiFetcher()` fetches the pages the app's own way. In the browser, `useMapoAiRead().readLink()` sends a link.
 - A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `POST /_mapo/ai/media` fetches one for its ticket, and `POST /_mapo/ai/media/check` takes a file of the operator's: both check it by its bytes, clean an image without re-encoding it, and give it back to the browser; in the app's pages, `useMapoAiMedia()`. `readers: { media: false }` turns them off.
 - An app touches up the source `run` reads, the pasted text included, with the `mapo-ai:source` hook: the barrier that keeps a person's data from every provider.
@@ -114,7 +114,9 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "linksPerUserPerMinute": 20,
     "mediaPerSource": 50,
     "mediaPerUserPerMinute": 60,
-    "mediaMemory": 268435456
+    "mediaMemory": 268435456,
+    "maxPdfPages": 500,
+    "pdfSeconds": 30
   },
   "readers": [
     {
@@ -555,6 +557,7 @@ The reference app has a scenario: `/ai/fill/new` and `/ai/fill/1` in `apps/examp
 | HTML     | `.html`, `.htm`, `.xhtml` | `html`     | The text a person reads on the page, in Markdown, under its title and address: headings, lists, quotes, bold, italic, links, tables; its main content only, if it marks one. Its structured data, in a second part. Scripts, styles, menus and forms stay out |
 | CSV      | `.csv`, `.tsv`            | `csv`      | The sheet whole, as a Markdown table, its first row the header                                                                                                                                                                                                |
 | Excel    | `.xlsx`                   | `xlsx`     | Each sheet with something in it, whole, as a Markdown table under a heading with the sheet's name                                                                                                                                                             |
+| PDF      | `.pdf`                    | `pdf`      | Its text, page by page, each page under a line `[Page N]`; a line a header or a footer repeats, once; a table's row on a line; its links as Markdown links. Never its metadata or its images                                                                  |
 
 - **Which reader.** A file goes to the reader of its name's extension, and only when no reader takes the extension, or the name has none, to the reader of its media type: a `.csv` that Windows declares as `application/vnd.ms-excel` is read as CSV.
 - **The text.** A file that is neither UTF-8 nor UTF-16 with its byte order mark is read as Windows-1252, as the spreadsheets and the editors of Western Europe write it; an HTML page in the encoding its media type names (`text/html; charset=…`), else its `<meta charset>`. A file with NUL characters, such as a binary one, is no text: it is `failed`.
@@ -563,7 +566,11 @@ The reference app has a scenario: `/ai/fill/new` and `/ai/fill/1` in `apps/examp
   - **The main content.** When the page marks it, with one `<main>` (or one element whose `role` is `main`) or, without one, one `<article>`, only that is read: the header, the sidebars and the footer around it stay out. A page that marks none, or more than one, is read whole, and so is one whose main content holds no text. Lists and quotes nested deeper than 16 are written as the 16th, and a page whose text would pass 5,000,000 characters is `failed`.
   - **The title and the address** start the text: `Page title:` from `<title>`, else `og:title`; `Page URL:`, the address of the link it was read from, else the one the page gives itself (`<link rel="canonical">`, else `og:url`), when it is the web's. So a field for a link can be filled, and its quote found. Relative links are read against the page's `<base>`, or that address; without either they keep their words only.
   - **The structured data** the page writes for search engines goes in a second part, named `Structured data of` and the file's name: each node of its JSON-LD as lines `path: value` (`location.name: Museo della Scienza`, the items of a list one after the other), then Open Graph's properties (and the `article:`, `book:` and `profile:` ones) but its media, the description and the author. The context, ids, actions, breadcrumbs and images stay out, and so does a value longer than 1,000 characters, which the text holds already; past 10,000 characters the rest is left out. It may say what the text does not, or no longer does: the AI reads both, and a value it quotes from there is verified there.
-- **Other formats.** Mapo has no reader for PDFs, images or Word documents: such a file is `unsupported`, unless the app registers a reader for it ([Replace or add a reader](#replace-or-add-a-reader)).
+- **PDFs.** pdf.js reads them, through `unpdf`, closed: no code of the PDF runs, no font is loaded, nothing goes on the network. A page starts with a line `[Page 3]`, so the AI knows where a paragraph is and a quote's mark says the page. A line among the first or the last two of at least three pages, and of half the pages, as a header or a footer, stays only on the first page it is on; numbers do not tell such lines apart, so "Page 2 of 9" goes too. A page's links follow its text as `[label](address)`, the words under the link its label, and a link to a medium is a candidate of the source ([The media of a source](#the-media-of-a-source)). Mapo reads no metadata (title, author) and no image a PDF holds.
+  - **A page without text**, as a scanned one, is not read: the answer says how many (`pagesUnread`), and the panel shows it. A PDF whose every page has none is `empty`, with `reason: "scanned"`: Mapo transcribes no scan, and an app that needs it registers a reader of its own.
+  - **A PDF with a password** is `failed`, with `reason: "protected"`, and so is one that opens without a password and guards only its permissions: its content stays behind the encryption.
+  - **The limits**: a PDF of more pages than `limits.maxPdfPages` (500) is `too-long` with `reason: "pages"` before a page is read; its reading stops past `limits.pdfSeconds` (30), looked at between pages (`reason: "time"`), and as soon as its text is past `limits.maxSourceChars`.
+- **Other formats.** Mapo has no reader for images or Word documents: such a file is `unsupported`, unless the app registers a reader for it ([Replace or add a reader](#replace-or-add-a-reader)).
 - **Whole or not at all.** A file whose text is longer than `limits.maxSourceChars` is `too-long`: a source goes to `run` whole, never cut. The file itself may have up to `limits.maxFileBytes` bytes, 10 MB by default ([Limits](#limits)).
 
 ### Send a file
@@ -580,13 +587,13 @@ if (answer.status === "read") await ai?.fill(answer.parts); // ai: useMapoAiFill
 
 ### What read answers
 
-| `status`      | What it means                                                                                                                          |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`        | `parts`, the source as `run` takes it, each part named after the file; `reader`, the reader's id; `media`, the media it refers to      |
-| `unsupported` | No reader takes the file's format, or the app has turned its reader off                                                                |
-| `empty`       | The reader found no text in the file                                                                                                   |
-| `too-long`    | The file's text has `chars` characters, more than `run` takes                                                                          |
-| `failed`      | The reader could not read the file: damaged, not the format its name says, or locked. The server's log says why, never the file's name |
+| `status`      | What it means                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`        | `parts`, the source as `run` takes it, each part named after the file; `reader`, the reader's id; `media`, the media it refers to; for a PDF, `pagesUnread`, its pages without text     |
+| `unsupported` | No reader takes the file's format, or the app has turned its reader off                                                                                                                 |
+| `empty`       | The reader found no text in the file; `reason: "scanned"` for a PDF whose pages have none                                                                                               |
+| `too-long`    | The file's text has `chars` characters, more than `run` takes; for a PDF, `reason: "pages"` past `maxPdfPages`, `"time"` past `pdfSeconds`                                              |
+| `failed`      | The reader could not read the file: damaged, not the format its name says, or locked; `reason: "protected"` for a PDF with a password. The server's log says why, never the file's name |
 
 ```json
 {
@@ -606,7 +613,7 @@ These are answers, not errors, so a page that reads several files goes on with t
 
 ### Replace or add a reader
 
-Every way of reading can be replaced by the app. In a Nitro plugin, `registerMapoAiReader()`, auto-imported in the server's code, registers a reader: with the id of one of Mapo's (`text`, `markdown`, `json`, `html`, `csv`, `xlsx`) it takes that reader's place, and with an id of its own it adds a format. The app's readers come before Mapo's, so one that lists an extension of Mapo's reads it.
+Every way of reading can be replaced by the app. In a Nitro plugin, `registerMapoAiReader()`, auto-imported in the server's code, registers a reader: with the id of one of Mapo's (`text`, `markdown`, `json`, `html`, `csv`, `xlsx`, `pdf`) it takes that reader's place, and with an id of its own it adds a format. The app's readers come before Mapo's, so one that lists an extension of Mapo's reads it.
 
 ```ts
 // server/plugins/mapo-ai-readers.ts
@@ -624,13 +631,13 @@ export default defineNitroPlugin(() => {
 });
 ```
 
-| Member       | What it is                                                                                                                                                                                               |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`         | Lowercase letters, digits and `-`, starting with a letter                                                                                                                                                |
-| `label`      | Its name for people, in `status`                                                                                                                                                                         |
-| `extensions` | The extensions it reads, without the dot                                                                                                                                                                 |
-| `types`      | The media types it reads, for a file whose extension no reader lists, or that has none                                                                                                                   |
-| `read(file)` | Reads the file (`name`, `type`, `bytes`) into text parts, `{ kind: "text", text, name? }`, or into `{ parts, media }`; it throws when it cannot read the file, and gives no part for a file with no text |
+| Member               | What it is                                                                                                                                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | Lowercase letters, digits and `-`, starting with a letter                                                                                                                                                                                                                       |
+| `label`              | Its name for people, in `status`                                                                                                                                                                                                                                                |
+| `extensions`         | The extensions it reads, without the dot                                                                                                                                                                                                                                        |
+| `types`              | The media types it reads, for a file whose extension no reader lists, or that has none                                                                                                                                                                                          |
+| `read(file, limits)` | Reads the file (`name`, `type`, `bytes`) into text parts, `{ kind: "text", text, name? }`, or into `{ parts, media }`; it throws when it cannot read the file, and gives no part for a file with no text. `limits` (`maxChars`, `maxPdfPages`, `pdfSeconds`) lets it stop early |
 
 The gateway reads what a reader returns as outside data, as it reads a provider's answer: an entry that is no text part is left out, a text is trimmed and a blank one goes, a part's name is cut to 200 characters, and a reader that throws, or leaves more parts than the 20 `run` takes, makes the file `failed`. Registering an id twice throws, and so does a reader that is none: an id that is not a reader's, no `read()`, or no extension and no media type.
 
@@ -685,7 +692,7 @@ A file of a format that is off is `unsupported`, even when its media type names 
 
 ## Read a web page
 
-`POST /_mapo/ai/read/link` reads the page of a link into the parts of a source, as `read` reads a file. The gateway fetches the page from the app's server, as a stranger would, and the reader of its format reads it: a web page the HTML reader, with its main content, its title and address on top and its structured data apart ([Read a file](#read-a-file)); a link to a CSV, JSON, Markdown or Excel file that format's reader, by the page's media type or its extension. Reading a page calls no AI, and the gateway keeps nothing of it.
+`POST /_mapo/ai/read/link` reads the page of a link into the parts of a source, as `read` reads a file. The gateway fetches the page from the app's server, as a stranger would, and the reader of its format reads it: a web page the HTML reader, with its main content, its title and address on top and its structured data apart ([Read a file](#read-a-file)); a link to a CSV, JSON, Markdown, Excel or PDF file that format's reader, by the page's media type or its extension. Reading a page calls no AI, and the gateway keeps nothing of it.
 
 Links are on wherever `mapo.ai` is. An app that does not want its server to fetch pages turns them off ([Turn links off](#turn-links-off)).
 
@@ -889,7 +896,7 @@ With media, a field of type `media`, `media-m2m` or `enhanced-media` that takes 
 
 ### In Magic Fill
 
-Magic Fill gives the model the media of every source of a call under one list of references: the pasted text's, read through `read` as a text file so that its addresses of media count; each file's and each page's; and each file of the operator's that is a medium, an image, a video, a sound or a document attached in the panel, checked through `media/check` as it is attached where `status.mediaFiles` says so. A medium two sources share, by its address, is listed once. What the AI picks waits for the operator, every time.
+Magic Fill gives the model the media of every source of a call under one list of references: the pasted text's, read through `read` as a text file so that its addresses of media count; each file's and each page's; and each file of the operator's that no reader takes and is a medium, an image, a video, a sound or a document such as a Word one, attached in the panel, checked through `media/check` as it is attached where `status.mediaFiles` says so. A PDF or a workbook the operator attaches is read as text, never offered as a medium. A medium two sources share, by its address, is listed once. What the AI picks waits for the operator, every time.
 
 In the banner's preview, a value that names media lists them, each with its thumbnail, or its kind's icon, and what became of it:
 
@@ -1628,6 +1635,8 @@ export default defineNuxtConfig({
         mediaPerSource: 50,
         mediaPerUserPerMinute: 60,
         mediaMemory: 268435456,
+        maxPdfPages: 500,
+        pdfSeconds: 30,
       },
     },
   },
@@ -1642,6 +1651,9 @@ export default defineNuxtConfig({
 - `mediaPerSource`: the media a file or a page gives at most, the first it shows; the answer says how many were left out (`mediaLeftOut`). `0` gives none ([The media of a source](#the-media-of-a-source)).
 - `mediaPerUserPerMinute`: the media one user may have the gateway fetch or check in the last sixty seconds, counted as `run`'s calls are; one past the limit gets a 429 with `Retry-After`. `0` fetches and checks none, and a source then gives no media.
 - `mediaMemory`: the bytes the media a server process is fetching or checking may hold together, 256 MB (268435456) by default. Each medium counts three times its kind's weight while it is fetched and checked (the operator's file, three times its size), since the server holds its bytes as they arrive, as it checks them and as it cleans them; one that does not fit waits for room, up to `web.timeout` seconds, then gets a 503 with `Retry-After`. One medium alone always passes.
+
+- `maxPdfPages`: the pages of a PDF `read` reads; one with more is `too-long` before any page is read. `0` reads no PDF.
+- `pdfSeconds`: the seconds the reading of one PDF may take, looked at between its pages; past them it is `too-long`. The reading runs on the server's event loop, as pdf.js does without a worker.
 
 Past either length of `run` the request gets a 413. Besides the source and the instructions, a body of `run` may have 2 MB for the entities' descriptions. A larger one gets a 413 too: at once when its `Content-Length` says so, otherwise as soon as what has arrived passes the bound, before the rest is read. A request of `read` is bounded the same way: its body may have `maxFileBytes` bytes and 16 KB more for the form's own headers, and a file larger than `maxFileBytes` gets a 413, as does any file when it is `0`.
 

@@ -134,13 +134,21 @@ function problemText(problem: MapoAiMagicFillProblem): string {
 }
 
 function fileText(file: MapoAiMagicFillFile): string {
-  return t(`mapo.ai.magicFill.fileStates.${file.state}`, {
+  if (file.detail) return t(`mapo.ai.magicFill.readDetails.${file.detail}`);
+  const text = t(`mapo.ai.magicFill.fileStates.${file.state}`, {
     n: file.chars ?? 0,
     kind: file.kind ? t(`mapo.ai.magicFill.media.kinds.${file.kind}`) : "",
     reason: file.reason
       ? t(`mapo.ai.magicFill.media.refusals.${file.reason}`)
       : "",
   });
+  return withUnreadPages(text, file.pagesUnread);
+}
+
+/** A PDF read in part: how many of its pages had no text. */
+function withUnreadPages(text: string, pages: number | undefined): string {
+  if (!pages) return text;
+  return `${text} · ${t("mapo.ai.magicFill.readDetails.unread", { n: pages })}`;
 }
 
 function fileIcon(file: MapoAiMagicFillFile): string {
@@ -183,14 +191,16 @@ function linkName(item: MapoAiMagicFillLink): string {
 }
 
 function linkText(item: MapoAiMagicFillLink): string {
+  if (item.detail) return t(`mapo.ai.magicFill.readDetails.${item.detail}`);
   const reason = item.reason
     ? t(`mapo.ai.magicFill.linkReasons.${item.reason}`)
     : "";
-  return t(`mapo.ai.magicFill.linkStates.${item.state}`, {
+  const text = t(`mapo.ai.magicFill.linkStates.${item.state}`, {
     n: item.chars ?? 0,
     status: item.httpStatus ?? 0,
     reason,
   });
+  return withUnreadPages(text, item.pagesUnread);
 }
 
 function linkIcon(item: MapoAiMagicFillLink): string {

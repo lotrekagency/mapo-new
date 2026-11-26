@@ -247,7 +247,7 @@ describe("POST /_mapo/ai/read — what it answers", () => {
 
   it("says that no reader takes a format, without an error", async () => {
     const { status, body } = await readFile(
-      new File(["%PDF-1.7"], "brochure.pdf", { type: "application/pdf" }),
+      new File(["{\\rtf1 Hello}"], "brochure.rtf", { type: "application/rtf" }),
     );
 
     expect(status).toBe(200);
@@ -536,6 +536,7 @@ describe("registerMapoAiReader", () => {
       "json",
       "csv",
       "xlsx",
+      "pdf",
     ]);
   });
 

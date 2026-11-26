@@ -618,6 +618,16 @@ export interface MapoAiLimits {
    * waits, or is told to come back.
    */
   mediaMemory: number;
+  /**
+   * Pages of a PDF `read` reads at most: one with more is `too-long`
+   * before its pages are read.
+   */
+  maxPdfPages: number;
+  /**
+   * Seconds the reading of one PDF may take, looked at between its pages:
+   * past them it is `too-long`.
+   */
+  pdfSeconds: number;
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────
@@ -886,16 +896,40 @@ export type MapoAiReadResponse =
       media?: MapoAiMediaCandidate[];
       /** The media past `limits.mediaPerSource`, left out. */
       mediaLeftOut?: number;
+      /** For a PDF: its pages without text (scanned ones), not read. */
+      pagesUnread?: number;
     }
   | { status: "unsupported" }
-  | { status: "empty"; reader: string }
+  | {
+      status: "empty";
+      reader: string;
+      /** `scanned`: a PDF whose pages have no text, as a scan. */
+      reason?: Extract<MapoAiReadDetail, "scanned">;
+    }
   | {
       status: "too-long";
       reader: string;
-      /** The characters of its text. */
+      /** The characters of its text, or of what was read before it stopped. */
       chars: number;
+      /**
+       * For a PDF: `pages` past `limits.maxPdfPages`, `time` past
+       * `limits.pdfSeconds`; none when its text is longer than `run` takes.
+       */
+      reason?: Extract<MapoAiReadDetail, "pages" | "time">;
     }
-  | { status: "failed"; reader: string };
+  | {
+      status: "failed";
+      reader: string;
+      /** `protected`: a PDF with a password, even one for its permissions only. */
+      reason?: Extract<MapoAiReadDetail, "protected">;
+    };
+
+/**
+ * Why a reader read a file only in part, or not at all, beyond its
+ * status: a PDF that is a scan, has a password, has too many pages or
+ * takes too long.
+ */
+export type MapoAiReadDetail = "scanned" | "protected" | "pages" | "time";
 
 // ─── read/link ───────────────────────────────────────────────────────────────
 
@@ -966,6 +1000,8 @@ export type MapoAiReadLinkResponse =
       media?: MapoAiMediaCandidate[];
       /** The media past `limits.mediaPerSource`, left out. */
       mediaLeftOut?: number;
+      /** For a PDF: its pages without text (scanned ones), not read. */
+      pagesUnread?: number;
       /** The page's address, after its redirects. */
       url: string;
     }

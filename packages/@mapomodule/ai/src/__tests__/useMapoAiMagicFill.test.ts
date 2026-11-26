@@ -1068,6 +1068,45 @@ describe("useMapoAiMagicFill — files", () => {
     expect(magic.parts.value).toEqual([]);
   });
 
+  it("says why a PDF was read in part or not at all", async () => {
+    const answers = [
+      () => ({
+        status: "read",
+        reader: "pdf",
+        parts: [{ kind: "text", text: "[Page 1]\nHello", name: "a.pdf" }],
+        pagesUnread: 2,
+      }),
+      () => ({ status: "empty", reader: "pdf", reason: "scanned" }),
+      () => ({ status: "failed", reader: "pdf", reason: "protected" }),
+      () => ({ status: "too-long", reader: "pdf", chars: 0, reason: "pages" }),
+    ];
+    gateway({
+      "/_mapo/ai/status": () => STATUS,
+      "/_mapo/ai/read": () => answers.shift()?.(),
+    });
+    const { magic } = mounted(detail());
+    await useMapoAiStatus().refresh();
+
+    for (const name of ["a.pdf", "scan.pdf", "locked.pdf", "long.pdf"]) {
+      magic.attach([new File(["%PDF-1.4"], name)]);
+      await flush();
+    }
+
+    expect(
+      magic.files.value.map(({ name, state, detail, pagesUnread }) => ({
+        name,
+        state,
+        ...(detail ? { detail } : {}),
+        ...(pagesUnread ? { pagesUnread } : {}),
+      })),
+    ).toEqual([
+      { name: "a.pdf", state: "read", pagesUnread: 2 },
+      { name: "scan.pdf", state: "empty", detail: "scanned" },
+      { name: "locked.pdf", state: "failed", detail: "protected" },
+      { name: "long.pdf", state: "too-long", detail: "pages" },
+    ]);
+  });
+
   it("stops reading a file removed meanwhile", async () => {
     const read = held();
     const calls = gateway({

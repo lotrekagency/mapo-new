@@ -18,6 +18,7 @@ import type { MapoAiFillEntity } from "../shared/fill";
 import type {
   MapoAiLinkBlock,
   MapoAiLinkFailure,
+  MapoAiReadDetail,
   MapoAiReadLinkResponse,
   MapoAiRunPreviewResponse,
   MapoAiSourcePart,
@@ -153,6 +154,13 @@ export interface MapoAiMagicFillFile {
   kind?: MapoAiMediaKind;
   /** For `refused`: the refusal's code. */
   reason?: string;
+  /**
+   * For a PDF read in part or not at all: `scanned` (`empty`), `protected`
+   * (`failed`), `pages` or `time` (`too-long`).
+   */
+  detail?: MapoAiReadDetail;
+  /** For a PDF `read`: its pages without text, not read. */
+  pagesUnread?: number;
 }
 
 /** What became of the page of a link the operator gave. */
@@ -201,6 +209,10 @@ export interface MapoAiMagicFillLink {
   chars?: number;
   /** For `read`: the media the page refers to. */
   media?: MapoAiMediaCandidate[];
+  /** For a PDF the link leads to, as for a file: why it was read in part or not at all. */
+  detail?: MapoAiReadDetail;
+  /** For a PDF `read`: its pages without text, not read. */
+  pagesUnread?: number;
 }
 
 /**
@@ -749,6 +761,7 @@ function magicFillState<T extends object>(
           parts: answer.parts,
           chars,
           ...(answer.media?.length ? { media: answer.media } : {}),
+          ...(answer.pagesUnread ? { pagesUnread: answer.pagesUnread } : {}),
         });
       } else if (isMediumOfOperator(answer.status, file)) {
         // No reader takes it, and it is a medium: a candidate of the call,
@@ -763,9 +776,18 @@ function magicFillState<T extends object>(
           setFile(id, { state: "failed" });
         }
       } else if (answer.status === "too-long") {
-        setFile(id, { state: "too-long", chars: answer.chars });
+        setFile(id, {
+          state: "too-long",
+          chars: answer.chars,
+          ...(answer.reason ? { detail: answer.reason } : {}),
+        });
       } else {
-        setFile(id, { state: answer.status });
+        setFile(id, {
+          state: answer.status,
+          ...("reason" in answer && answer.reason
+            ? { detail: answer.reason }
+            : {}),
+        });
       }
     } catch (error) {
       if (readers.get(id) !== controller) return;
@@ -1438,11 +1460,21 @@ function linkChangeOf(
       address: answer.url,
       chars,
       ...(answer.media?.length ? { media: answer.media } : {}),
+      ...(answer.pagesUnread ? { pagesUnread: answer.pagesUnread } : {}),
     };
   }
   if (answer.status === "too-long") {
-    return { state: "too-long", chars: answer.chars };
+    return {
+      state: "too-long",
+      chars: answer.chars,
+      ...(answer.reason ? { detail: answer.reason } : {}),
+    };
   }
+  // A PDF the link leads to: a scan, or one with a password.
+  const isDetailed =
+    (answer.status === "empty" || answer.status === "failed") &&
+    answer.reason !== undefined;
+  if (isDetailed) return { state: answer.status, detail: answer.reason };
   if (answer.status === "blocked" || answer.status === "unreachable") {
     return { state: answer.status, reason: answer.reason };
   }

@@ -10,6 +10,7 @@ const READERS_ON = {
   html: true,
   csv: true,
   xlsx: true,
+  pdf: true,
   link: true,
   media: true,
 };
@@ -38,6 +39,8 @@ const RUN_DEFAULTS = {
     mediaPerSource: 50,
     mediaPerUserPerMinute: 60,
     mediaMemory: 256 * 1024 * 1024,
+    maxPdfPages: 500,
+    pdfSeconds: 30,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },

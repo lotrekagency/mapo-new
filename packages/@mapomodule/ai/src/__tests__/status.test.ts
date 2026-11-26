@@ -47,6 +47,12 @@ const READERS = [
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ],
   },
+  {
+    id: "pdf",
+    label: "PDF",
+    extensions: ["pdf"],
+    types: ["application/pdf"],
+  },
 ];
 const statusPath = `${MAPO_AI_GATEWAY_PATH}/status`;
 const actionPath = `${MAPO_AI_GATEWAY_PATH}/action`;

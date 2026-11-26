@@ -24,9 +24,16 @@ import {
 } from "../../shared/media";
 import { addressMedia, settleMedia } from "../media/find";
 import { OPERATOR_ORIGIN, mediaHostOf } from "../media/ticket";
+import { DEFAULT_LIMITS } from "../run/options";
 import { MAX_PARTS } from "../run/request";
+import { MapoAiReadRefused } from "./refused";
 import { readerOf } from "./registry";
-import type { MapoAiReadContext, MapoAiReadFile, MapoAiReader } from "./types";
+import type {
+  MapoAiReadContext,
+  MapoAiReadFile,
+  MapoAiReader,
+  MapoAiReaderLimits,
+} from "./types";
 
 /** Characters of a part's name `run` takes. */
 const MAX_PART_NAME = 200;
@@ -43,6 +50,8 @@ export interface ReadDependencies {
   isOn(id: string): boolean;
   /** The characters `run` takes, all the parts together. */
   maxChars: number;
+  /** The pages and the seconds of a PDF; Mapo's defaults when absent. */
+  pdf?: { maxPages: number; seconds: number };
   /**
    * Runs the app's `mapo-ai:read` hooks: the parts and the media they
    * leave, `{ parts, media }`, as outside data.
@@ -84,10 +93,26 @@ export async function readSourceFile(
   const failed = { status: "failed" as const, reader: reader.id };
   const size = file.bytes.byteLength;
 
-  let read: { parts: MapoAiSourcePart[]; media: MapoAiMediaFound[] };
+  let read: {
+    parts: MapoAiSourcePart[];
+    media: MapoAiMediaFound[];
+    pagesUnread: number;
+  };
+  const limits: MapoAiReaderLimits = {
+    maxChars: deps.maxChars,
+    maxPdfPages: deps.pdf?.maxPages ?? DEFAULT_LIMITS.maxPdfPages,
+    pdfSeconds: deps.pdf?.seconds ?? DEFAULT_LIMITS.pdfSeconds,
+  };
   try {
-    read = resultOf(await reader.read(file), `The reader "${reader.id}"`);
+    read = resultOf(
+      await reader.read(file, limits),
+      `The reader "${reader.id}"`,
+    );
   } catch (error) {
+    // A reader of Mapo that read the file to say why it gives no text.
+    if (error instanceof MapoAiReadRefused) {
+      return { ...error.answer, reader: reader.id };
+    }
     console.warn(
       `[mapo-ai] The reader "${reader.id}" could not read a file of ${size} bytes: ${describe(error)}`,
     );
@@ -160,6 +185,7 @@ export async function readSourceFile(
     ...(candidates.length && settled.leftOut
       ? { mediaLeftOut: settled.leftOut }
       : {}),
+    ...(read.pagesUnread ? { pagesUnread: read.pagesUnread } : {}),
   };
 }
 
@@ -189,12 +215,21 @@ function withoutMarks(parts: MapoAiSourcePart[]): MapoAiSourcePart[] {
 function resultOf(
   value: unknown,
   who: string,
-): { parts: MapoAiSourcePart[]; media: MapoAiMediaFound[] } {
-  if (Array.isArray(value)) return { parts: partsOf(value, who), media: [] };
+): {
+  parts: MapoAiSourcePart[];
+  media: MapoAiMediaFound[];
+  pagesUnread: number;
+} {
+  if (Array.isArray(value)) {
+    return { parts: partsOf(value, who), media: [], pagesUnread: 0 };
+  }
   if (!isRecord(value)) throw new Error(`${who} gave no list of parts`);
+  const unread = value.pagesUnread;
+  const isCount = Number.isInteger(unread) && Number(unread) > 0;
   return {
     parts: partsOf(value.parts, who),
     media: value.media === undefined ? [] : mediaOf(value.media, who),
+    pagesUnread: isCount ? Number(unread) : 0,
   };
 }
 

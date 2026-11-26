@@ -409,6 +409,13 @@
           "too-large": "Larger than the server takes.",
           "limited": "Too many pages in a minute: try again shortly."
         },
+        "readDetails": {
+          "scanned": "A scan: no text to read.",
+          "protected": "Protected by a password: it cannot be read.",
+          "pages": "More pages than the AI takes.",
+          "time": "Too slow to read.",
+          "unread": "Pages without text, not read: {n}"
+        },
         "linkReasons": {
           "scheme": "not the address of a web page",
           "credentials": "the address holds a password",

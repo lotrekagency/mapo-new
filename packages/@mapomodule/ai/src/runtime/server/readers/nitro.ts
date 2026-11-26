@@ -26,6 +26,10 @@ export function mapoAiReadDependencies(
     readers: mapoAiReaders(),
     isOn: (id) => isOn(options, id),
     maxChars: options.limits.maxSourceChars,
+    pdf: {
+      maxPages: options.limits.maxPdfPages,
+      seconds: options.limits.pdfSeconds,
+    },
     maxFileBytes: options.limits.maxFileBytes,
     touchUp: (facts) => askReadHooks(event, session, facts),
     ...withMedia(mapoAiMediaDependencies(event, session)),

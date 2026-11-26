@@ -7,6 +7,7 @@
 
 import type { MapoAiReaderStatus } from "../../shared/gateway";
 import { htmlReader } from "./html";
+import { pdfReader } from "./pdf";
 import { csvReader, xlsxReader } from "./sheets";
 import { jsonReader, markdownReader, textReader } from "./text";
 import type { MapoAiReader } from "./types";
@@ -19,6 +20,7 @@ const MAPO_READERS: readonly MapoAiReader[] = [
   htmlReader,
   csvReader,
   xlsxReader,
+  pdfReader,
 ];
 
 /**
@@ -33,7 +35,7 @@ export const MAPO_AI_LINK_READER = "link";
  */
 export const MAPO_AI_MEDIA_READER = "media";
 
-/** The ids of Mapo's readers: `text`, `markdown`, `json`, `html`, `csv`, `xlsx`. */
+/** The ids of Mapo's readers: `text`, `markdown`, `json`, `html`, `csv`, `xlsx`, `pdf`. */
 export const MAPO_AI_READER_IDS: readonly string[] = MAPO_READERS.map(
   (reader) => reader.id,
 );

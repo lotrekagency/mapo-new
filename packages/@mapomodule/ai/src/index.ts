@@ -39,6 +39,7 @@ export type {
   MapoAiProviderStatus,
   MapoAiReaderStatus,
   MapoAiReadLinkRequest,
+  MapoAiReadDetail,
   MapoAiReadLinkResponse,
   MapoAiReadResponse,
   MapoAiRefusalReason,
@@ -85,6 +86,7 @@ export type { MapoAiMockFixture } from "./runtime/server/providers/mock";
 export type {
   MapoAiReadContext,
   MapoAiReader,
+  MapoAiReaderLimits,
   MapoAiReadFile,
   MapoAiReadResult,
 } from "./runtime/server/readers/types";
@@ -369,10 +371,11 @@ export interface MapoAiOptions {
    * `read/link` fetches (`0` takes none), the pages one user may read from
    * their links in a minute (`0` reads none), the media one source gives
    * at most (`0` gives none), the media one user may have the gateway fetch
-   * or check in a minute (`0` none), and the bytes the media a server
+   * or check in a minute (`0` none), the bytes the media a server
    * process fetches or checks may hold together, each counted three times
-   * its weight.
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456 }
+   * its weight, the pages of a PDF `read` reads (`0` reads none), and the
+   * seconds the reading of one PDF may take.
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30 }
    */
   limits?: Partial<MapoAiLimits>;
   /**

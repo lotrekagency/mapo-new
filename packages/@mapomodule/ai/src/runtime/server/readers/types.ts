@@ -33,6 +33,21 @@ export interface MapoAiReadFile {
 export interface MapoAiReadResult {
   parts: MapoAiSourcePart[];
   media?: MapoAiMediaFound[];
+  /** For a format of pages, such as a PDF: its pages without text, not read. */
+  pagesUnread?: number;
+}
+
+/**
+ * The limits a reader reads within, from `mapo.ai.limits`: it may stop as
+ * soon as its text is past `maxChars`, since `run` would not take it.
+ */
+export interface MapoAiReaderLimits {
+  /** Characters of a source `run` takes, all its parts together. */
+  readonly maxChars: number;
+  /** Pages of a PDF read at most. */
+  readonly maxPdfPages: number;
+  /** Seconds the reading of a PDF may take. */
+  readonly pdfSeconds: number;
 }
 
 /** A reader of files: Mapo's, or the app's. */
@@ -60,10 +75,12 @@ export interface MapoAiReader {
    * or into its parts and the media it found (`MapoAiReadResult`). It
    * throws when it cannot read the file, and returns no part when the file
    * holds no text. The gateway finds the media at the addresses of the
-   * text by itself.
+   * text by itself. `limits` are the app's, for a reader that may stop
+   * early; `read` always passes them.
    */
   read(
     file: MapoAiReadFile,
+    limits?: MapoAiReaderLimits,
   ):
     | MapoAiSourcePart[]
     | MapoAiReadResult

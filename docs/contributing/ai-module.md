@@ -13,7 +13,7 @@ In both, the model only proposes: the operator reviews every value before anythi
 
 Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and puts a source's media into the app's media library only when the operator applies them, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
 
-What comes next is in [Next and nice to have](#next-and-nice-to-have): readers for PDFs and images first, then web search and the import of several records, in an order decided with web search.
+What comes next is in [Next and nice to have](#next-and-nice-to-have): where a quote was found first, then web search and the import of several records, in an order decided with web search.
 
 ## How a value travels
 
@@ -538,22 +538,39 @@ A failure after the call was taken, as an answer cut at its cap or an error in t
 
 `POST /_mapo/ai/read` turns a file into text parts, the source `run` takes. The page sends the file, shows the text, and sends it to `run`: the two routes stay apart, and `run` takes text only.
 
-| File                                     | Role                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `src/runtime/server/readers/types.ts`    | `MapoAiReader`, the file a reader gets, the context of the `mapo-ai:read` hook              |
-| `src/runtime/server/readers/registry.ts` | Mapo's readers, `registerMapoAiReader()`, the order of the readers, the reader of a file    |
-| `src/runtime/server/readers/text.ts`     | The bytes as text (UTF-8, UTF-16, Windows-1252), and the readers of text, Markdown and JSON |
-| `src/runtime/server/readers/html.ts`     | HTML into Markdown, with a tokenizer of its own                                             |
-| `src/runtime/server/readers/sheets.ts`   | CSV and XLSX into Markdown tables, the CSV parser, the bound on what an XLSX unzips         |
-| `src/runtime/server/readers/read.ts`     | The operation: the reader, the hooks, the parts read as outside data, the measure           |
-| `src/runtime/server/readers/upload.ts`   | The request: one file in a form, read within the bound                                      |
-| `src/runtime/server/readers/nitro.ts`    | The wiring: the readers that are on, the limits, the hooks                                  |
+| File                                     | Role                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/readers/types.ts`    | `MapoAiReader`, the file a reader gets, the context of the `mapo-ai:read` hook                              |
+| `src/runtime/server/readers/registry.ts` | Mapo's readers, `registerMapoAiReader()`, the order of the readers, the reader of a file                    |
+| `src/runtime/server/readers/text.ts`     | The bytes as text (UTF-8, UTF-16, Windows-1252), and the readers of text, Markdown and JSON                 |
+| `src/runtime/server/readers/html.ts`     | HTML into Markdown, with a tokenizer of its own                                                             |
+| `src/runtime/server/readers/sheets.ts`   | CSV and XLSX into Markdown tables, the CSV parser, the bound on what an XLSX unzips                         |
+| `src/runtime/server/readers/pdf.ts`      | A PDF into text, page by page, with `unpdf`: the pages marked, a header's lines once, the links, the limits |
+| `src/runtime/server/readers/refused.ts`  | `MapoAiReadRefused`: a reader's answer with its reason (a scan, a password, too many pages)                 |
+| `src/runtime/server/readers/read.ts`     | The operation: the reader, the hooks, the parts read as outside data, the measure                           |
+| `src/runtime/server/readers/upload.ts`   | The request: one file in a form, read within the bound                                                      |
+| `src/runtime/server/readers/nitro.ts`    | The wiring: the readers that are on, the limits, the hooks                                                  |
 
 ### Why text, and why a route of its own
 
 Every reader writes text. The formats of the first readers are text already, or tables, and a text reaches every provider the same way, a local model's too. The quotes are then verified on the text the model read: a model that read a page's HTML would quote words a tag splits, which the verification cannot find. The page gets the text before it sends it, so the operator sees what the AI will read, and can cut it. `read` keeps nothing, so no file waits on the server, with its storage and its expiry; the text crosses the browser twice, a few hundred kilobytes at most.
 
-How PDFs and images are read is decided with them, after these readers: as text too, through a reader of their own, or as the file itself for the providers that read it.
+### PDFs
+
+A PDF is read as text too, by a reader of its own (`pdf.ts`, R208–R215), so it reaches every provider, a local model's too, and its quotes are verified on what the model read. Sending the file itself to the providers that read PDFs would leave the local ones out and give no text to verify a quote on.
+
+- **pdf.js, through `unpdf`, at an exact version** (1.9.1): the text of a PDF needs its fonts' encodings, its content streams and its object streams, which no small parser reads well. `unpdf` bundles pdf.js for servers, with no worker and no canvas; 1.9.1 runs on Node 22, the 2.x line needs Node 24. It is imported only when a PDF arrives, so an app that reads none does not load it.
+- **Closed**: no `eval` (`isEvalSupported: false`), no fonts loaded or looked up on the system, no network, no worker. A PDF's JavaScript never runs: pdf.js reads text without running scripts. Without a worker the reading runs on the server's event loop, so it is bounded: a PDF of more than `maxPdfPages` pages (500) is refused before a page is read, the time (`pdfSeconds`, 30) is looked at between pages, and the text as it grows, against `maxSourceChars`.
+- **Pages marked** with a line `[Page N]`: the model knows where a paragraph is, and a quote can say its page. The line is the reader's, never the PDF's.
+- **Lines in pdf.js's order**, a new line where pdf.js ends one. pdf.js puts a space between the cells of a table's row, so a row stays one line and a quote across two cells is found. The order is the content stream's: a page in two columns can mix them where the PDF wrote them so.
+- **A header's or a footer's lines once**: a line among the first or the last two of at least three pages, and of half the pages, stays only on the first. Without it a programme of twenty pages repeats its title twenty times, and a quote of it proves nothing more. Numbers do not tell such lines apart, so "Page 2 of 9" goes; a line of a body that happens to stand at a page's edge on half the pages goes too, which is rare.
+- **Links as Markdown links**, after the page's text: a link's label is the text under its rectangle, so a link to a photo becomes a candidate of the source, as an address in a text does. Only addresses of the web; `(`, `)` and spaces are encoded so Markdown keeps them whole.
+- **It reads what it can**: a page without text (fewer than three characters), as a scan, is left out and counted (`pagesUnread`), so a PDF that mixes scans and text still gives its text. A PDF whose every page has none is `empty` with `reason: "scanned"`.
+- **Encrypted, refused**: a PDF with a password is `failed` with `reason: "protected"`, and so is one that opens without a password and guards only its permissions, as the media checks refuse it: the reader does not decide which permissions to honour.
+- **No metadata and no images**: a PDF's title and author are often a template's or a tool's, and a model would take them for the document's. Its images are not decoded.
+- **The reasons travel**: a reader throws `MapoAiReadRefused` with the answer it wants (`empty`, `too-long`, `failed` with a reason), `read` answers it with the reader's id, and the panel says it on the file's line.
+
+Cons: a page with a lot of text is read whole before the time is looked at again; columns and text boxes keep the order the PDF wrote; a scan says nothing (a transcription is a proposal, in [Nice to have](#nice-to-have)); `unpdf` adds about 2.5 MB to the server's bundle, loaded only with a PDF.
 
 ### Which reader reads a file
 
@@ -1096,7 +1113,7 @@ pnpm --filter @mapomodule/ai test
 `packages/@mapomodule/ai/eval/` measures how well a model fills a form (R151–R153). It is outside `src/`, so it is not published. Fifteen cases, each a source, a form and what each field should end with:
 
 - **The forms** are the reference app's: the article of the Magic Fill pages and a part of the AI lab's page of blocks (`forms.ts`); the relations look their records up in a copy of its mock API (`backend.ts`): five categories, sixty authors searched by name, six reviewers by email that the article keeps from the AI with `ai: { list: false }`.
-- **The sources** are pasted texts in English and Italian, web pages and CSV sheets, read by Mapo's readers as `read` reads them. They hold the mistakes models make: values the source does not give, numbers of something else (a cooking time for a reading time), a start date for a date of publication, a name three authors have, a record under another name, an item almost the same as one the record holds (B60). PDFs and images come with their readers.
+- **The sources** are pasted texts in English and Italian, web pages and CSV sheets, read by Mapo's readers as `read` reads them. They hold the mistakes models make: values the source does not give, numbers of something else (a cooking time for a reading time), a start date for a date of publication, a name three authors have, a record under another name, an item almost the same as one the record holds (B60). PDFs have no case yet; images have no reader.
 - **Each case runs the chain a page uses** (`run.ts`): `runMapoAiFill()` with the gateway's `run` route served in the same process (`nitro.ts` stands for Nitro: the runtime config, the storage in memory, a superuser), the prompt, the provider, the sanitizer and the verification, the relations found, the plan for the record as it was.
 - **The scoring** (`score.ts`, R152) compares each field by its kind: exactly for a choice, a number, a date, a yes or no and a related record's id; letter case and spaces aside for a short text; by the phrases it must hold for a long text and for a list of items, which also counts the items a write would add. A field is `right`, `wrong`, `invented` (a value the source does not give), `missing` or `discarded` (by the gateway), with whether a quote proves it and where it goes: in by itself, waiting, by hand, already held. The report sums the cases, with the tokens, the time and the cost, and lists the fields whose status changed since an earlier report.
 
@@ -1214,11 +1231,10 @@ The module's documentation is written with the code, on this plan. [AI-assisted 
 
 Still to write, each with the work that fills it:
 
-| Section                    | Filled by                       |
-| -------------------------- | ------------------------------- |
-| Read a file (PDFs, images) | The readers for PDFs and images |
-| Import several records     | Import AI                       |
-| Guarantees and limits      | Every change                    |
+| Section                | Filled by    |
+| ---------------------- | ------------ |
+| Import several records | Import AI    |
+| Guarantees and limits  | Every change |
 
 Magic Fill is complete, and has a page of its own, [How-to: fill records with Magic Fill](/howto/magic-fill), for the developer who turns it on: what the operator does step by step, how to prepare the fields, the page keys, what each error means, the limits, the accessibility and how to replace the parts. It holds what the review and the preview of Magic Fill were before (R150), and the section of AI-assisted entry sums it up.
 
@@ -1230,7 +1246,7 @@ This page, for people who work on Mapo, follows every change to the source. At t
 
 In this order:
 
-1. **Readers for PDFs and images**: a PDF's text, and images and scans, read into text, which is all `run` takes; then the `where` of a quote, the part it names, can narrow its search. A link to a PDF is read as soon as its reader exists.
+1. **Where a quote was found**: the part of the source and the page of a PDF a quote is in, so the review says where (B7).
 2. **Web search**: the operator searches the web from the panel, through a search API the app chooses, picks the results, and each page is read by `read/link`; so the model keeps no tool, every quote is verified on the text the gateway read, and every provider can do it, the local ones too. The providers' own search (OpenAI's, Anthropic's) is the alternative, with less code but for two providers only, a tool in the model's hands and no text to verify the quotes on. Its place in the plan is decided with it.
 3. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
 
@@ -1241,6 +1257,7 @@ Ideas with no place in the plan yet:
 - Read month names and dates in words in the source's language, with `Intl`.
 - Links: a switch for the AI's admins, which can only turn them off; ranges of addresses in `allow` (`10.20.0.0/16`); a hook that refuses a link before it is fetched, by user; the page's title in the panel's list; Mapo's fetcher through the server's proxy (`HTTP_PROXY`).
 - Check the `where` of a quote: the part of the source that holds it, by the name the page gave it.
+- Transcribe scans and images: a model that reads images writes their text, which `run` then reads as any other; today a scan's pages are counted and left out, and an app registers a reader of its own (R209).
 - Keep a relation's records for the page's life, instead of asking at each Extract; and an option for how many records a relation lists for the AI.
 - Pick a record among the candidates in the preview, not only on the field's mark; and search a name again with words the operator writes.
 - Resolve a named time zone (`CET`, `Europe/Rome`) to its offset on the value's date, so that such quotes can verify.

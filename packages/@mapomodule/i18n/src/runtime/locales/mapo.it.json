@@ -409,6 +409,13 @@
           "too-large": "Più grande di quanto il server accetta.",
           "limited": "Troppe pagine in un minuto: riprova tra poco."
         },
+        "readDetails": {
+          "scanned": "Una scansione: nessun testo da leggere.",
+          "protected": "Protetto da password: non si può leggere.",
+          "pages": "Più pagine di quante l'AI ne accetta.",
+          "time": "Troppo lento da leggere.",
+          "unread": "Pagine senza testo, non lette: {n}"
+        },
         "linkReasons": {
           "scheme": "non è l'indirizzo di una pagina web",
           "credentials": "l'indirizzo contiene una password",
