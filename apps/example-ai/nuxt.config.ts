@@ -134,6 +134,12 @@ export default defineNuxtConfig({
       // when an admin assigns a key (server/api/users, server/api/groups).
       settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" },
       ...(isDevelopment ? { web: { allow: ["localhost:3002"] } } : {}),
+      // Magic Fill uploads a source's media into the library's "From the AI"
+      // folder at first (server/utils/media.ts); the operator picks another
+      // for a session. The library is uikit's media manager on the app's
+      // own backend, at its default endpoints, /api/media and
+      // /api/media-folders.
+      mediaFolder: 1,
     },
   },
 });

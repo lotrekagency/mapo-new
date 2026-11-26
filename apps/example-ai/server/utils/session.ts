@@ -39,29 +39,50 @@ interface MockUser {
 //              as writer does, but the backend marks the account external,
 //              and the app's `mapo-ai:user` hook keeps it out of the AI:
 //              Save works, Magic Fill does not show
+// intern     → group "reporters"; adds and changes articles, pages and events,
+//              and only looks at the media library: Magic Fill proposes the
+//              media of a source, and the intern downloads them, uploading none
+// The media library (server/api/media, /api/media-folders): `editor` does
+// everything; `writer` and `contractor` add media and never delete one, so
+// Magic Fill's cleaning says that their uploads stay; `viewer` and `intern`
+// only look.
 const MOCK_USERS: Record<string, MockUser> = {
   admin: account(1, "admin", ["admin"], [], { superuser: true }),
   editor: account(
     2,
     "editor",
     ["editors"],
-    can(["view", "add", "change", "delete"]),
+    [
+      ...can(["view", "add", "change", "delete"]),
+      ...media(["view", "add", "change", "delete"]),
+    ],
   ),
   writer: account(
     3,
     "writer",
     ["editors", "reporters"],
-    can(["view", "add", "change"]),
+    [...can(["view", "add", "change"]), ...media(["view", "add", "change"])],
   ),
-  viewer: account(4, "viewer", [], can(["view"])),
+  viewer: account(4, "viewer", [], [...can(["view"]), ...media(["view"])]),
   contractor: account(
     5,
     "contractor",
     ["editors"],
-    can(["view", "add", "change"]),
+    [...can(["view", "add", "change"]), ...media(["view", "add", "change"])],
     { external: true },
   ),
+  intern: account(
+    6,
+    "intern",
+    ["reporters"],
+    [...can(["view", "add", "change"]), ...media(["view"])],
+  ),
 };
+
+/** The codenames of `actions` on the media of the library. */
+function media(actions: string[]): string[] {
+  return actions.map((action) => `${action}_media`);
+}
 
 /** The codenames of `actions` on the app's three models. */
 function can(actions: string[]): string[] {

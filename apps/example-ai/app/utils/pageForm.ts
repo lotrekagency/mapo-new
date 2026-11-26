@@ -1,23 +1,48 @@
 // The form of a page of blocks (app/pages/pages/[id].vue), for Magic Fill on
-// a form with lists: `blocks` is a repeater with six templates, two of them
-// with a list inside (`faq`, `stats`). The backend keeps the blocks as a
+// a form with lists: `blocks` is a repeater with seven templates, two of
+// them with a list inside (`faq`, `stats`) and two with media (`hero`,
+// `gallery`). The backend keeps the blocks as a
 // JSON field and says nothing of them, so the AI reads them from these
 // templates. No quote can prove which template an item follows, so a block
 // is never verified: Magic Fill's preview lists the blocks one by one,
 // unticked, and adds the chosen ones after the page's own.
 import type { AnyFieldDescriptor } from "mapomodule/types";
 
-/** The blocks of a page: six templates, two with items inside. */
+/**
+ * The blocks of a page: seven templates, two with items inside, two with
+ * media of the library (`hero`'s image, `gallery`'s images), which Magic
+ * Fill proposes from a source's media and uploads with their block.
+ */
 const BLOCK_TEMPLATES = {
   hero: {
     label: "Hero",
-    description: "A headline with a call to action.",
+    description: "A headline with an image and a call to action.",
     icon: "i-lucide-panels-top-left",
     fields: [
       { key: "title", type: "text", label: "Title", required: true },
       { key: "subtitle", type: "textarea", label: "Subtitle" },
       { key: "cta_label", type: "text", label: "Button label", cols: 6 },
       { key: "cta_url", type: "url", label: "Button link", cols: 6 },
+      {
+        key: "image",
+        type: "media",
+        label: "Image",
+        attrs: { mime: "image/*" },
+      },
+    ],
+  },
+  gallery: {
+    label: "Gallery",
+    description: "A title and images of the library.",
+    icon: "i-lucide-images",
+    fields: [
+      { key: "title", type: "text", label: "Title" },
+      {
+        key: "images",
+        type: "media-m2m",
+        label: "Images",
+        attrs: { mime: "image/*" },
+      },
     ],
   },
   text: {

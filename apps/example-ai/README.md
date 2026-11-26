@@ -14,32 +14,35 @@ pnpm dev:example-ai       # http://localhost:3002
 
 Log in as `admin` / `admin`, a superuser and so an admin of the AI, and start from **Tour** in the sidebar. The other accounts have the password equal to the username (`server/utils/session.ts`):
 
-| Account      | Groups                 | On articles, pages, events | The AI                                                                          |
-| ------------ | ---------------------- | -------------------------- | ------------------------------------------------------------------------------- |
-| `admin`      | `admin` (a superuser)  | everything                 | uses it and administers it                                                      |
-| `editor`     | `editors`              | everything                 | uses it                                                                         |
-| `writer`     | `editors`, `reporters` | adds and changes           | uses it                                                                         |
-| `viewer`     | none                   | reads                      | kept out: `mapo.ai.users` names no group of theirs                              |
-| `contractor` | `editors`              | adds and changes           | kept out: the backend marks the account external, and the app's hook refuses it |
+| Account      | Groups                 | On articles, pages, events | On the media library | The AI                                                                          |
+| ------------ | ---------------------- | -------------------------- | -------------------- | ------------------------------------------------------------------------------- |
+| `admin`      | `admin` (a superuser)  | everything                 | everything           | uses it and administers it                                                      |
+| `editor`     | `editors`              | everything                 | everything           | uses it                                                                         |
+| `writer`     | `editors`, `reporters` | adds and changes           | adds, never deletes  | uses it; Magic Fill's uploads stay after Undo all                               |
+| `intern`     | `reporters`            | adds and changes           | looks                | uses it; Magic Fill offers Download, and uploads nothing                        |
+| `viewer`     | none                   | reads                      | looks                | kept out: `mapo.ai.users` names no group of theirs                              |
+| `contractor` | `editors`              | adds and changes           | adds, never deletes  | kept out: the backend marks the account external, and the app's hook refuses it |
 
 In development, the selector at the top right signs in as another account in one click (`app/components/DevUserSwitcher.vue`); to see two accounts at once, use a private window or another browser, since the session is one cookie per address.
 
 ## Pages
 
-| Route                          | What it shows                                                                                                                                                                                                                      |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/tour`                        | Every stop of the tour, from the simplest to the most complex, with the files to attach and the texts to paste                                                                                                                     |
-| `/`                            | The AI status (`GET /_mapo/ai/status`, the app's own page): the providers and models offered to the account, where each key comes from, the user's token, what a request that names nothing calls, the limits, the storage         |
-| `/ai-settings`                 | The module's AI settings page, in the sidebar's footer: each user picks a provider and a model, saves their own token where allowed and checks the connection; the admins assign keys, change how the AI works and read the usage  |
-| `/articles`                    | Articles with sources, a category (five, listed for the AI), tags (sixty, searched by name) and a date shown once published: Magic Fill fills them, and keeps drafts                                                               |
-| `/articles/no-magic-fill/[id]` | The same article on a page that turns Magic Fill off (`definePageMeta({ magicFill: false })`)                                                                                                                                      |
-| `/articles/no-quotes/[id]`     | The same article, with Magic Fill asking for no quotes (`magicFill: { evidence: false }`): every value waits for the operator                                                                                                      |
-| `/articles/own-panel/[id]`     | The same article, filled by a panel of the app's own (`app/components/ArticleAiPanel.vue`) built on `useMapoAiFill()` and `useMapoAiRead()`, instead of Magic Fill                                                                 |
-| `/pages`                       | Pages made of blocks with six templates: Magic Fill gives each block to choose, and adds the chosen ones after the page's own                                                                                                      |
-| `/events`                      | Events on a large form (`app/utils/eventForm.ts`): tabs, groups that start closed, translations, a nested object, a venue listed for the AI, speakers searched by name, a contact found by email, and the fields the AI never gets |
-| `/events/import`               | Every event of a programme, found with one call of `run` and its task `extract`, created as drafts once the operator ticks them and confirms                                                                                       |
+| Route                          | What it shows                                                                                                                                                                                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/tour`                        | Every stop of the tour, from the simplest to the most complex, with the files to attach and the texts to paste                                                                                                                                                  |
+| `/`                            | The AI status (`GET /_mapo/ai/status`, the app's own page): the providers and models offered to the account, where each key comes from, the user's token, what a request that names nothing calls, the limits, the storage                                      |
+| `/ai-settings`                 | The module's AI settings page, in the sidebar's footer: each user picks a provider and a model, saves their own token where allowed and checks the connection; the admins assign keys, change how the AI works and read the usage                               |
+| `/articles`                    | Articles with a cover and a gallery from the media library, sources, a category (five, listed for the AI), tags (sixty, searched by name) and a date shown once published: Magic Fill fills them, and keeps drafts                                              |
+| `/articles/no-magic-fill/[id]` | The same article on a page that turns Magic Fill off (`definePageMeta({ magicFill: false })`)                                                                                                                                                                   |
+| `/articles/no-quotes/[id]`     | The same article, with Magic Fill asking for no quotes (`magicFill: { evidence: false }`): every value waits for the operator                                                                                                                                   |
+| `/articles/own-panel/[id]`     | The same article, filled by a panel of the app's own (`app/components/ArticleAiPanel.vue`) built on `useMapoAiFill()` and `useMapoAiRead()`, instead of Magic Fill                                                                                              |
+| `/pages`                       | Pages made of blocks with seven templates, two with images: Magic Fill gives each block to choose, and adds the chosen ones after the page's own                                                                                                                |
+| `/events`                      | Events on a large form (`app/utils/eventForm.ts`): tabs, groups that start closed, translations, a nested object, a venue listed for the AI, speakers searched by name, each with a photo, a poster, a contact found by email, and the fields the AI never gets |
+| `/events/import`               | Every event of a programme, found with one call of `run` and its task `extract`, created as drafts once the operator ticks them and confirms                                                                                                                    |
 
-The files to attach are in `public/ai-files/`: an article in Markdown (with a line the app keeps from the AI), HTML, CSV and Excel; an event in iCalendar, which the app reads itself, and in JSON; two programmes to import, in CSV and HTML.
+The files to attach are in `public/ai-files/`: an article in Markdown (with a line the app keeps from the AI), HTML, CSV and Excel; an event in iCalendar, which the app reads itself, and in JSON; two programmes to import, in CSV and HTML. In `public/ai-files/media/`, a page of the observatory with images, speakers' photos, a video, two programmes and a photo that is a page, for the media of a source (the tour's stop 10), and media files to attach: a photo with its position, a phone's HEIC, and an SVG and an archive the checks refuse.
+
+The media library is the app's own (`server/utils/media.ts`, `server/api/media`, `server/api/media-folders`), at uikit's default endpoints: Magic Fill uploads a source's media there, into the folder `mapo.ai.mediaFolder` names (From the AI), and finds them again by their file's name and their source. It keeps an upload's bytes in memory, served at `/media-files/<id>/<name>`, until the server restarts.
 
 ## The app's code for the AI
 

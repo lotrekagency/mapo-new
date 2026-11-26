@@ -2,6 +2,8 @@ import type { H3Event } from "h3";
 import { createError } from "h3";
 import { isCategory } from "./categories";
 import { isTag } from "./tags";
+import { readMediaField, readMediumField } from "./media";
+import type { Medium } from "./media";
 import { requireUser } from "./session";
 
 // The articles of the example: the record Magic Fill fills on its detail
@@ -38,6 +40,10 @@ export interface Article {
   tags: number[];
   /** A list of nested objects, as a DRF ListSerializer: Magic Fill adds its items after these. */
   sources: ArticleSource[];
+  /** A medium of the library (/api/media), as the media field holds it. */
+  cover: Medium | null;
+  /** Media of the library, in order. */
+  gallery: Medium[];
 }
 
 const STATUSES = ["draft", "review", "published"] as const;
@@ -65,6 +71,8 @@ const articles = new Map<number, Article>([
       sources: [
         { title: "The open data portal", url: "https://data.example.org" },
       ],
+      cover: null,
+      gallery: [],
     },
   ],
 ]);
@@ -120,6 +128,8 @@ export function createArticle(body: unknown): Article {
     category: null,
     tags: [],
     sources: [],
+    cover: null,
+    gallery: [],
     ...values,
   };
   if (!article.slug) article.slug = slugOf(article.title);
@@ -250,6 +260,18 @@ function checked(
     const read = sourcesOf(data.sources);
     if (read.ok) values.sources = read.sources;
     else errors.sources = read.errors;
+  }
+
+  // Media of the library, by their ids (server/utils/media.ts).
+  if (has("cover")) {
+    const read = readMediumField(data.cover);
+    if (read.ok) values.cover = read.value;
+    else errors.cover = [read.error];
+  }
+  if (has("gallery")) {
+    const read = readMediaField(data.gallery);
+    if (read.ok) values.gallery = read.value;
+    else errors.gallery = [read.error];
   }
 
   if (Object.keys(errors).length) {
@@ -476,6 +498,19 @@ export function articleMetadata() {
           required: false,
           read_only: false,
           label: "Tags",
+        },
+        // Media of the library: DRF names a relation "field".
+        cover: {
+          type: "field",
+          required: false,
+          read_only: false,
+          label: "Cover",
+        },
+        gallery: {
+          type: "field",
+          required: false,
+          read_only: false,
+          label: "Gallery",
         },
         sources: {
           type: "list",

@@ -85,13 +85,22 @@ const STOPS: Stop[] = [
     ],
   },
   {
-    title: "10. Import several events",
+    title: "10. The media of a source",
+    what: "Give the link http://localhost:3002/ai-files/media/observatory-night.html under Web pages, or attach dome.jpg yourself. The AI picks the page's images for an article's cover, gallery and body, an event's poster and its speakers' photos, a page's hero and gallery blocks. None goes in by itself: the banner shows each with its thumbnail, and a photo that is a page refused. Apply selected asks once, and uploads them into the library's folder From the AI (Change picks another), or uses those the library has from the same address: try a second article. Undo all offers to delete what the session uploaded. As writer, who never deletes media, they stay; as intern, who uploads none, Download is left.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "A new event", to: "/events/new" },
+      { label: "A new page", to: "/pages/new" },
+    ],
+  },
+  {
+    title: "11. Import several events",
     what: "One call finds every event of a programme: each value verified, to check or discarded. Tick the events to create: they become drafts.",
     links: [{ label: "Import events", to: "/events/import" }],
   },
   {
-    title: "11. Who may use the AI",
-    what: "Sign in as viewer (no group the app names) or contractor (an external account the app's hook refuses): no Magic Fill, and the status says the app keeps them out. Admin, editor and writer use it.",
+    title: "12. Who may use the AI",
+    what: "Sign in as viewer (no group the app names) or contractor (an external account the app's hook refuses): no Magic Fill, and the status says the app keeps them out. Admin, editor, writer and intern use it.",
     links: [{ label: "AI status", to: "/" }],
   },
 ];
@@ -109,6 +118,17 @@ const FILES = [
   },
   { file: "programme.csv", what: "Four events, to import" },
   { file: "programme.html", what: "Three events on a web page, to import" },
+  {
+    file: "media/observatory-night.html",
+    what: "A page with images, speakers' photos, a video and its programmes",
+  },
+  {
+    file: "media/dome.jpg",
+    what: "A photo with its camera's data and position",
+  },
+  { file: "media/dome-phone.heic", what: "A phone's photo, cleaned in place" },
+  { file: "media/logo.svg", what: "An SVG: refused, it can run code" },
+  { file: "media/photos.zip", what: "An archive: refused" },
 ];
 
 /** Texts to paste in the panel. */
@@ -130,6 +150,11 @@ With Rossi at the piano and Laura Bianchi, the host.
 Friday 5 December 2026, from 20:00 to 23:30, at the Central Library.
 Tickets: 5 euros. Book at https://tickets.example.org/library-night
 Questions: editor@example.com`,
+  },
+  {
+    label: "A photo by its address",
+    text: `The dome of the observatory, by night:
+http://localhost:3002/ai-files/media/dome.jpg`,
   },
   {
     label: "Event 1, in Italian",
