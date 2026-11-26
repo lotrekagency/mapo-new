@@ -103,6 +103,8 @@ const form = useMapoForm({
   debounce: globalDebounce,
   registry: injectedRegistry.value,
   annotations: computed(() => props.annotations),
+  // The fields write into `modelValue` in place: tell the parent each time.
+  onUpdate: (val) => emit("update:modelValue", val),
 });
 
 // Inherit the parent form's submitted state (provided automatically by useMapoForm)
