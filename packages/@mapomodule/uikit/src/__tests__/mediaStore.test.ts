@@ -334,6 +334,100 @@ describe("media store — moveMedia", () => {
   });
 });
 
+describe("media store — findMedia", () => {
+  const found: MediaItem = { ...stored, id: 12, title: "Duomo di notte" };
+
+  it("searches the whole library through the adapter and gives the first page", async () => {
+    crud.list.mockResolvedValue({
+      media: { items: [found], paginator: { page: 1, pages: 3 } },
+      folders: [{ id: 2, name: "Eventi", parent: null }],
+      parent_folder: null,
+    });
+
+    const items = await useMediaStore().findMedia({
+      search: "duomo-notte.jpg",
+      mime: "image/*",
+    });
+
+    expect(crud.list).toHaveBeenCalledWith({
+      page: 1,
+      search: "duomo-notte.jpg",
+      mime: "image/*",
+      all: true,
+    });
+    expect(items).toEqual([found]);
+  });
+
+  it("leaves the manager's own search for its next request", async () => {
+    const store = useMediaStore();
+    await store.getRoot({ search: "gatti" });
+    crud.list.mockResolvedValueOnce({
+      media: { items: [found], paginator: { page: 1, pages: 3 } },
+      folders: [],
+      parent_folder: null,
+    });
+
+    await store.findMedia({ search: "duomo" });
+    await store.getRoot();
+
+    expect(store.page).toBe(1);
+    expect(crud.list).toHaveBeenLastCalledWith({ page: 1, search: "gatti" });
+  });
+
+  it("keeps what the manager shows while the search runs", async () => {
+    const store = useMediaStore();
+    store.medias = [stored];
+    store.folders = [{ id: 2, name: "Eventi", parent: null }];
+    crud.list.mockResolvedValueOnce({
+      media: { items: [found], paginator: { page: 1, pages: 3 } },
+      folders: [],
+      parent_folder: null,
+    });
+
+    await store.findMedia({ search: "duomo" });
+
+    expect(store.medias).toEqual([stored]);
+    expect(store.folders).toEqual([{ id: 2, name: "Eventi", parent: null }]);
+    expect(store.pages).toBe(1);
+    expect(store.loading).toBe(false);
+  });
+});
+
+describe("media store — removeMedia", () => {
+  it("deletes each media without asking, and says what became of each", async () => {
+    crud.delete
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("403 Forbidden"))
+      .mockResolvedValueOnce(undefined);
+
+    const removals = await useMediaStore().removeMedia([7, 8, 9]);
+
+    expect(confirm.ask).not.toHaveBeenCalled();
+    expect(crud.delete.mock.calls).toEqual([[7], [8], [9]]);
+    expect(removals).toEqual([
+      { id: 7, removed: true },
+      { id: 8, removed: false, error: "403 Forbidden" },
+      { id: 9, removed: true },
+    ]);
+  });
+
+  it("takes the deleted media out of the list, the selection and the editor, without a new request", async () => {
+    crud.delete.mockResolvedValue(undefined);
+    const other: MediaItem = { ...stored, id: 8 };
+    const store = useMediaStore();
+    store.medias = [stored, other];
+    store.editList = [7, 8];
+    store.editMedia = stored;
+
+    await store.removeMedia([7]);
+
+    expect(store.medias).toEqual([other]);
+    expect(store.editList).toEqual([8]);
+    expect(store.editMedia).toBeNull();
+    expect(crud.list).not.toHaveBeenCalled();
+  });
+});
+
 describe("media store — breadcrumbs across branches", () => {
   const explorer = (folders: MediaFolder[], parentFolder: unknown = null) => ({
     media: { items: [], paginator: { page: 1, pages: 1 } },

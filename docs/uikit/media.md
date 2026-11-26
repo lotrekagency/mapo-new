@@ -247,6 +247,8 @@ import type {
   SelectMode,
   MediaApiResponse,
   MediaAdapter,
+  MediaFindParams,
+  MediaRemoval,
 } from "@mapomodule/uikit/types/media";
 
 interface MediaItem {
@@ -281,6 +283,17 @@ interface MediaFolder {
 }
 
 type SelectMode = "none" | "single" | "multi";
+
+interface MediaFindParams {
+  search: string; // as the manager's search box sends it
+  mime?: string | null; // e.g. "image/*"
+}
+
+interface MediaRemoval {
+  id: number;
+  removed: boolean;
+  error?: string; // the request's error message, when not removed
+}
 ```
 
 ---
@@ -336,6 +349,8 @@ await store.updateMedia(media, previous?)              // previous: the pre-edit
 await store.replaceFile(mediaId, file, maintainUrl?)
 await store.moveMedia(ids, folderId | null)          // one PATCH each; toasts, refresh; returns the ids moved
 await store.deleteMedia(media)
+const found = await store.findMedia({ search, mime? }) // the whole library's first page, through the adapter; the manager's view and search stay
+const removals = await store.removeMedia(ids)         // no confirmation, one DELETE each; [{ id, removed, error? }]; the deleted leave the view, no refresh
 
 await store.updateOrCreateFolder({ id?, name, parent? })
 await store.moveFolder(folder, parentId | null)      // PUT via buildFolderPayload; one at a time; toasts; reloads both branches and the screen; false if refused or failed
@@ -357,6 +372,8 @@ store.setMimeType('image/*')   // narrows the filter; respects an active lock
 store.lockMimeType('image/*')  // hard lock for picker fields — cannot be widened
 store.reset()                  // called automatically on MapoMediaManager unmount
 ```
+
+`findMedia` and `removeMedia` are for code that works on the library without the manager on screen, such as looking up a media before uploading the same file again. `findMedia` asks the backend's own search, so what it finds depends on the backend: the default adapter sends `search` as it is, and Camomilla looks in the title, the alternative text and the file's name, never in the description. `removeMedia` asks for no confirmation: ask the user first, with `useConfirmStore()`.
 
 The editor gates **Edit** and **Delete** on the `change`/`delete` permission of the configured `permissionsModel` (see [Configuration](#configuration)), via `usePermissions()`. Superusers always pass.
 

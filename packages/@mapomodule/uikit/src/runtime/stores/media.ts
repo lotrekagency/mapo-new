@@ -28,6 +28,8 @@ import type {
   MediaApiResponse,
   MediaGetRootParams,
   MediaUploadPayload,
+  MediaFindParams,
+  MediaRemoval,
   MediaAdapter,
   MediaEndpoints,
   SelectMode,
@@ -600,6 +602,56 @@ export const useMediaStore = defineStore("mapo-media", () => {
     await getRoot();
   }
 
+  /**
+   * The media of the whole library the search finds, its first page, as the
+   * manager's library-wide search asks for them: through the adapter, so a
+   * backend's own search applies (Camomilla's looks in the title, the
+   * alternative text and the file's name). What the manager shows does not
+   * change: its list, its folder and its search stay as they are. For code
+   * that looks a media up, such as before uploading one again.
+   */
+  async function findMedia(params: MediaFindParams): Promise<MediaItem[]> {
+    const a = adapter();
+    const listParams = (
+      a.buildListParams ?? defaultMediaAdapter.buildListParams
+    )({
+      page: 1,
+      search: params.search || undefined,
+      mime: params.mime ?? null,
+      all: true,
+    });
+    const raw = await folderCrud().list(listParams as never);
+    return parseExplorer(raw).media.items;
+  }
+
+  /**
+   * Deletes media by id, without asking: the caller has asked already. One
+   * request each, and every one is tried. The deleted ones leave the list on
+   * screen, the bulk selection and the editor, with no new request. Resolves
+   * with what became of each, in order; never rejects.
+   */
+  async function removeMedia(ids: number[]): Promise<MediaRemoval[]> {
+    const results = await Promise.allSettled(
+      ids.map((id) => mediaCrud().delete(id)),
+    );
+    const removals = ids.map((id, i): MediaRemoval => {
+      const result = results[i];
+      if (result?.status === "fulfilled") return { id, removed: true };
+      const reason: unknown = result?.reason;
+      const error = reason instanceof Error ? reason.message : String(reason);
+      return { id, removed: false, error };
+    });
+    const removed = new Set(
+      removals.filter((one) => one.removed).map((one) => one.id),
+    );
+    medias.value = medias.value.filter((media) => !removed.has(media.id));
+    editList.value = editList.value.filter((id) => !removed.has(id));
+    if (editMedia.value && removed.has(editMedia.value.id)) {
+      editMedia.value = null;
+    }
+    return removals;
+  }
+
   function select(media: MediaItem): void {
     if (selectMode.value === "none") {
       openEditor(media);
@@ -804,6 +856,8 @@ export const useMediaStore = defineStore("mapo-media", () => {
     moveFolder,
     deleteFolder,
     deleteMedia,
+    findMedia,
+    removeMedia,
     select,
     setSelectionMode,
     setSelection,

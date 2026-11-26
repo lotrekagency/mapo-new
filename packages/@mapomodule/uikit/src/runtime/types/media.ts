@@ -55,6 +55,23 @@ export interface MediaUploadPayload {
   folder?: number | null;
 }
 
+/** What `findMedia` looks for, in the whole library. */
+export interface MediaFindParams {
+  /** The words the library's search takes, as the manager's search box sends them. */
+  search: string;
+  /** A MIME filter, as the manager's (`image/*`, `application/pdf`). */
+  mime?: string | null;
+}
+
+/** What became of one media `removeMedia` was asked to delete. */
+export interface MediaRemoval {
+  id: number;
+  /** The backend deleted it. */
+  removed: boolean;
+  /** Why it did not, when it did not: the request's error message. */
+  error?: string;
+}
+
 /**
  * REST endpoints used by the media store. Configured via
  * `mapo.uikit.media.endpoints` in `nuxt.config.ts` and forwarded to

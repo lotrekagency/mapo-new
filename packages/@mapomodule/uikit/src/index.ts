@@ -14,6 +14,8 @@ export type {
   MediaApiResponse,
   MediaGetRootParams,
   MediaUploadPayload,
+  MediaFindParams,
+  MediaRemoval,
   SelectMode,
 } from "./runtime/types/media.js";
 export type { MediaDrag } from "./runtime/utils/mediaDrag.js";
