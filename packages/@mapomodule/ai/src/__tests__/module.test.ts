@@ -43,6 +43,7 @@ const RUN_DEFAULTS = {
     pdfSeconds: 30,
     searchesPerCall: 5,
     findsPerUserPerMinute: 10,
+    pagesPerFind: 8,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },

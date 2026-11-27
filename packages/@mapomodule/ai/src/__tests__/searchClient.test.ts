@@ -17,7 +17,7 @@ const BASE = {
 };
 
 describe("the answer of search, read as outside data", () => {
-  it("keeps the pages with an address of the web, each once, at most eight, their texts on one line and cut", () => {
+  it("keeps the pages with an address of the web, each once, at most twenty, their texts on one line and cut", () => {
     const pages = [
       {
         url: "https://festival.example/a",
@@ -29,7 +29,7 @@ describe("the answer of search, read as outside data", () => {
       { url: "https://festival.example/a", title: "again" },
       "not a page",
       { url: 42 },
-      ...Array.from({ length: 10 }, (_, n) => ({
+      ...Array.from({ length: 30 }, (_, n) => ({
         url: `https://site.example/${n}`,
         date: 2026,
       })),
@@ -43,7 +43,7 @@ describe("the answer of search, read as outside data", () => {
 
     expect(answer?.status).toBe("found");
     if (answer?.status !== "found") return;
-    expect(answer.pages).toHaveLength(8);
+    expect(answer.pages).toHaveLength(20);
     expect(answer.pages[0]).toEqual({
       url: "https://festival.example/a",
       title: "Autumn festival",
@@ -135,6 +135,7 @@ describe("the request of search for a form", () => {
       },
       existing: true,
       language: "it",
+      query: "  Autumn\n  festival  ",
       instructions: "  The 2026 edition ",
       site: "  ",
       provider: { id: "anthropic", model: "claude-sonnet-5-5" },
@@ -164,10 +165,24 @@ describe("the request of search for a form", () => {
     expect(request).toMatchObject({
       existing: true,
       language: "it",
+      query: "Autumn festival",
       instructions: "The 2026 edition",
       provider: { id: "anthropic", model: "claude-sonnet-5-5" },
     });
     expect(request).not.toHaveProperty("site");
+  });
+
+  it("cuts the words to search for at 300 characters, and sends none when they are blank", () => {
+    expect(
+      mapoAiSearchRequest({
+        fields: FIELDS,
+        record: {},
+        query: "w".repeat(400),
+      }).query,
+    ).toBe("w".repeat(300));
+    expect(
+      mapoAiSearchRequest({ fields: FIELDS, record: {}, query: " \n " }),
+    ).not.toHaveProperty("query");
   });
 
   it("sends an empty record for a model that is no object", () => {

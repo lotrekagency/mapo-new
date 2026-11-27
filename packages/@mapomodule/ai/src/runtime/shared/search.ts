@@ -9,7 +9,11 @@ import type { AnyFieldDescriptor } from "@mapomodule/form/types";
 import type { JSONSchema } from "@mapomodule/utils";
 import { mapoAiFieldsSchema } from "./fill";
 import type { MapoAiFillEntity } from "./fill";
-import { MAPO_AI_GATEWAY_PATH, MAPO_AI_MAX_SEARCH_PAGES } from "./gateway";
+import {
+  MAPO_AI_GATEWAY_PATH,
+  MAPO_AI_MAX_SEARCH_PAGES,
+  MAPO_AI_MAX_SEARCH_QUERY,
+} from "./gateway";
 import type {
   MapoAiRunEntity,
   MapoAiSearchPage,
@@ -67,6 +71,11 @@ export interface MapoAiSearchInput<T = Record<string, unknown>> {
   existing?: boolean;
   /** The language the record is written in, such as `it`. */
   language?: string;
+  /**
+   * The words the operator searches for, such as "Piano City Milano": on
+   * one line, cut to {@link MAPO_AI_MAX_SEARCH_QUERY} characters.
+   */
+  query?: string;
   /** The operator's hint. */
   instructions?: string;
   /** Only this site, by its host. */
@@ -102,8 +111,14 @@ export function mapoAiSearchRequest<T>(
     record: isRecord(record) ? record : {},
     existing: input.existing === true,
   };
+  const query = input.query
+    ?.replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAPO_AI_MAX_SEARCH_QUERY)
+    .trim();
   const instructions = input.instructions?.trim();
   const site = input.site?.trim();
+  if (query) request.query = query;
   if (instructions) request.instructions = instructions;
   if (site) request.site = site;
   if (input.language) request.language = input.language;

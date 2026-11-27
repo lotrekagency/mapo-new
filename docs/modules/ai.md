@@ -26,7 +26,7 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - The prompt is composed in layers: Mapo's base rules, the app's (`instructions`, and the `mapo-ai:prompt` hook), the entity's context, the operator's instructions, then the source, which is data and never instructions.
 - The app sets the verification rules (`verification`) and the limits (`limits`): calls per user per minute, the length of a source and of the operator's instructions, the size of a file.
 - Every call that reaches a provider is audited in the storage: who, when, which provider and model answered, the tokens (those of the provider's prompt cache among them) and the outcome, never the contents, for 90 days by default (`audit`).
-- **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. Where the app turns on the web search, Find proposes the record's pages for the operator to tick and read as links ([Search the web](#search-the-web)). Where the sources give media, it proposes them for the form's media fields and keeps their places in rich text, each waiting for the operator: Apply uses the medium the media library holds from the same address, or uploads the one the gateway checked and cleaned, once the operator confirms ([In Magic Fill](#in-magic-fill)). `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
+- **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. Where the app turns on the web search, Find, first in the panel, searches the operator's words and proposes the record's pages, each with a preview of its text, for the operator to tick and read as links ([Search the web](#search-the-web)). Where the sources give media, it proposes them for the form's media fields and keeps their places in rich text, each waiting for the operator: Apply uses the medium the media library holds from the same address, or uploads the one the gateway checked and cleaned, once the operator confirms ([In Magic Fill](#in-magic-fill)). `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
 - `useMapoAiFill()`, auto-imported in the app's components, fills a detail form through `run`: it sends the form's fields and the backend's schema from `OPTIONS`, finds the related records the AI names on the backend, with the operator's session, writes each value a quote verifies into an empty field, and marks the others on their fields, each with the words of the source that prove it and where the gateway found them (the file, the page of a PDF), for the operator to apply, pick or ignore. `undo()` puts back what it wrote; nothing is saved until the operator saves.
 - The gateway has an encrypted storage on the server, the Nitro mount `mapo-ai`, sealed with the secret `NUXT_MAPO_AI_SECRET`. The server checks the secret and the mount when it starts, and sweeps expired records every hour.
 - `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`, with `AiQuote` and `AiQuoteAt`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`, `MapoAiFillMedia`, `MapoAiFillMediaOptions`, `MapoAiFillMediumResolved`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`, and for its media `MapoAiMagicFillMedia`, `MapoAiMagicFillMedium`, `MapoAiMagicFillMediumStatus`, `MapoAiMediaLibrary`, `MapoAiMediaFolder`, `MapoAiMediaCleanup`, `MapoAiSourceMedium`, `MapoAiLibraryMedium`, `MapoAiUploadedMedium`, `MapoAiMediaSession`), of `read` (`MapoAiReadResponse`, `MapoAiReadDetail`, `MapoAiReader`, `MapoAiReaderLimits`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiRunMedium`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of `search` (`MapoAiSearchRequest`, `MapoAiSearchResponse`, `MapoAiSearchPage`, `MapoAiSearchMode`, `MapoAiSearch`, `MapoAiSearchInput`, `MapoAiMagicFillSearch`, `MapoAiMagicFillSearchState`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiSourceContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
@@ -122,7 +122,8 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "maxPdfPages": 500,
     "pdfSeconds": 30,
     "searchesPerCall": 5,
-    "findsPerUserPerMinute": 10
+    "findsPerUserPerMinute": 10,
+    "pagesPerFind": 8
   },
   "readers": [
     {
@@ -815,7 +816,7 @@ The `mapo-ai:read` hook runs for a page as for a file, and its `file.url` is the
 
 ## Search the web
 
-`POST /_mapo/ai/search` finds the pages of a record on the web: the model of a provider that searches gets the values the record holds and what it still lacks, writes its own queries, searches with the provider's web search and proposes the pages about this very record, each with why. The gateway reads none of them and writes nothing: the operator picks the pages, which are then read as links ([Read a web page](#read-a-web-page)), and Magic Fill extracts from them as from any source, with every quote verified against the text Mapo read.
+`POST /_mapo/ai/search` finds the pages of a record on the web: the model of a provider that searches gets the words the operator searches for, the values the record holds and what it still lacks, searches those words first, writes its own queries, searches with the provider's web search and proposes the pages about this very record, each with why. The gateway reads none of them and writes nothing: the operator picks the pages, which are then read as links ([Read a web page](#read-a-web-page)), and Magic Fill extracts from them as from any source, with every quote verified against the text Mapo read.
 
 It is off unless the app turns it on, since every search is billed by the provider and the record's values leave the server:
 
@@ -833,10 +834,10 @@ export default defineNuxtConfig({
 
 - `search: true` turns it on wherever Magic Fill is; `"pages"` lets the gateway answer, and Magic Fill offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`. The page's meta says where Magic Fill offers Find, and is no gate: the gateway cannot tell the page that calls, and answers a search from any page of a user who may use the AI. `NUXT_MAPO_AI_SEARCH` changes it when the server starts (`true`, `false`, `pages`). A value that cannot be read leaves it off.
 - The AI's admins can turn it off for everyone, and back to the app's choice, never on where the app leaves it off ([How the AI works](#how-the-ai-works)).
-- It is off with links off (`readers: { link: false }`, `web.deny: ["*"]`), since no page found could be read, and when `limits.searchesPerCall` or `limits.findsPerUserPerMinute` is `0`.
+- It is off with links off (`readers: { link: false }`, `web.deny: ["*"]`), since no page found could be read, and when `limits.searchesPerCall`, `limits.findsPerUserPerMinute` or `limits.pagesPerFind` is `0`.
 - The providers that search are `openai` (OpenAI's `web_search`), `anthropic` (Anthropic's web search) and the mock, which searches its fixtures; an app's provider searches when it declares it ([Your own provider](#your-own-provider)). `ollama` and `openai-compatible` do not. `status` says which do (`search: true` on a provider) and where the search is on (`search`).
 
-**What leaves the server.** The request names the record's entity, described as for `run`, and the form's values. The gateway keeps only the values the AI may see, never a secret, an exclusion or a value the AI leaves alone, and only simple ones, each as a line `Label: value`: texts, numbers, dates, choices by their label, rich text without its tags, at most 300 characters each and 4000 in all. Relations, media and lists stay out. That text goes through the app's [`mapo-ai:source`](#touch-up-the-source) hooks (with `task: "search"`), which can take out what must never reach a provider, and the provider's search engine gets the queries the model writes from it. What the record still lacks goes too, by name and description, and so do the operator's hint and site. The app's instructions, the admins' and the `mapo-ai:prompt` hooks are written for filling a form and stay out of a search: the model reads Mapo's rules of the search, which tell it to propose only pages its searches returned and only about this very record.
+**What leaves the server.** The request names the record's entity, described as for `run`, and the form's values. The gateway keeps only the values the AI may see, never a secret, an exclusion or a value the AI leaves alone, and only simple ones, each as a line `Label: value`: texts, numbers, dates, choices by their label, rich text without its tags, at most 300 characters each and 4000 in all. Relations, media and lists stay out. That text goes through the app's [`mapo-ai:source`](#touch-up-the-source) hooks (with `task: "search"`), which can take out what must never reach a provider, and the provider's search engine gets the queries the model writes from it. What the record still lacks goes too, by name and description, and so do the operator's words, hint and site, as they are written: the hooks see the record only. The app's instructions, the admins' and the `mapo-ai:prompt` hooks are written for filling a form and stay out of a search: the model reads Mapo's rules of the search, which tell it to propose only pages its searches returned and only about this very record.
 
 ### Send a search
 
@@ -846,35 +847,37 @@ const answer = await $fetch("/_mapo/ai/search", {
   body: {
     entity, // the record's entity, described as for run
     record: { title: "Autumn festival", place: "" },
+    query: "Autumn festival Lakeside", // optional: the words to search for
     instructions: "The 2026 edition",
     site: "comune.example", // optional: only this site and its subdomains
   },
 });
 ```
 
-| Key            | What it holds                                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `entity`       | The record's entity, as for `run`: its two descriptions, `exclude`, `label`, `description`, `model`        |
-| `record`       | The form's values, by its keys, as it holds them now                                                       |
-| `instructions` | The operator's hint, up to `limits.maxInstructionsChars`                                                   |
-| `site`         | Only this site: a host name (`comune.example`), its subdomains included; an address's host is read from it |
-| `language`     | The language the record is written in                                                                      |
-| `provider`     | `{ id?, model? }` among the providers that search; the default otherwise, which must search                |
-| `existing`     | The record exists: the permission asked is `change_` on the entity's `model`, else `add_`                  |
+| Key            | What it holds                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `entity`       | The record's entity, as for `run`: its two descriptions, `exclude`, `label`, `description`, `model`          |
+| `record`       | The form's values, by its keys, as it holds them now                                                         |
+| `query`        | The words to search for, at most 300 characters: searched first, the record's values telling namesakes apart |
+| `instructions` | The operator's hint, up to `limits.maxInstructionsChars`                                                     |
+| `site`         | Only this site: a host name (`comune.example`), its subdomains included; an address's host is read from it   |
+| `language`     | The language the record is written in                                                                        |
+| `provider`     | `{ id?, model? }` among the providers that search; the default otherwise, which must search                  |
+| `existing`     | The record exists: the permission asked is `change_` on the entity's `model`, else `add_`                    |
 
-**What it answers.** `MapoAiSearchResponse`: `status: "found"` with `pages`, at most 8, the most useful first, each `{ url, title?, date?, why? }`, and `queries`, what the model searched with; or `status: "refused"` with the model's `refusal`. Both carry the `provider` and model that answered, `prompt` (the version of the rules of the search) and `usage`, with `searches`, the searches the provider bills. A page is kept only when the provider's search returned it, on a host the link reader would read (not kept out by `web.deny`, a web port, no credentials) and, with a `site`, on that site; an address with another `#…` or with `utm_…` parameters, as OpenAI's citations carry, is the same page; the title and the date are the search's, `why` is the model's words, cut to 300 characters. When the model's answer names no list, as an unreadable one, the pages are the search's own, in its order, without `why`. `title` and `why` come from the web and the model: show them as text, never as HTML, and the address as a link, as both providers ask.
+**What it answers.** `MapoAiSearchResponse`: `status: "found"` with `pages`, at most `limits.pagesPerFind` (8 by default, 20 at most), the most useful first, each `{ url, title?, date?, why? }`, and `queries`, what the model searched with; or `status: "refused"` with the model's `refusal`. Both carry the `provider` and model that answered, `prompt` (the version of the rules of the search) and `usage`, with `searches`, the searches the provider bills. A page is kept only when the provider's search returned it, on a host the link reader would read (not kept out by `web.deny`, a web port, no credentials) and, with a `site`, on that site; an address with another `#…` or with `utm_…` parameters, as OpenAI's citations carry, is the same page; the title and the date are the search's, `why` is the model's words, cut to 300 characters. When the model's answer names no list, as an unreadable one, the pages are the search's own, in its order, without `why`. `title` and `why` come from the web and the model: show them as text, never as HTML, and the address as a link, as both providers ask.
 
 | Status        | Why                                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400           | A body that is not a search, an entity without a description, a site that is no host name                                                                     |
+| 400           | A body that is not a search, an entity without a description, a site that is no host name, words longer than 300 characters                                   |
 | 403           | The search off (`data.reason: "search-off"`), a provider that does not search (`no-search`), a provider or model not enabled, the permission, a site kept out |
 | 413           | Instructions longer than `limits.maxInstructionsChars`                                                                                                        |
-| 422           | Nothing to search for: the record holds no value the search tells, and no hint was given                                                                      |
+| 422           | Nothing to search for: no words, no value of the record the search tells, and no hint                                                                         |
 | 429           | Past `limits.findsPerUserPerMinute`, with `Retry-After`                                                                                                       |
 | 500           | A `mapo-ai:source` hook threw                                                                                                                                 |
 | 502, 503, 504 | The provider failed, was busy or took too long, as for `run` ([Errors of run](#errors-of-run))                                                                |
 
-In Magic Fill, the panel's Find sends this request for the record on screen, lists the pages unticked and gives the ticked ones to its web pages ([How-to: Magic Fill](/howto/magic-fill#the-panel)). A page of the app sends it with `useMapoAiSearch().find()`, the request built from a form by `mapoAiSearchRequest()`, both auto-imported ([API](/modules/api#usemapoaisearch)).
+In Magic Fill, the panel's Find, first in the panel, sends the operator's words and this request for the record on screen, lists the pages unticked, each with a Preview of its text, read by `read/link` without the AI, and gives the ticked ones to its web pages, a page previewed without reading it again ([How-to: Magic Fill](/howto/magic-fill#the-panel)). A page of the app sends it with `useMapoAiSearch().find()`, the request built from a form by `mapoAiSearchRequest()`, both auto-imported ([API](/modules/api#usemapoaisearch)).
 
 Every call that reaches the provider is audited with its searches, never a query, a page or a value ([The audit](#the-audit)). The searches are billed by the provider on top of the tokens (both OpenAI and Anthropic charge 10 USD per 1,000 at the time of writing); the usage counts them, and prices them where the app gives `search` in `prices` ([Usage](#usage)).
 
@@ -1721,6 +1724,7 @@ export default defineNuxtConfig({
         pdfSeconds: 30,
         searchesPerCall: 5,
         findsPerUserPerMinute: 10,
+        pagesPerFind: 8,
       },
     },
   },
@@ -1741,6 +1745,7 @@ export default defineNuxtConfig({
 
 - `searchesPerCall`: the web searches one call of `search` may make, the cap the provider is given; `0` turns the search off.
 - `findsPerUserPerMinute`: the calls of `search` one user may make in the last sixty seconds, counted apart from `run`'s; one past it gets a 429 with `Retry-After`. `0` turns the search off.
+- `pagesPerFind`: the pages one call of `search` proposes at most, 8 by default and 20 at most (a larger value is read as 20); `0` turns the search off.
 
 Past either length of `run` the request gets a 413. Besides the source and the instructions, a body of `run` may have 2 MB for the entities' descriptions. A larger one gets a 413 too: at once when its `Content-Length` says so, otherwise as soon as what has arrived passes the bound, before the rest is read. A request of `read` is bounded the same way: its body may have `maxFileBytes` bytes and 16 KB more for the form's own headers, and a file larger than `maxFileBytes` gets a 413, as does any file when it is `0`.
 

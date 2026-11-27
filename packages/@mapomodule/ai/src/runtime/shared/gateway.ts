@@ -674,6 +674,11 @@ export interface MapoAiLimits {
    * process; `0` turns the search off.
    */
   findsPerUserPerMinute: number;
+  /**
+   * Pages one call of `search` proposes at most, up to
+   * {@link MAPO_AI_MAX_SEARCH_PAGES}; `0` turns the search off.
+   */
+  pagesPerFind: number;
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────
@@ -1069,8 +1074,10 @@ export type MapoAiReadLinkResponse =
 
 // ─── search ──────────────────────────────────────────────────────────────────
 
-/** Pages `search` proposes at most. */
-export const MAPO_AI_MAX_SEARCH_PAGES = 8;
+/** Pages `search` proposes at most, whatever `limits.pagesPerFind` says. */
+export const MAPO_AI_MAX_SEARCH_PAGES = 20;
+/** The longest words a request of `search` may search for, in characters. */
+export const MAPO_AI_MAX_SEARCH_QUERY = 300;
 /** The longest site a request of `search` may name: a host name. */
 export const MAPO_AI_MAX_SITE = 253;
 
@@ -1090,6 +1097,13 @@ export interface MapoAiSearchRequest {
    * gateway keeps those of the fields the AI may see, never a secret.
    */
   record: Record<string, unknown>;
+  /**
+   * The words the operator searches for, such as "Piano City Milano": the
+   * model searches them first, and reads the record's values to tell the
+   * pages about it from those about another with the same name. At most
+   * {@link MAPO_AI_MAX_SEARCH_QUERY} characters.
+   */
+  query?: string;
   /** The operator's hint, such as "on the city council's site". */
   instructions?: string;
   /** Only this site, by its host: `festival.example`, its subdomains included. */
@@ -1130,7 +1144,7 @@ interface MapoAiSearchAnswerBase {
 
 /**
  * The answer of `POST /_mapo/ai/search`: the pages the model proposes,
- * at most {@link MAPO_AI_MAX_SEARCH_PAGES}, each one a page the search
+ * at most `limits.pagesPerFind`, each one a page the search
  * returned, on a host the app does not keep out; or what the model said
  * instead of searching.
  */

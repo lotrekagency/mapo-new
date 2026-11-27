@@ -73,6 +73,7 @@ const STATUS = {
     pdfSeconds: 30,
     searchesPerCall: 5,
     findsPerUserPerMinute: 10,
+    pagesPerFind: 8,
   },
   readers: [
     { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },

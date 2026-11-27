@@ -1109,8 +1109,10 @@ describe("Magic Fill's panel: Find", () => {
     { key: "title", type: "text", label: "Title" },
   ];
   const SITE = "mapo.ai.magicFill.search.siteLabel";
+  const QUERY = "mapo.ai.magicFill.search.queryLabel";
   const FIND = "mapo.ai.magicFill.search.find";
   const ADD = "mapo.ai.magicFill.search.add";
+  const SEE = "mapo.ai.magicFill.search.preview";
   const SEARCHING = {
     ...STATUS,
     links: true,
@@ -1135,6 +1137,7 @@ describe("Magic Fill's panel: Find", () => {
 
   async function opened(
     status: Record<string, unknown>,
+    backend: Record<string, unknown> = {},
   ): Promise<HeadlessNode> {
     gateway(
       status,
@@ -1142,6 +1145,7 @@ describe("Magic Fill's panel: Find", () => {
       {
         "/_mapo/ai/search": FOUND,
         "/_mapo/ai/read/link": { status: "off" },
+        ...backend,
       },
     );
     const root = mountDetail(detail(FIELDS));
@@ -1164,6 +1168,59 @@ describe("Magic Fill's panel: Find", () => {
     await opened(SEARCHING);
     expect(button(FIND)).toBeDefined();
     expect(inputs.find((one) => one.label === SITE)).toBeDefined();
+  });
+
+  it("come first in the panel, and search the operator's words on Enter", async () => {
+    await opened(SEARCHING);
+    const query = inputs.find((one) => one.label === QUERY);
+    const link = inputs.find(
+      (one) => one.label === "mapo.ai.magicFill.linkLabel",
+    );
+
+    expect(query).toBeDefined();
+    expect(inputs.indexOf(query!)).toBeLessThan(inputs.indexOf(link!));
+    query?.type("Autumn festival");
+    await settle();
+    query?.enter();
+    await settle();
+
+    expect(query?.value).toBe("Autumn festival");
+    expect(requests).toContain("/_mapo/ai/search");
+    expect(checkboxes).toHaveLength(2);
+  });
+
+  it("preview a found page's text, read once by the link reader, and add it without reading it again", async () => {
+    const root = await opened(SEARCHING, {
+      "/_mapo/ai/read/link": {
+        status: "read",
+        reader: "html",
+        url: "https://festival.example/autumn",
+        parts: [
+          {
+            kind: "text",
+            name: "festival.example/autumn",
+            text: "The autumn festival returns to the park.",
+          },
+        ],
+      },
+    });
+    button(FIND)?.click();
+    await settle();
+
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(2);
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+
+    expect(textOf(root)).toContain("The autumn festival returns to the park.");
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(1);
+    checkboxes[0]?.click();
+    await settle();
+    button(ADD)?.click();
+    await settle();
+    expect(
+      requests.filter((path) => path === "/_mapo/ai/read/link"),
+    ).toHaveLength(1);
+    expect(textOf(root)).toContain("mapo.ai.magicFill.linkStates.read");
   });
 
   it("list the pages found with what the model searched, none ticked, and add the ticked ones to the links", async () => {

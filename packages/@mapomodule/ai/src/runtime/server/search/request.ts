@@ -8,7 +8,10 @@
 import { createError } from "h3";
 import type { H3Event } from "h3";
 import { z } from "zod";
-import { MAPO_AI_MAX_SITE } from "../../shared/gateway";
+import {
+  MAPO_AI_MAX_SEARCH_QUERY,
+  MAPO_AI_MAX_SITE,
+} from "../../shared/gateway";
 import type { MapoAiLimits, MapoAiSearchRequest } from "../../shared/gateway";
 import { readJsonBody } from "../body";
 import { ENTITY, RUN_BODY_BASE_BYTES, capped } from "../run/request";
@@ -20,6 +23,7 @@ const SEARCH_REQUEST = z.strictObject({
   entity: ENTITY,
   // A key such as `__proto__` is dropped by zod's records, never assigned.
   record: z.record(z.string().max(300), z.unknown()),
+  query: z.string().max(MAPO_AI_MAX_SEARCH_QUERY).optional(),
   instructions: z.string().optional(),
   site: z.string().max(MAPO_AI_MAX_SITE).optional(),
   language: z.string().min(1).max(35).optional(),
@@ -46,7 +50,9 @@ export async function readSearchRequest(
   limits: MapoAiLimits,
 ): Promise<MapoAiSearchRequest> {
   const most =
-    RUN_BODY_BASE_BYTES + RECORD_BODY_BYTES + 6 * limits.maxInstructionsChars;
+    RUN_BODY_BASE_BYTES +
+    RECORD_BODY_BYTES +
+    6 * (limits.maxInstructionsChars + MAPO_AI_MAX_SEARCH_QUERY);
   const body = await readJsonBody(event, most);
   const parsed = SEARCH_REQUEST.safeParse(body);
   if (!parsed.success) {

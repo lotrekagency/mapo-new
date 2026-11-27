@@ -248,6 +248,7 @@ function limitsOf(value: unknown): MapoAiLimits | undefined {
     pdfSeconds: countOf(value.pdfSeconds) ?? 0,
     searchesPerCall: countOf(value.searchesPerCall) ?? 0,
     findsPerUserPerMinute: countOf(value.findsPerUserPerMinute) ?? 0,
+    pagesPerFind: countOf(value.pagesPerFind) ?? 0,
   };
 }
 

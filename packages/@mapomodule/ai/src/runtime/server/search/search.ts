@@ -18,10 +18,7 @@
 
 import type { JSONSchema } from "@mapomodule/utils";
 import { createError } from "h3";
-import {
-  MAPO_AI_MAX_SEARCH_PAGES,
-  MAPO_AI_MAX_SITE,
-} from "../../shared/gateway";
+import { MAPO_AI_MAX_SITE } from "../../shared/gateway";
 import type {
   MapoAiRefusalReason,
   MapoAiSearchMode,
@@ -53,6 +50,7 @@ import { AUDIT_RECORD_VERSION } from "../run/audit";
 import type { MapoAiAuditOutcome, MapoAiAuditRecord } from "../run/audit";
 import { compiledOf } from "../run/contract";
 import type { RateLimiter } from "../run/limiter";
+import { DEFAULT_LIMITS } from "../run/options";
 import type { MapoAiRunOptions } from "../run/options";
 import { chooseProvider } from "../run/policy";
 import type { MapoAiPolicy } from "../run/policy";
@@ -86,33 +84,39 @@ export interface SearchDependencies {
   now?: () => number;
 }
 
-/** The answer a search asks of the model: the pages it proposes, each with why. */
-export const SEARCH_ANSWER_SCHEMA: JSONSchema = {
-  type: "object",
-  properties: {
-    pages: {
-      type: "array",
-      description: `The pages about this record, at most ${MAPO_AI_MAX_SEARCH_PAGES}, the most useful first; none when no page is about it.`,
-      items: {
-        type: "object",
-        properties: {
-          url: {
-            type: "string",
-            description: "The page's address, as the search returned it.",
+/**
+ * The answer a search asks of the model: the pages it proposes, each with
+ * why.
+ * @param maxPages the most pages it proposes: `limits.pagesPerFind`
+ */
+export function searchAnswerSchema(maxPages: number): JSONSchema {
+  return {
+    type: "object",
+    properties: {
+      pages: {
+        type: "array",
+        description: `The pages about this record, at most ${maxPages}, the most useful first; none when no page is about it.`,
+        items: {
+          type: "object",
+          properties: {
+            url: {
+              type: "string",
+              description: "The page's address, as the search returned it.",
+            },
+            why: {
+              type: "string",
+              description: "Why the page is useful, in one sentence.",
+            },
           },
-          why: {
-            type: "string",
-            description: "Why the page is useful, in one sentence.",
-          },
+          required: ["url", "why"],
+          additionalProperties: false,
         },
-        required: ["url", "why"],
-        additionalProperties: false,
       },
     },
-  },
-  required: ["pages"],
-  additionalProperties: false,
-};
+    required: ["pages"],
+    additionalProperties: false,
+  };
+}
 
 /** Characters of the model's reason for a page kept. */
 const MAX_WHY = 300;
@@ -129,8 +133,11 @@ export function searchModeOf(
 ): MapoAiSearchMode | undefined {
   if (options.search === false) return undefined;
   if (!linksAreOn(options)) return undefined;
-  const { searchesPerCall, findsPerUserPerMinute } = options.limits;
-  if (searchesPerCall <= 0 || findsPerUserPerMinute <= 0) return undefined;
+  const { searchesPerCall, findsPerUserPerMinute, pagesPerFind } =
+    options.limits;
+  const isCapped =
+    searchesPerCall <= 0 || findsPerUserPerMinute <= 0 || pagesPerFind <= 0;
+  if (isCapped) return undefined;
   return options.search === "pages" ? "pages" : "all";
 }
 
@@ -185,12 +192,13 @@ export async function searchMapoAi(
   const record = entityModel
     ? searchRecordOf(entityModel, request.record)
     : { text: "", toFind: [] };
+  const query = request.query?.trim() ?? "";
   const hint = request.instructions?.trim() ?? "";
-  if (!record.text && !hint) {
+  if (!record.text && !query && !hint) {
     throw createError({
       statusCode: 422,
       statusMessage:
-        "Nothing to search for: the record holds no value, and no hint was given",
+        "Nothing to search for: no words, no value in the record, and no hint",
     });
   }
   const parts = await touchedUpSource(
@@ -212,6 +220,7 @@ export async function searchMapoAi(
   refuseOverLimit(deps.limiter.take(session.user.id, perMinute));
 
   const maxSearches = options.limits.searchesPerCall;
+  const maxPages = options.limits.pagesPerFind;
   const prompt = composeMapoAiSearchPrompt({
     parts,
     toFind: record.toFind,
@@ -221,11 +230,12 @@ export async function searchMapoAi(
         ? { description: request.entity.description }
         : {}),
     },
+    ...(query ? { query } : {}),
     ...(hint ? { operator: hint } : {}),
     ...(site ? { site } : {}),
     ...(request.language ? { language: request.language } : {}),
     maxSearches,
-    maxPages: MAPO_AI_MAX_SEARCH_PAGES,
+    maxPages,
   });
   const search: MapoAiProviderSearch = {
     maxSearches,
@@ -281,7 +291,7 @@ export async function searchMapoAi(
         model,
         prompt,
         parts: structuredClone(parts),
-        schema: structuredClone(SEARCH_ANSWER_SCHEMA),
+        schema: searchAnswerSchema(maxPages),
         contract: structuredClone(compiled.contract),
         search,
         ...(usable.apiKey !== undefined ? { apiKey: usable.apiKey } : {}),
@@ -323,7 +333,7 @@ export async function searchMapoAi(
   if (answer.status === "refused") {
     return { status: "refused", refusal: answer.refusal, ...base };
   }
-  const pages = pagesOf(answer.output, answer.search, rules, site);
+  const pages = pagesOf(answer.output, answer.search, rules, site, maxPages);
   return { status: "found", pages, ...base };
 }
 
@@ -334,13 +344,14 @@ export async function searchMapoAi(
  * a web port, no credentials) and, with a site, on that site. An answer
  * that names no list (unreadable JSON, a turn the provider paused) gives
  * the search's own pages, in its order, without a reason. At most
- * {@link MAPO_AI_MAX_SEARCH_PAGES}.
+ * `maxPages`, `limits.pagesPerFind`.
  */
 export function pagesOf(
   output: unknown,
   found: MapoAiProviderSearchFound | undefined,
   rules: MapoAiLinkRules,
   site?: string,
+  maxPages = DEFAULT_LIMITS.pagesPerFind,
 ): MapoAiSearchPage[] {
   const returned = new Map<string, MapoAiSearchPage>();
   for (const result of found?.results ?? []) {
@@ -351,10 +362,10 @@ export function pagesOf(
   }
   const named =
     isRecord(output) && Array.isArray(output.pages) ? output.pages : undefined;
-  if (!named) return [...returned.values()].slice(0, MAPO_AI_MAX_SEARCH_PAGES);
+  if (!named) return [...returned.values()].slice(0, maxPages);
   const pages: MapoAiSearchPage[] = [];
   for (const item of named) {
-    if (pages.length >= MAPO_AI_MAX_SEARCH_PAGES) break;
+    if (pages.length >= maxPages) break;
     if (!isRecord(item)) continue;
     const address = searchResultOf(item.url)?.url;
     const key = address ? pageKeyOf(address) : undefined;

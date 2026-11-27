@@ -417,18 +417,22 @@
         },
         "search": {
           "title": "Find on the web",
+          "queryLabel": "What to search for",
+          "queryPlaceholder": "Search the web: Piano City Milano",
           "siteLabel": "Only on this site",
           "sitePlaceholder": "Only on this site (optional): example.org",
           "find": "Find",
           "cancel": "Cancel",
-          "hint": "The AI searches the web from this record's values and your instructions, which go to the provider. Every search has a cost.",
+          "hint": "The AI searches the web for your words, with this record's values and your instructions, which go to the provider. Every search has a cost.",
           "searching": "The AI is searching…",
           "refused": "The AI did not search: {text}",
           "searched": "Searched: {queries}",
           "none": "No page about this record.",
           "tick": "Use {name}",
           "add": "Add to the links ({count})",
-          "nothing": "Nothing to search for: fill a field such as the title, or write a hint in the instructions."
+          "preview": "Preview",
+          "previewOf": "Preview of {name}",
+          "nothing": "Nothing to search for: write what to search for, or fill a field such as the title."
         },
         "readDetails": {
           "scanned": "A scan: no text to read.",

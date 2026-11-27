@@ -417,18 +417,22 @@
         },
         "search": {
           "title": "Trova sul web",
+          "queryLabel": "Cosa cercare",
+          "queryPlaceholder": "Cerca sul web: Piano City Milano",
           "siteLabel": "Solo in questo sito",
           "sitePlaceholder": "Solo in questo sito (facoltativo): esempio.it",
           "find": "Trova",
           "cancel": "Annulla",
-          "hint": "L'AI cerca sul web partendo dai valori di questo record e dalle tue istruzioni, che vanno al provider. Ogni ricerca ha un costo.",
+          "hint": "L'AI cerca sul web le tue parole, con i valori di questo record e le tue istruzioni, che vanno al provider. Ogni ricerca ha un costo.",
           "searching": "L'AI sta cercando…",
           "refused": "L'AI non ha cercato: {text}",
           "searched": "Ha cercato: {queries}",
           "none": "Nessuna pagina su questo record.",
           "tick": "Usa {name}",
           "add": "Aggiungi ai link ({count})",
-          "nothing": "Niente da cercare: compila un campo come il titolo, o scrivi un indizio nelle istruzioni."
+          "preview": "Anteprima",
+          "previewOf": "Anteprima di {name}",
+          "nothing": "Niente da cercare: scrivi cosa cercare, o compila un campo come il titolo."
         },
         "readDetails": {
           "scanned": "Una scansione: nessun testo da leggere.",

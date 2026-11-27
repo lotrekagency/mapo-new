@@ -813,9 +813,9 @@ Finds the pages of a record on the web through the gateway's `search`, for a pag
 
 **Returns:** `MapoAiSearch`:
 
-| Member | Type                                                                                                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `find` | `(request: MapoAiSearchRequest, options?: { signal?: AbortSignal }) => Promise<MapoAiSearchResponse>` | Posts the request and resolves with `status: "found"` and the `pages` (`url`, `title?`, `date?`, `why?`, at most eight) and `queries`, or `refused` with the model's `refusal`; both with `provider`, `prompt` and `usage` (`searches`). It rejects with the error of the call (403 with `data.reason` `search-off` or `no-search`, 422 with nothing to search for, 429 past `findsPerUserPerMinute`), and with `MapoAiSearchAnswerError` for an answer it cannot read. |
+| Member | Type                                                                                                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `find` | `(request: MapoAiSearchRequest, options?: { signal?: AbortSignal }) => Promise<MapoAiSearchResponse>` | Posts the request and resolves with `status: "found"` and the `pages` (`url`, `title?`, `date?`, `why?`, at most `limits.pagesPerFind`) and `queries`, or `refused` with the model's `refusal`; both with `provider`, `prompt` and `usage` (`searches`). It rejects with the error of the call (403 with `data.reason` `search-off` or `no-search`, 422 with nothing to search for, 429 past `findsPerUserPerMinute`), and with `MapoAiSearchAnswerError` for an answer it cannot read. |
 
 ### `mapoAiSearchRequest()`
 
@@ -825,17 +825,18 @@ mapoAiSearchRequest(input: MapoAiSearchInput): MapoAiSearchRequest
 
 The body of `search` for a form, as `run`'s is built: the entity with the form's descriptors (`mapoAiFieldsSchema()`) and the backend's schema, and the record's plain values (texts cut to 2,000 characters, numbers, booleans, objects of them; lists stay out). The gateway keeps, of these, only what the AI may see.
 
-| Input          | Type                              | Description                                                |
-| -------------- | --------------------------------- | ---------------------------------------------------------- |
-| `fields`       | `AnyFieldDescriptor[]`            | The form's descriptors, the sidebar's included             |
-| `schema`       | `JSONSchema`                      | The backend's schema of the record, when the page has it   |
-| `record`       | `unknown`                         | The form's values, as it holds them now                    |
-| `entity`       | `MapoAiFillEntity`                | `label`, `description`, `model`, `exclude`                 |
-| `existing`     | `boolean`                         | The record exists: the gateway asks `change_` on its model |
-| `language`     | `string`                          | The language the record is written in                      |
-| `instructions` | `string`                          | The operator's hint, trimmed                               |
-| `site`         | `string`                          | Only this site, by its host                                |
-| `provider`     | `{ id?: string; model?: string }` | Among those `status` lists with `search: true`             |
+| Input          | Type                              | Description                                                 |
+| -------------- | --------------------------------- | ----------------------------------------------------------- |
+| `fields`       | `AnyFieldDescriptor[]`            | The form's descriptors, the sidebar's included              |
+| `schema`       | `JSONSchema`                      | The backend's schema of the record, when the page has it    |
+| `record`       | `unknown`                         | The form's values, as it holds them now                     |
+| `entity`       | `MapoAiFillEntity`                | `label`, `description`, `model`, `exclude`                  |
+| `existing`     | `boolean`                         | The record exists: the gateway asks `change_` on its model  |
+| `language`     | `string`                          | The language the record is written in                       |
+| `query`        | `string`                          | The words to search for, on one line, cut to 300 characters |
+| `instructions` | `string`                          | The operator's hint, trimmed                                |
+| `site`         | `string`                          | Only this site, by its host                                 |
+| `provider`     | `{ id?: string; model?: string }` | Among those `status` lists with `search: true`              |
 
 ---
 

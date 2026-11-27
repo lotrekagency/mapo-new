@@ -567,6 +567,25 @@ describe("the mock's web search", () => {
     expect(answer.search?.results).toHaveLength(2);
   });
 
+  it("finds the fixture a search's words name, outside the record", async () => {
+    const provider = await mockWithFixture();
+    const asked = mockRequest({ maxSearches: 5 });
+    const request: MapoAiProviderRequest = {
+      ...asked,
+      parts: [{ kind: "text", text: "Title: Autumn festival" }],
+      prompt: {
+        ...asked.prompt,
+        input:
+          'Search for these words first: "Autumn festival #mock:fixture=festival".\n\nTitle: Autumn festival',
+      },
+    };
+
+    const answer = await provider.run(request);
+
+    expect(answer).toMatchObject({ status: "answered", output: PAGES });
+    expect(answer.search?.results).toHaveLength(2);
+  });
+
   it("keeps to the call's sites and cap", async () => {
     const provider = await mockWithFixture();
 

@@ -5,7 +5,8 @@
  * 1. a failure on command: a mark in the source, such as `#mock:refusal`;
  * 2. a fixture: an answer written by hand for a source, which the app
  *    registers with `registerMapoAiMockFixtures()`; the source names it
- *    (`#mock:fixture=<name>`) or has its very text;
+ *    (`#mock:fixture=<name>`) or has its very text; a search's words name
+ *    it too;
  * 3. simple rules: each line "Label: value" whose label is a field's fills
  *    that field, quoting the line.
  * It searches the web as the cloud providers do, without a network: a
@@ -144,7 +145,12 @@ export const mockProvider: MapoAiProvider = {
 async function runMock(
   request: MapoAiProviderRequest,
 ): Promise<MapoAiProviderAnswer> {
-  const text = request.parts.map((part) => part.text).join("\n\n");
+  // A search's input holds the record and the words the operator searches
+  // for: a mark in either chooses.
+  const text =
+    request.task === "search"
+      ? request.prompt.input
+      : request.parts.map((part) => part.text).join("\n\n");
   const marks = marksIn(text);
 
   if (marks.has("timeout")) return untilAborted(request.signal);

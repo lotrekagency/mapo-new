@@ -261,6 +261,18 @@ export type MapoAiMagicFillSearchState =
   | "failed";
 
 /**
+ * A page Find proposes, read for its preview by the link reader: no AI, no
+ * cost. Its states are a link's; added to the links, it is not read again.
+ */
+export interface MapoAiMagicFillPagePreview extends Omit<
+  MapoAiMagicFillLink,
+  "id" | "parts" | "media"
+> {
+  /** For `read`: the first characters of its text, as the AI would get it. */
+  excerpt?: string;
+}
+
+/**
  * Find, in Magic Fill's panel: the model of the chosen provider searches
  * the web for the record's pages through the gateway's `search`; the
  * operator ticks the right ones, none at first, and they become links,
@@ -275,6 +287,12 @@ export interface MapoAiMagicFillSearch {
    * and the record can be edited.
    */
   offered: ComputedRef<boolean>;
+  /**
+   * The words the operator searches for (`Piano City Milano`); empty to
+   * search from the record's values and the instructions. Never kept in a
+   * draft.
+   */
+  query: Ref<string>;
   /** Only this site, as the operator writes it (`festival.example`); empty for the whole web. */
   site: Ref<string>;
   state: Readonly<Ref<MapoAiMagicFillSearchState>>;
@@ -286,10 +304,17 @@ export interface MapoAiMagicFillSearch {
   ticked: Readonly<Ref<readonly string[]>>;
   /** Ticks or unticks a page of the answer, by its address. */
   tick(url: string, on: boolean): void;
+  /** The previews of the answer's pages, by address. */
+  previews: Readonly<Ref<ReadonlyMap<string, MapoAiMagicFillPagePreview>>>;
   /**
-   * Asks the model for the record's pages: the form's values as they are
-   * now, the operator's instructions as a hint, the site, the chosen
-   * provider and model. Never rejects.
+   * Reads a page of the answer through `read/link` for its preview, once:
+   * the first characters of the text the AI would get. Never rejects.
+   */
+  preview(url: string): Promise<void>;
+  /**
+   * Asks the model for the record's pages: the operator's words, the
+   * form's values as they are now, the operator's instructions as a hint,
+   * the site, the chosen provider and model. Never rejects.
    */
   find(): Promise<void>;
   /** Stops a search under way. */
@@ -912,6 +937,24 @@ function magicFillState<T extends object>(
     }
   }
 
+  /** A link whose page was read already, for Find's preview: not read again. */
+  function attachReadLink(url: string, answer: MapoAiReadLinkResponse): void {
+    const isGiven = links.value.some((link) => {
+      const isSame = link.url === url;
+      const isKept = link.state === "reading" || link.state === "read";
+      return isSame && isKept;
+    });
+    if (isGiven) return;
+    const id = nextLink++;
+    const read = {
+      id,
+      url,
+      state: "reading" as const,
+      ...linkChangeOf(answer),
+    };
+    links.value = [...links.value, read];
+  }
+
   function detachLink(id: number): void {
     pageReaders.get(id)?.abort();
     pageReaders.delete(id);
@@ -1043,12 +1086,19 @@ function magicFillState<T extends object>(
 
   // ─── Find: the record's pages on the web ──────────────────────────────────
 
+  const query = shallowRef("");
   const site = shallowRef("");
   const searchState = shallowRef<MapoAiMagicFillSearchState>("idle");
   const searchAnswer = shallowRef<MapoAiSearchResponse>();
   const searchError = shallowRef<string>();
   const ticked = shallowRef<readonly string[]>([]);
   let searcher: AbortController | undefined;
+  const previews = shallowRef<ReadonlyMap<string, MapoAiMagicFillPagePreview>>(
+    new Map(),
+  );
+  /** The answers of the previews read, for a page added to the links. */
+  const previewAnswers = new Map<string, MapoAiReadLinkResponse>();
+  const previewReaders = new Map<string, AbortController>();
 
   const searchOffered = computed(() => {
     const mode = status.value?.search;
@@ -1071,6 +1121,7 @@ function magicFillState<T extends object>(
     searchAnswer.value = undefined;
     searchError.value = undefined;
     ticked.value = [];
+    clearPreviews();
     try {
       // The record's description as `run` sends it: the form's fields, and
       // the backend's schema when the OPTIONS answer.
@@ -1088,6 +1139,7 @@ function magicFillState<T extends object>(
         entity: entityOf(),
         existing: detail.isNew ? !detail.isNew.value : false,
         language: detail.currentLang?.value ?? "",
+        query: query.value,
         instructions: instructions.value,
         site: site.value,
         ...(picked
@@ -1133,23 +1185,75 @@ function magicFillState<T extends object>(
       searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [];
     // In the answer's order, the model's: the most useful first.
     for (const page of pages) {
-      if (ticked.value.includes(page.url)) attachLink(page.url);
+      if (!ticked.value.includes(page.url)) continue;
+      // A page seen in its preview is the link already read.
+      const read = previewAnswers.get(page.url);
+      if (read) attachReadLink(page.url, read);
+      else attachLink(page.url);
     }
     ticked.value = [];
     searchAnswer.value = undefined;
     searchState.value = "idle";
+    clearPreviews();
   }
 
-  onScopeDispose(cancelSearch);
+  function setPreview(url: string, value: MapoAiMagicFillPagePreview): void {
+    const next = new Map(previews.value);
+    next.set(url, value);
+    previews.value = next;
+  }
+
+  async function previewPage(url: string): Promise<void> {
+    const pages =
+      searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [];
+    const isFound = pages.some((page) => page.url === url);
+    const isAsked = previews.value.has(url) && previewAnswers.has(url);
+    const isReading = previewReaders.has(url);
+    if (!isFound || isAsked || isReading) return;
+    const own = new AbortController();
+    previewReaders.set(url, own);
+    setPreview(url, { url, state: "reading" });
+    try {
+      const answer = await readMapoAiLink(
+        url,
+        { post },
+        { signal: own.signal },
+      );
+      if (previewReaders.get(url) !== own) return;
+      previewAnswers.set(url, answer);
+      setPreview(url, pagePreviewOf(url, answer));
+    } catch (error) {
+      if (previewReaders.get(url) !== own) return;
+      const isLimited = mapoAiFillErrorOf(error, t).status === 429;
+      setPreview(url, { url, state: isLimited ? "limited" : "failed" });
+    } finally {
+      if (previewReaders.get(url) === own) previewReaders.delete(url);
+    }
+  }
+
+  function clearPreviews(): void {
+    for (const reader of previewReaders.values()) reader.abort();
+    previewReaders.clear();
+    previewAnswers.clear();
+    previews.value = new Map();
+  }
+
+  onScopeDispose(() => {
+    cancelSearch();
+    clearPreviews();
+  });
 
   const search: MapoAiMagicFillSearch = {
     offered: searchOffered,
+    query,
     site,
     state: searchState,
     answer: searchAnswer,
     error: searchError,
     ticked,
     tick,
+    previews,
+    preview: previewPage,
     find,
     cancel: cancelSearch,
     addTicked,
@@ -1619,6 +1723,28 @@ function readableKey(key: string): string {
 }
 
 /** What an answer of `read/link` makes of a link of the panel. */
+/** Characters of a page's text its preview shows. */
+const PREVIEW_CHARS = 600;
+
+/** A page of Find, as its preview shows it: a link's state, and the start of its text. */
+function pagePreviewOf(
+  url: string,
+  answer: MapoAiReadLinkResponse,
+): MapoAiMagicFillPagePreview {
+  const change = linkChangeOf(answer);
+  const text = (change.parts ?? []).map((part) => part.text).join("\n\n");
+  const excerpt = text.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS);
+  // Its text and media go with the link, if the operator adds it.
+  delete change.parts;
+  delete change.media;
+  return {
+    ...change,
+    url,
+    state: change.state ?? "failed",
+    ...(change.state === "read" && excerpt ? { excerpt } : {}),
+  };
+}
+
 function linkChangeOf(
   answer: MapoAiReadLinkResponse,
 ): Partial<MapoAiMagicFillLink> {

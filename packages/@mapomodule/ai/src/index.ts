@@ -390,9 +390,10 @@ export interface MapoAiOptions {
    * process fetches or checks may hold together, each counted three times
    * its weight, the pages of a PDF `read` reads (`0` reads none), the
    * seconds the reading of one PDF may take, the web searches one call of
-   * `search` may make, and the calls of `search` one user may make in a
-   * minute (either `0` turns the search off).
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30, searchesPerCall: 5, findsPerUserPerMinute: 10 }
+   * `search` may make, the calls of `search` one user may make in a
+   * minute, and the pages one call of `search` proposes, up to 20 (any of
+   * the three `0` turns the search off).
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30, searchesPerCall: 5, findsPerUserPerMinute: 10, pagesPerFind: 8 }
    */
   limits?: Partial<MapoAiLimits>;
   /**

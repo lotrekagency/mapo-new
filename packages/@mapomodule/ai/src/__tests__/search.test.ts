@@ -254,6 +254,7 @@ describe("POST /_mapo/ai/search — when it answers", () => {
       { readers: { link: false } },
       { limits: { searchesPerCall: 0 } },
       { limits: { findsPerUserPerMinute: 0 } },
+      { limits: { pagesPerFind: 0 } },
       { web: { deny: ["*"] } },
     ];
     for (const extra of cases) {
@@ -317,7 +318,7 @@ describe("POST /_mapo/ai/search — what it finds", () => {
     expect(answer).toMatchObject({
       status: "found",
       provider: { id: "mock", model: "mock" },
-      prompt: 1,
+      prompt: 2,
       queries: ["Autumn festival 2026", "autumn festival press"],
       usage: { searches: 2 },
     });
@@ -348,6 +349,21 @@ describe("POST /_mapo/ai/search — what it finds", () => {
       { url: FESTIVAL, title: "Autumn festival", date: "2026-10-02" },
       { url: PRESS, title: "Press" },
     ]);
+  });
+
+  it("proposes at most the pages limits.pagesPerFind says", async () => {
+    withConfig({ limits: { pagesPerFind: 1 } });
+    await festival();
+
+    const answer = await json(
+      await (
+        await gateway()
+      )(searchRequest(body(RECORD))),
+    );
+
+    expect(answer.status).toBe("found");
+    if (answer.status !== "found") return;
+    expect(answer.pages.map((page) => page.url)).toEqual([FESTIVAL]);
   });
 
   it("proposes nothing when the model finds no page about the record", async () => {
@@ -463,13 +479,31 @@ describe("POST /_mapo/ai/search — what leaves the server", () => {
     expect(await auditRecords()).toEqual([]);
   });
 
-  it("needs a value or a hint to search for", async () => {
+  it("needs words, a value or a hint to search for", async () => {
     await festival();
     const handle = await gateway();
 
     expect((await handle(searchRequest(body({ api_key: "x" })))).status).toBe(
       422,
     );
+    expect(
+      (await handle(searchRequest(body({}, { query: "   " })))).status,
+    ).toBe(422);
+    const found = await json(
+      await handle(
+        searchRequest(
+          body({}, { query: "Autumn festival #mock:fixture=festival" }),
+        ),
+      ),
+    );
+    expect(found.status).toBe("found");
+    if (found.status === "found") {
+      expect(found.pages.map((page) => page.url)).toEqual([FESTIVAL, PRESS]);
+    }
+    expect(
+      (await handle(searchRequest(body(RECORD, { query: "q".repeat(301) }))))
+        .status,
+    ).toBe(400);
     expect(
       (
         await handle(
@@ -546,6 +580,7 @@ describe("the search's parts", () => {
       parts: [{ kind: "text", name: "Record", text: "Title: Autumn festival" }],
       toFind: [{ name: "Place", description: "The venue." }],
       entity: { label: "Event" },
+      query: "  Autumn festival\n 2026 ",
       operator: "On the city's site",
       site: "festival.example",
       language: "it",
@@ -554,10 +589,19 @@ describe("the search's parts", () => {
       mark: "m",
     });
 
-    expect(prompt.version).toBe(1);
-    expect(prompt.instructions).toContain("Rules (Mapo, search version 1)");
+    expect(prompt.version).toBe(2);
+    expect(prompt.instructions).toContain("Rules (Mapo, search version 2)");
     expect(prompt.instructions).toContain("at most 3 times");
     expect(prompt.instructions).toContain("at most 8");
+    expect(prompt.instructions).toContain(
+      "When the operator gives words to search for, search for them first",
+    );
+    const words =
+      '# What the operator searches for\n\nSearch for these words first: "Autumn festival 2026".';
+    expect(prompt.input).toContain(words);
+    expect(prompt.input.indexOf(words)).toBeLessThan(
+      prompt.input.indexOf("On the city's site"),
+    );
     expect(prompt.instructions).toContain('A record of "Event".');
     expect(prompt.input).toContain("On the city's site");
     expect(prompt.input).toContain("Search only the site festival.example.");
@@ -600,6 +644,7 @@ describe("the search's parts", () => {
       searches: 1,
     };
     expect(pagesOf("unreadable", many, rules)).toHaveLength(8);
+    expect(pagesOf("unreadable", many, rules, undefined, 3)).toHaveLength(3);
   });
 
   it("keeps a page the model names with a citation's utm_ parameters, at the address the search returned", () => {
@@ -649,6 +694,23 @@ describe("the search's parts", () => {
     expect(
       searchModeOf(options({ search: true, readers: { link: false } })),
     ).toBeUndefined();
+  });
+
+  it("reads the pages a search proposes, 8 by default and 20 at most", () => {
+    const warnings: string[] = [];
+    const read = (limits: Record<string, unknown>) =>
+      readRunOptions({ search: true, limits }, (message) =>
+        warnings.push(message),
+      ).limits.pagesPerFind;
+
+    expect(read({})).toBe(8);
+    expect(read({ pagesPerFind: 5 })).toBe(5);
+    expect(read({ pagesPerFind: 50 })).toBe(20);
+    expect(read({ pagesPerFind: "many" })).toBe(0);
+    expect(warnings).toEqual([
+      "mapo.ai.limits.pagesPerFind is more than 20, the most pages a search proposes, so it is 20.",
+      "mapo.ai.limits.pagesPerFind is not a whole number from 0, so it is 0.",
+    ]);
   });
 
   it("warns about a search option it cannot read, and keeps it off", () => {

@@ -13,6 +13,7 @@
  * Pure.
  */
 
+import { MAPO_AI_MAX_SEARCH_PAGES } from "../../shared/gateway";
 import type { MapoAiLimits } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
 import {
@@ -271,6 +272,7 @@ export const DEFAULT_LIMITS: Readonly<MapoAiLimits> = Object.freeze({
   pdfSeconds: 30,
   searchesPerCall: 5,
   findsPerUserPerMinute: 10,
+  pagesPerFind: 8,
 });
 /** Days an audit record is kept, unless `mapo.ai.audit.retentionDays` says otherwise. */
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -948,7 +950,7 @@ function limitsOf(
   const names = Object.keys(DEFAULT_LIMITS) as (keyof MapoAiLimits)[];
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory?, maxPdfPages?, pdfSeconds?, searchesPerCall?, findsPerUserPerMinute? }, so every limit is 0: run takes no call, read no file, read/link no page, no medium is given or fetched, no PDF is read, and nothing is searched.",
+      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory?, maxPdfPages?, pdfSeconds?, searchesPerCall?, findsPerUserPerMinute?, pagesPerFind? }, so every limit is 0: run takes no call, read no file, read/link no page, no medium is given or fetched, no PDF is read, and nothing is searched.",
     );
     for (const name of names) limits[name] = 0;
     return limits;
@@ -966,6 +968,12 @@ function limitsOf(
     // A limit that cannot be read is the narrowest, never the default.
     warn(`mapo.ai.limits.${name} is not a whole number from 0, so it is 0.`);
     limits[name] = 0;
+  }
+  if (limits.pagesPerFind > MAPO_AI_MAX_SEARCH_PAGES) {
+    warn(
+      `mapo.ai.limits.pagesPerFind is more than ${MAPO_AI_MAX_SEARCH_PAGES}, the most pages a search proposes, so it is ${MAPO_AI_MAX_SEARCH_PAGES}.`,
+    );
+    limits.pagesPerFind = MAPO_AI_MAX_SEARCH_PAGES;
   }
   return limits;
 }

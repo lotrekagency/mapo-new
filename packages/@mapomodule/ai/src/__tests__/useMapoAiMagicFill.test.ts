@@ -1699,12 +1699,14 @@ describe("useMapoAiMagicFill — Find", () => {
     const { calls, form, magic } = await searching();
     form.model.value = { title: "Autumn festival", seo: { title: "" } };
     magic.instructions.value = "  The 2026 edition  ";
+    magic.search.query.value = "  Autumn festival  Milano ";
     magic.search.site.value = " festival.example ";
 
     await magic.search.find();
 
     const request = calls.find((call) => call.path === "/_mapo/ai/search");
     expect(request?.options.body).toMatchObject({
+      query: "Autumn festival Milano",
       entity: {
         label: "Article",
         model: "article",
@@ -1743,6 +1745,71 @@ describe("useMapoAiMagicFill — Find", () => {
     ).toEqual([FESTIVAL, PRESS]);
     expect(magic.search.state.value).toBe("idle");
     expect(magic.search.answer.value).toBeUndefined();
+  });
+
+  it("previews a page of the answer once, by the link reader, and adds it to the links without reading it again", async () => {
+    const text = `Autumn festival. ${"Concerts in the park. ".repeat(40)}`;
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => ({
+        status: "read",
+        reader: "html",
+        url: FESTIVAL,
+        parts: [{ kind: "text", name: FESTIVAL, text }],
+      }),
+    });
+    await magic.search.find();
+    const reads = () =>
+      calls.filter((call) => call.path === "/_mapo/ai/read/link").length;
+
+    await magic.search.preview(FESTIVAL);
+    await magic.search.preview(FESTIVAL);
+    await magic.search.preview("https://not-found.example/");
+
+    const seen = magic.search.previews.value.get(FESTIVAL);
+    expect(reads()).toBe(1);
+    expect(seen).toMatchObject({ state: "read", chars: text.length });
+    expect(seen?.excerpt).toBe(text.replace(/\s+/g, " ").trim().slice(0, 600));
+    expect(magic.search.previews.value.has("https://not-found.example/")).toBe(
+      false,
+    );
+
+    magic.search.tick(FESTIVAL, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(reads()).toBe(1);
+    expect(magic.links.value).toMatchObject([
+      { url: FESTIVAL, state: "read", chars: text.length },
+    ]);
+    expect(magic.links.value[0]?.parts?.[0]?.text).toBe(text);
+    expect(magic.search.previews.value.size).toBe(0);
+  });
+
+  it("previews again a page whose reading failed, and forgets the previews at a new search", async () => {
+    let fails = true;
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => {
+        if (fails) throw fetchError(429);
+        return { status: "empty", reader: "html" };
+      },
+    });
+    await magic.search.find();
+
+    await magic.search.preview(PRESS);
+    expect(magic.search.previews.value.get(PRESS)).toMatchObject({
+      state: "limited",
+    });
+    fails = false;
+    await magic.search.preview(PRESS);
+    expect(magic.search.previews.value.get(PRESS)).toMatchObject({
+      state: "empty",
+    });
+    expect(
+      calls.filter((call) => call.path === "/_mapo/ai/read/link"),
+    ).toHaveLength(2);
+
+    await magic.search.find();
+    expect(magic.search.previews.value.size).toBe(0);
   });
 
   it("says why a search failed, nothing to search for in words of its own, and asks status again after a refusal", async () => {
