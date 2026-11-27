@@ -269,6 +269,28 @@ describe("GET /_mapo/ai/status", () => {
     ).toEqual({ media: false, mediaFiles: false });
   });
 
+  it("says where search finds a record's pages, only when the app turns it on and links are on", async () => {
+    const search = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, secret: SECRET, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return body.search;
+    };
+
+    expect(await search({})).toBeUndefined();
+    expect(await search({ search: true })).toBe("all");
+    expect(await search({ search: "pages" })).toBe("pages");
+    expect(
+      await search({ search: true, readers: { link: false } }),
+    ).toBeUndefined();
+    expect(
+      await search({ search: true, limits: { searchesPerCall: 0 } }),
+    ).toBeUndefined();
+  });
+
   it("lists the providers the app enables, with their models and the defaults", async () => {
     runtime.config.mapoAi = {
       secret: SECRET,
@@ -285,7 +307,12 @@ describe("GET /_mapo/ai/status", () => {
       allowed: true,
       admin: false,
       providers: [
-        { id: "mock", label: "Mock", models: ["mock", "mock-large"] },
+        {
+          id: "mock",
+          label: "Mock",
+          models: ["mock", "mock-large"],
+          search: true,
+        },
       ],
       default: {
         provider: "mock",

@@ -13,7 +13,7 @@ In both, the model only proposes: the operator reviews every value before anythi
 
 Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and puts a source's media into the app's media library only when the operator applies them, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
 
-What comes next is in [Next and nice to have](#next-and-nice-to-have): web search and the import of several records, in an order decided with web search.
+The web search of a record's pages (`search`, [Searching the web](#searching-the-web)) is being built. What comes next is in [Next and nice to have](#next-and-nice-to-have): the import of several records.
 
 ## How a value travels
 
@@ -668,6 +668,46 @@ Links are on wherever `mapo.ai` is, as every reader is: an operator expects to g
 - **`allow` opens a host whole**: its addresses are no longer checked, so it is for hosts the app owns; a wildcard opens every name under it.
 - **The page's address goes to the provider** with the text, query included: a link with a token in it gives the token to the AI's provider too.
 
+## Searching the web
+
+`POST /_mapo/ai/search` finds the pages of a record on the web with the web search of the provider the operator uses. The model writes its queries and proposes pages; the operator picks them, and the browser reads them as links (`read/link`), so the pages Magic Fill extracts from are read by Mapo, and every quote is verified on the text it read, with OpenAI as with Anthropic.
+
+| File                                       | Role                                                                                                                                     |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/providers/search.ts`   | What the providers share: the sites a search tool is told, the pages and queries read as outside data, whether a provider searches       |
+| `src/runtime/server/search/request.ts`     | The body, read with zod: the entity as `run` reads it, the form's values as an object of keys                                            |
+| `src/runtime/server/search/record.ts`      | The record the search starts from: the simple values of the fields the AI may see, cut, and the fields still empty; pure                 |
+| `src/runtime/server/search/search.ts`      | The operation: the switch, the provider, the permission, the site, the limit, the record, the hooks, the call, the audit, the pages kept |
+| `src/runtime/server/search/nitro.ts`       | The wiring: the user's policy with the admins' settings, the audit, a limit of its own, the `mapo-ai:source` hooks                       |
+| `src/runtime/server/routes/search.post.ts` | The route: the session, the body, `Retry-After`                                                                                          |
+| `src/runtime/server/prompts/base.ts`       | `searchRules()`, with their own version (`MAPO_AI_SEARCH_PROMPT_VERSION`), so a change never shows in the audit of `fill` and `extract`  |
+
+### Why the provider searches, and why in two steps
+
+The model finds pages with its provider's search, and Mapo reads them. Mapo could have searched through a search API the app chooses (Brave, SearXNG), which works with every provider, local ones included, but every app would need one more contract and key; the providers already have a search, and the model writes better queries than a record's title. One call could also search, read and fill at once, but OpenAI gives back only the addresses of the pages it read, never their text, so its values could not be verified; and a page about a namesake passes any check of the quotes. In two steps the operator picks the pages, Mapo reads them, and the verification is the one of any link.
+
+### What the model gets, and what it cannot do
+
+- **The record**: the values of the fields the entity model keeps (`buildAiEntity()` through `compiledOf()`, so secrets and exclusions are out before a value is read), simple ones only, read through own properties, as one part named `Record`. The `mapo-ai:source` hooks see it with `task: "search"` and can take a value out: it is the first time a record's values leave the server, and the barrier is the same as for a source.
+- **The fields still to find**, by name and description; the operator's hint; the site.
+- **Only the search's rules**: the app's instructions, the admins' and the `mapo-ai:prompt` hooks are written for filling a form, so they stay out, and a prompt hook that switches on `task` never sees a value it does not know.
+- **One tool**, the provider's web search, capped (`searchesPerCall`) and told the sites: only the operator's, or never the hosts of `web.deny`. The provider fetches the pages on its own servers, so the link guard of the gateway does not apply to the search; it applies when the operator's pages are read.
+
+### What the gateway keeps of the answer
+
+A page counts only when the provider's search returned it (`MapoAiProviderSearchFound`, read from the provider's data): an address the model writes of its own is dropped, so a hidden instruction in a page cannot add a page of its choice. The pages kept are those the link reader would read (`refusalOf()`), on the site when there is one, each once, eight at most, in the model's order; the title and the date are the search's, the reason is the model's, cut and shown as text. An answer that names no list (a JSON that cannot be read, a turn Anthropic paused) gives the search's own pages without a reason, rather than nothing.
+
+### On, off, and what it costs
+
+`mapo.ai.search` is `false` by default: `true` for every Magic Fill, `"pages"` for the pages that ask for it. The admins turn it off and back, never on. It is off with links off, since the pages could not be read, and with either of its limits at `0`. Each call counts against `findsPerUserPerMinute`, apart from `run`'s limit, and is audited with `task: "search"` and `usage.searches`, never a query or a page; the usage prices the searches where the app gives `search` in a model's price.
+
+### Strengths and weaknesses
+
+- The model has a tool for the first time, one that only reads the web, on the provider's servers: a page found can steer the model's choices, never an action, and never a page the search did not return.
+- The record's values reach the provider's search engine through the queries: the `mapo-ai:source` hook is the barrier, and the option is off by default.
+- The local models do not search.
+- The answer's JSON is read from the text: neither provider documents its structured outputs with its search, and a probe with real keys will say whether they go together.
+
 ## Finding a source's media
 
 `read` and `read/link` give, with a source's text, the media it refers to: what its reader found (a page's images, videos and sounds) and the addresses of its text that point to a medium. They are found, never fetched: a reading calls no other address. `media` fetches one later, for its ticket, and `media/check` takes a file of the operator's; both check and clean it before the browser gets it.
@@ -1254,7 +1294,7 @@ This page, for people who work on Mapo, follows every change to the source. At t
 
 In this order:
 
-1. **Web search**: the operator searches the web from the panel, through a search API the app chooses, picks the results, and each page is read by `read/link`; so the model keeps no tool, every quote is verified on the text the gateway read, and every provider can do it, the local ones too. The providers' own search (OpenAI's, Anthropic's) is the alternative, with less code but for two providers only, a tool in the model's hands and no text to verify the quotes on. Its place in the plan is decided with it.
+1. **Web search in Magic Fill**: the gateway's half is in place ([Searching the web](#searching-the-web)); the panel's comes next.
 2. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
 
 ### Nice to have
@@ -1263,6 +1303,8 @@ Ideas with no place in the plan yet:
 
 - Read month names and dates in words in the source's language, with `Intl`.
 - Links: a switch for the AI's admins, which can only turn them off; ranges of addresses in `allow` (`10.20.0.0/16`); a hook that refuses a link before it is fetched, by user; the page's title in the panel's list; Mapo's fetcher through the server's proxy (`HTTP_PROXY`).
+- Web search for local models: Ollama has a web search of its own, with the key of an ollama.com account; an OpenAI-compatible server has none.
+- Web search through a search API the app chooses (Brave, SearXNG), as an alternative to the providers' own, for every provider.
 - Transcribe scans and images: a model that reads images writes their text, which `run` then reads as any other; today a scan's pages are counted and left out, and an app registers a reader of its own (R209).
 - Keep a relation's records for the page's life, instead of asking at each Extract; and an option for how many records a relation lists for the AI.
 - Pick a record among the candidates in the preview, not only on the field's mark; and search a name again with words the operator writes.

@@ -18,6 +18,7 @@ import type {
   MapoAiRefusalReason,
   MapoAiRunRequest,
 } from "../../shared/gateway";
+import { providerSearches } from "../providers/search";
 import type { MapoAiProvider } from "../providers/types";
 import type { MapoAiRunOptions } from "./options";
 
@@ -201,13 +202,14 @@ export function chooseProvider(
   return { usable, model };
 }
 
-/** The usable providers as `status` lists them. */
+/** The usable providers as `status` lists them, with those that search said. */
 export function providerStatuses(policy: MapoAiPolicy): MapoAiProviderStatus[] {
   return policy.providers.map(({ provider, models, key }) => ({
     id: provider.id,
     ...(provider.label ? { label: provider.label } : {}),
     models: [...models],
     ...(key ? { key: structuredClone(key) } : {}),
+    ...(providerSearches(provider) ? { search: true as const } : {}),
   }));
 }
 

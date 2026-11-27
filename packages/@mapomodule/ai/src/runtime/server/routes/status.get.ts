@@ -9,6 +9,7 @@ import {
   mapoAiMediaFolder,
 } from "../media/nitro";
 import { mapoAiReaderStatuses } from "../readers/nitro";
+import { mapoAiSearchMode } from "../search/nitro";
 import { mapoAiPreference, mapoAiUserPolicy } from "../run/nitro";
 import { providerStatuses } from "../run/policy";
 import { mapoAiStorageState } from "../storage/nitro";
@@ -19,9 +20,9 @@ import { mapoAiStorageState } from "../storage/nitro";
  * call with a key, where their key comes from (never the key); the
  * defaults, the limits, the formats `read` takes, whether `read/link`
  * reads the pages of links, whether sources give their media and `media`
- * fetches them, whether `media/check` checks the operator's files, and the
- * folder of the media library Magic Fill uploads into at first; to the
- * AI's admins
+ * fetches them, whether `media/check` checks the operator's files, the
+ * folder of the media library Magic Fill uploads into at first, and where
+ * `search` finds a record's pages on the web; to the AI's admins
  * also the state of its storage. Like every route of the gateway it
  * answers 401 without a session, and 503 when the admins' keys are stored
  * and cannot be read.
@@ -55,5 +56,7 @@ export default defineEventHandler(async (event): Promise<MapoAiStatus> => {
   status.media = mapoAiMediaAreOn(event);
   status.mediaFiles = mapoAiMediaFilesAreOn(event);
   status.mediaFolder = mapoAiMediaFolder(event);
+  const search = mapoAiSearchMode(policy);
+  if (search) status.search = search;
   return status;
 });

@@ -105,6 +105,49 @@ describe("the cost of a call", () => {
     expect(cost).toBe(0.6 + 0.06 + 0.25 + 1);
   });
 
+  it("prices the web searches by the thousand where the app gives their price, and counts them all", () => {
+    const prices = {
+      currency: "USD",
+      providers: {
+        anthropic: {
+          priced: { input: 2, output: 10, search: 10 },
+          unpriced: { input: 2, output: 10 },
+        },
+      },
+    };
+    const usage = { inputTokens: 0, outputTokens: 0, searches: 3 };
+
+    expect(costOf("anthropic", "priced", usage, prices)).toBe(0.03);
+    expect(costOf("anthropic", "unpriced", usage, prices)).toBe(0);
+
+    const report = usageReport(
+      [
+        {
+          v: 1,
+          at: "2026-11-27T10:00:00.000Z",
+          user: { id: "1" },
+          task: "search",
+          entities: [{ label: "Event" }],
+          provider: { id: "anthropic", model: "priced" },
+          prompt: 1,
+          usage: { inputTokens: 1000, outputTokens: 100, searches: 3 },
+          outcome: "answered",
+          durationMs: 10,
+        },
+      ],
+      {
+        days: 1,
+        from: "2026-11-27",
+        to: "2026-11-27",
+        prices,
+        byUser: false,
+        truncated: false,
+      },
+    );
+    expect(report.totals).toMatchObject({ calls: 1, searches: 3 });
+    expect(report.recent[0]).toMatchObject({ task: "search" });
+  });
+
   it("prices the cache's tokens as the prompt's when the app gives no price for them", () => {
     expect(
       costOf(
@@ -165,6 +208,7 @@ describe("the usage of a period", () => {
       // failed Haiku call priced at 0; Opus unpriced.
       cost: 0.00224,
       unpricedCalls: 1,
+      searches: 0,
     });
   });
 

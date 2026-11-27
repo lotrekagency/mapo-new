@@ -322,7 +322,7 @@ async function askPromptHooks(
  * Runs the app's `mapo-ai:source` hooks on a copy of the parts: what they
  * leave, as outside data, which `run.ts` reads.
  */
-async function askSourceHooks(
+export async function askSourceHooks(
   event: H3Event,
   facts: Omit<MapoAiSourceContext, "event">,
 ): Promise<unknown> {

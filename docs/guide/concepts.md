@@ -19,17 +19,17 @@ export default defineNuxtConfig({
 
 ## The packages
 
-| Package             | Role                                                                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mapomodule`        | Meta-module. Reads `mapo` and installs the packages below: `@mapomodule/mcp` only in development, `@mapomodule/ai` only with `mapo.ai`.                                              |
-| `@mapomodule/core`  | Service layer: `$mapoFetch` with 401/403 handling, `useCrud`, `useMapoAuth`, the `auth`, `permissions` and `roles` route middleware.                                                 |
-| `@mapomodule/store` | Pinia stores: `useAuthStore`, `useSnackStore`, `useConfirmStore`, `useSidebarStore`, plus `usePermissions`.                                                                          |
-| `@mapomodule/uikit` | The admin shell (layouts, sidebar, topbar, login), `MapoList`, `MapoDetail`, the media manager, the menu manager, theming, MapoOverride.                                             |
-| `@mapomodule/form`  | The form engine: `FieldDescriptor[]`, the field registry, `MapoForm`, `useMapoForm()`, the JSON Schema bridge.                                                                       |
-| `@mapomodule/i18n`  | A wrapper around `@nuxtjs/i18n` with Mapo's English and Italian catalogs and `useMapoT()`.                                                                                           |
-| `@mapomodule/utils` | Plain TypeScript helpers (`deepMerge`, `objectDiff`, `slugify`, …). Not a Nuxt module, not auto-imported.                                                                            |
-| `@mapomodule/mcp`   | A development-only MCP server that gives AI assistants Mapo's docs, real component APIs and your app's configuration.                                                                |
-| `@mapomodule/ai`    | Experimental, opt-in AI-assisted entry: the gateway (`/_mapo/ai/*`), providers, keys, readers, sources' media, settings, Magic Fill on every `MapoDetail` (with the sources' media). |
+| Package             | Role                                                                                                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mapomodule`        | Meta-module. Reads `mapo` and installs the packages below: `@mapomodule/mcp` only in development, `@mapomodule/ai` only with `mapo.ai`.                                                                                 |
+| `@mapomodule/core`  | Service layer: `$mapoFetch` with 401/403 handling, `useCrud`, `useMapoAuth`, the `auth`, `permissions` and `roles` route middleware.                                                                                    |
+| `@mapomodule/store` | Pinia stores: `useAuthStore`, `useSnackStore`, `useConfirmStore`, `useSidebarStore`, plus `usePermissions`.                                                                                                             |
+| `@mapomodule/uikit` | The admin shell (layouts, sidebar, topbar, login), `MapoList`, `MapoDetail`, the media manager, the menu manager, theming, MapoOverride.                                                                                |
+| `@mapomodule/form`  | The form engine: `FieldDescriptor[]`, the field registry, `MapoForm`, `useMapoForm()`, the JSON Schema bridge.                                                                                                          |
+| `@mapomodule/i18n`  | A wrapper around `@nuxtjs/i18n` with Mapo's English and Italian catalogs and `useMapoT()`.                                                                                                                              |
+| `@mapomodule/utils` | Plain TypeScript helpers (`deepMerge`, `objectDiff`, `slugify`, …). Not a Nuxt module, not auto-imported.                                                                                                               |
+| `@mapomodule/mcp`   | A development-only MCP server that gives AI assistants Mapo's docs, real component APIs and your app's configuration.                                                                                                   |
+| `@mapomodule/ai`    | Experimental, opt-in AI-assisted entry: the gateway (`/_mapo/ai/*`), providers, keys, readers, sources' media, a record's pages found on the web, settings, Magic Fill on every `MapoDetail` (with the sources' media). |
 
 Backend integrations ship as separate packages. The Camomilla CMS one is [`@mapomodule/mapo-integrations-camomilla`](/modules/camomilla); any other backend gets [its own small integration](/modules/integrations-howto).
 

@@ -434,6 +434,13 @@ export default defineNuxtModule<MapoAiOptions>({
       method: "post",
       handler: resolver.resolve("./runtime/server/routes/run.post"),
     });
+    // The pages of a record on the web, found with a provider's web search:
+    // off unless the app turns it on (`mapo.ai.search`).
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/search`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/search.post"),
+    });
     // What a call would send, for "What I send to the AI": it calls nothing.
     addServerHandler({
       route: `${MAPO_AI_GATEWAY_PATH}/run/preview`,

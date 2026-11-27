@@ -41,10 +41,13 @@ const RUN_DEFAULTS = {
     mediaMemory: 256 * 1024 * 1024,
     maxPdfPages: 500,
     pdfSeconds: 30,
+    searchesPerCall: 5,
+    findsPerUserPerMinute: 10,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },
   mediaFolder: null,
+  search: false,
 };
 
 /** What the mocked `@nuxt/kit` collects from the module's setup. */
@@ -323,6 +326,11 @@ describe("the module", () => {
         route: "/_mapo/ai/run",
         method: "post",
         handler: "resolved:./runtime/server/routes/run.post",
+      },
+      {
+        route: "/_mapo/ai/search",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/search.post",
       },
       {
         route: "/_mapo/ai/run/preview",

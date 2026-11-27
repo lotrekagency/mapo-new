@@ -240,9 +240,11 @@ function limitsOf(value: unknown): MapoAiLimits | undefined {
     mediaPerSource: countOf(value.mediaPerSource) ?? 0,
     mediaPerUserPerMinute: countOf(value.mediaPerUserPerMinute) ?? 0,
     mediaMemory: countOf(value.mediaMemory) ?? 0,
-    // A gateway that does not say reads no PDF.
+    // A gateway that does not say reads no PDF, and searches nothing.
     maxPdfPages: countOf(value.maxPdfPages) ?? 0,
     pdfSeconds: countOf(value.pdfSeconds) ?? 0,
+    searchesPerCall: countOf(value.searchesPerCall) ?? 0,
+    findsPerUserPerMinute: countOf(value.findsPerUserPerMinute) ?? 0,
   };
 }
 

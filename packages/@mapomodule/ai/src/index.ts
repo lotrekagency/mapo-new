@@ -49,6 +49,10 @@ export type {
   MapoAiRunRequest,
   MapoAiRunResponse,
   MapoAiSavedToken,
+  MapoAiSearchMode,
+  MapoAiSearchPage,
+  MapoAiSearchRequest,
+  MapoAiSearchResponse,
   MapoAiSecretState,
   MapoAiSettingsAnswer,
   MapoAiSettingsInput,
@@ -377,9 +381,11 @@ export interface MapoAiOptions {
    * at most (`0` gives none), the media one user may have the gateway fetch
    * or check in a minute (`0` none), the bytes the media a server
    * process fetches or checks may hold together, each counted three times
-   * its weight, the pages of a PDF `read` reads (`0` reads none), and the
-   * seconds the reading of one PDF may take.
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30 }
+   * its weight, the pages of a PDF `read` reads (`0` reads none), the
+   * seconds the reading of one PDF may take, the web searches one call of
+   * `search` may make, and the calls of `search` one user may make in a
+   * minute (either `0` turns the search off).
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30, searchesPerCall: 5, findsPerUserPerMinute: 10 }
    */
   limits?: Partial<MapoAiLimits>;
   /**
@@ -401,9 +407,10 @@ export interface MapoAiOptions {
    * settings page: by provider id, then model id, the price of a million
    * tokens of the prompt (`input`), of the answer with its reasoning
    * (`output`), and of the prompt's tokens read from or written to the
-   * provider's cache (`cacheRead`, `cacheWrite`, as `input` unless set).
-   * Mapo keeps no price list: a model the app does not price shows its
-   * tokens only.
+   * provider's cache (`cacheRead`, `cacheWrite`, as `input` unless set),
+   * and the price of a thousand web searches (`search`), without which the
+   * searches are counted but not in the cost. Mapo keeps no price list: a
+   * model the app does not price shows its tokens only.
    * @default { currency: "USD", providers: {} }
    * @example { currency: "USD", providers: { openai: { "gpt-6.1-sol": { input: 2, output: 10, cacheRead: 0.1 } } } }
    */
@@ -411,6 +418,21 @@ export interface MapoAiOptions {
     currency?: string;
     providers: Record<string, Record<string, MapoAiModelPrice>>;
   };
+  /**
+   * The web search of Magic Fill (`search`): the model of a provider that
+   * searches (`openai`, `anthropic`, the mock, an app's that declares it)
+   * finds a record's pages with the provider's own web search, sending the
+   * provider the values of the fields the AI may see; the operator picks
+   * pages, which are read as links. Every search is billed by the
+   * provider. `false` leaves it off; `true` turns it on in every Magic
+   * Fill; `"pages"` only on the pages that ask for it with
+   * `definePageMeta({ magicFill: { search: true } })`. The AI's admins may
+   * turn it off for everyone. It is off with links off too.
+   * `NUXT_MAPO_AI_SEARCH` changes it at runtime.
+   * @default false
+   * @example "pages"
+   */
+  search?: boolean | "pages";
   /**
    * The AI settings page, which the module adds when the app has no page on
    * its path: each user picks their provider and model, sees the key in

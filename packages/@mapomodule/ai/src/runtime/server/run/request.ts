@@ -47,7 +47,8 @@ const CHOICE = z.strictObject({
   label: z.string().max(500),
 });
 
-const ENTITY = z.strictObject({
+/** An entity of a request, as `run` and `search` read it. */
+export const ENTITY = z.strictObject({
   schema: SCHEMA.optional(),
   fields: SCHEMA.optional(),
   exclude: z.array(z.string().max(300)).max(500).optional(),

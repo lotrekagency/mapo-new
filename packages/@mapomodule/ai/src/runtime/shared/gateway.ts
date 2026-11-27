@@ -105,7 +105,19 @@ export interface MapoAiStatus {
    * The operator picks another for a session.
    */
   mediaFolder?: number | null;
+  /**
+   * Whether `search` finds a record's pages on the web: `all` on every
+   * Magic Fill, `pages` only on the pages that ask for it
+   * (`definePageMeta({ magicFill: { search: true } })`). Absent when it
+   * is off: the app leaves it off (`mapo.ai.search`), the admins turn it
+   * off, links are off, or its limits allow no search. The providers
+   * that search say so with their own `search`. For a user the app lets in.
+   */
+  search?: MapoAiSearchMode;
 }
+
+/** Where Magic Fill offers the web search: on every page, or on those that ask. */
+export type MapoAiSearchMode = "all" | "pages";
 
 /** A format `read` takes, as `status` lists it. */
 export interface MapoAiReaderStatus {
@@ -133,6 +145,8 @@ export interface MapoAiProviderStatus {
    * of the gateway, such as the mock.
    */
   key?: MapoAiKeyStatus;
+  /** It searches the web, for `search`. */
+  search?: true;
 }
 
 /**
@@ -354,6 +368,16 @@ export interface MapoAiSettingsAnswer {
   };
   /** The providers the app enables, in its order. */
   providers: MapoAiProviderSettings[];
+  /**
+   * The web search (`search`): as the app sets it (`mapo.ai.search`),
+   * the admins' choice (`false` turns it off for everyone), and what
+   * applies. The admins never turn on a search the app leaves off.
+   */
+  search: {
+    app: boolean | "pages";
+    admin?: boolean;
+    value: boolean | "pages";
+  };
   /** The last change of the admins, when they made one. */
   updated?: { at: string; by: { id: string; username?: string } };
 }
@@ -392,6 +416,8 @@ export interface MapoAiSettingsInput {
   secretWords?: string[];
   /** By provider id: each one given replaces the admins' settings of that provider. */
   providers?: Record<string, MapoAiProviderSettingsInput>;
+  /** `false` turns the web search off for everyone; `true` leaves it as the app sets it. */
+  search?: boolean;
 }
 
 /** The admins' settings of one provider, in {@link MapoAiSettingsInput}. */
@@ -450,6 +476,8 @@ export interface MapoAiUsageTotals {
   cost?: number;
   /** Calls of models the app gives no price: not in `cost`. */
   unpricedCalls: number;
+  /** The web searches the calls made (`search`), billed on top of the tokens. */
+  searches: number;
 }
 
 /** A user's calls, as the AI's admins see them. */
@@ -474,7 +502,7 @@ export interface MapoAiUsageCall {
   /** When it started, as an ISO date and time. */
   at: string;
   user: { id: string; username?: string };
-  task: "fill" | "extract";
+  task: "fill" | "extract" | "search";
   /** The entities, by label, else type, model or endpoint. */
   entities: string[];
   /** The provider and the model that answered. */
@@ -542,7 +570,13 @@ export interface MapoAiAction {
   /** For a saved assignment: whether its key was set, replaced or removed. */
   keyChanged?: boolean;
   /** For saved settings: the blocks replaced. */
-  blocks?: ("instructions" | "verification" | "secretWords" | "providers")[];
+  blocks?: (
+    | "instructions"
+    | "verification"
+    | "secretWords"
+    | "providers"
+    | "search"
+  )[];
   /** For saved settings: the providers whose settings were replaced. */
   providers?: string[];
   /** For saved settings: the rules of verification made less prudent. */
@@ -579,7 +613,9 @@ export type MapoAiRefusalReason =
   | "no-provider"
   | "provider-off"
   | "model-off"
-  | "no-key";
+  | "no-key"
+  | "search-off"
+  | "no-search";
 
 /** The limits of `run` and `read`, from `mapo.ai.limits`. */
 export interface MapoAiLimits {
@@ -628,6 +664,16 @@ export interface MapoAiLimits {
    * past them it is `too-long`.
    */
   pdfSeconds: number;
+  /**
+   * Web searches one call of `search` may make: the cap the provider is
+   * given. `0` turns the search off.
+   */
+  searchesPerCall: number;
+  /**
+   * Calls of `search` one user may make in a minute, in one server
+   * process; `0` turns the search off.
+   */
+  findsPerUserPerMinute: number;
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────
@@ -1020,6 +1066,74 @@ export type MapoAiReadLinkResponse =
       /** The bytes a page may have: `maxFileBytes`. */
       maxBytes: number;
     };
+
+// ─── search ──────────────────────────────────────────────────────────────────
+
+/** Pages `search` proposes at most. */
+export const MAPO_AI_MAX_SEARCH_PAGES = 8;
+/** The longest site a request of `search` may name: a host name. */
+export const MAPO_AI_MAX_SITE = 253;
+
+/**
+ * The body of `POST /_mapo/ai/search`: find the pages of a record on the
+ * web. The gateway sends the model the fields of `entity` the AI may see
+ * with their values in `record`, as the form holds them, and the ones that
+ * are still empty: the model searches with its provider's web search and
+ * proposes pages. Nothing is written: the operator picks pages, which are
+ * read as links.
+ */
+export interface MapoAiSearchRequest {
+  /** The record's entity, described as for `run`. */
+  entity: MapoAiRunEntity;
+  /**
+   * The record's values, by the form's keys, as the form holds them: the
+   * gateway keeps those of the fields the AI may see, never a secret.
+   */
+  record: Record<string, unknown>;
+  /** The operator's hint, such as "on the city council's site". */
+  instructions?: string;
+  /** Only this site, by its host: `festival.example`, its subdomains included. */
+  site?: string;
+  /** The language the record is written in, such as `it`. */
+  language?: string;
+  /** The provider and model, among those `status` lists that search. */
+  provider?: { id?: string; model?: string };
+  /** The record exists already: the permission asked is `change_`, else `add_`. */
+  existing?: boolean;
+}
+
+/** A page `search` proposes: one the provider's search returned. */
+export interface MapoAiSearchPage {
+  /** Its address. */
+  url: string;
+  /** Its title, as the search gave it. */
+  title?: string;
+  /** When it was published or updated, as the search wrote it. */
+  date?: string;
+  /** Why the model proposes it, in its words: outside data, shown as text. */
+  why?: string;
+}
+
+interface MapoAiSearchAnswerBase {
+  /** The provider and the model that answered. */
+  provider: { id: string; model: string };
+  /** The version of Mapo's rules of the search the prompt was composed with. */
+  prompt: number;
+  /** The tokens and the searches of the call. */
+  usage: MapoAiUsage;
+  /** The queries the model searched with. */
+  queries: string[];
+}
+
+/**
+ * The answer of `POST /_mapo/ai/search`: the pages the model proposes,
+ * at most {@link MAPO_AI_MAX_SEARCH_PAGES}, each one a page the search
+ * returned, on a host the app does not keep out; or what the model said
+ * instead of searching.
+ */
+export type MapoAiSearchResponse =
+  | (MapoAiSearchAnswerBase & { status: "found"; pages: MapoAiSearchPage[] })
+  | (MapoAiSearchAnswerBase & { status: "refused"; refusal: string });
 
 /**
  * The secret the storage seals with, as the server found it: `set` (the

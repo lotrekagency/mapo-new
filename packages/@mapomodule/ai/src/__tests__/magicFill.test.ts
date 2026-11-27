@@ -71,6 +71,8 @@ const STATUS = {
     mediaMemory: 268435456,
     maxPdfPages: 500,
     pdfSeconds: 30,
+    searchesPerCall: 5,
+    findsPerUserPerMinute: 10,
   },
   readers: [
     { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },

@@ -500,6 +500,40 @@ describe("the admins' settings of how the AI works", () => {
     expect(options.providers.anthropic?.fallbacks).toBe(false);
   });
 
+  it("lets the admins turn the web search off and back to the app's, never on", () => {
+    const searching = { ...app, search: "pages" as const };
+    const off = withSettingsInput(
+      emptyAdminSettings(),
+      readSettingsInput({ search: false }),
+      searching,
+      { at, by },
+    );
+
+    expect(off.blocks).toEqual(["search"]);
+    expect(off.record.search).toBe(false);
+    expect(withAdminSettings(searching, off.record).search).toBe(false);
+    expect(settingsAnswer(searching, off.record, []).search).toEqual({
+      app: "pages",
+      admin: false,
+      value: false,
+    });
+
+    const back = withSettingsInput(
+      off.record,
+      readSettingsInput({ search: true }),
+      searching,
+      { at, by },
+    );
+    expect(back.record).not.toHaveProperty("search");
+    expect(withAdminSettings(searching, back.record).search).toBe("pages");
+    // `true` never turns on a search the app leaves off.
+    expect(withAdminSettings(app, back.record).search).toBe(false);
+    expect(settingsAnswer(app, back.record, []).search).toEqual({
+      app: false,
+      value: false,
+    });
+  });
+
   it("answers the settings beside the app's and Mapo's", () => {
     const record = {
       ...emptyAdminSettings(),

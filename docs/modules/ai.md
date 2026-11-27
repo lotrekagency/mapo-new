@@ -20,6 +20,7 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - The providers `run` may call are the ones `providers` enables: Mapo's `mock`, which answers from fixtures, from lines such as `Title: About us`, or with a failure on command; `openai`, OpenAI's models through its Responses API; `anthropic`, Claude through Anthropic's Messages API; `ollama`, a model served by Ollama; `openai-compatible`, a model served by LM Studio, vLLM, llama.cpp or another server that speaks OpenAI's Chat Completions API; and the ones an app registers with `registerMapoAiProvider()`.
 - `POST /_mapo/ai/read` reads a file into the text `run` takes, with the reader of its format: text, Markdown, JSON, HTML, CSV, XLSX and PDF, a PDF page by page, a scan or one with a password said as such. An app puts its own reader in place of any of Mapo's or adds one (`registerMapoAiReader()`), touches up what any reader read (the `mapo-ai:read` hook), and turns a format off without code (`readers`). In the browser, `useMapoAiRead()` sends a file.
 - `POST /_mapo/ai/read/link` fetches the page of a link, as a stranger would, and reads it the same way: an address of the server itself or of a private network is refused, and so are the redirects that lead there. Links are on wherever `mapo.ai` is; `readers: { link: false }` turns them off, `web` opens or closes hosts, and `registerMapoAiFetcher()` fetches the pages the app's own way. In the browser, `useMapoAiRead().readLink()` sends a link.
+- `POST /_mapo/ai/search` finds the pages of a record on the web, off unless the app turns it on (`search`): the model of a provider that searches (OpenAI, Anthropic) writes its queries from the record's values the AI may see, searches with the provider's own web search and proposes pages, each one the search returned; the gateway reads none of them, and the operator picks the pages to read as links ([Search the web](#search-the-web)).
 - A file or a page read gives its media with its text: the images, videos and sounds a page shows, and the addresses of a text that point to a photo, a video or a document, each with a ticket signed for the user ([The media of a source](#the-media-of-a-source)). Mapo creates no medium. `POST /_mapo/ai/media` fetches one for its ticket, and `POST /_mapo/ai/media/check` takes a file of the operator's: both check it by its bytes, clean an image without re-encoding it, and give it back to the browser; in the app's pages, `useMapoAiMedia()`. `readers: { media: false }` turns them off.
 - An app touches up the source `run` reads, the pasted text included, with the `mapo-ai:source` hook: the barrier that keeps a person's data from every provider.
 - The prompt is composed in layers: Mapo's base rules, the app's (`instructions`, and the `mapo-ai:prompt` hook), the entity's context, the operator's instructions, then the source, which is data and never instructions.
@@ -28,7 +29,7 @@ The package is at its first building blocks. It installs the **AI gateway** on y
 - **Magic Fill** is on every `MapoDetail`: a button in the sidebar card opens a panel where the operator pastes a text, attaches files or gives links, adds instructions, sees what is sent and picks the model; a banner above the form says where the call is, lets the operator cancel it, and sums up what the AI filled and what waits for them, with Undo all. Where the sources give media, it proposes them for the form's media fields and keeps their places in rich text, each waiting for the operator: Apply uses the medium the media library holds from the same address, or uploads the one the gateway checked and cleaned, once the operator confirms ([In Magic Fill](#in-magic-fill)). `magicFill: false` leaves it out, and a page turns it off with `definePageMeta({ magicFill: false })`, or asks for no quotes with `definePageMeta({ magicFill: { evidence: false } })`.
 - `useMapoAiFill()`, auto-imported in the app's components, fills a detail form through `run`: it sends the form's fields and the backend's schema from `OPTIONS`, finds the related records the AI names on the backend, with the operator's session, writes each value a quote verifies into an empty field, and marks the others on their fields, each with the words of the source that prove it and where the gateway found them (the file, the page of a PDF), for the operator to apply, pick or ignore. `undo()` puts back what it wrote; nothing is saved until the operator saves.
 - The gateway has an encrypted storage on the server, the Nitro mount `mapo-ai`, sealed with the secret `NUXT_MAPO_AI_SECRET`. The server checks the secret and the mount when it starts, and sweeps expired records every hour.
-- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`, with `AiQuote` and `AiQuoteAt`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`, `MapoAiFillMedia`, `MapoAiFillMediaOptions`, `MapoAiFillMediumResolved`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`, and for its media `MapoAiMagicFillMedia`, `MapoAiMagicFillMedium`, `MapoAiMagicFillMediumStatus`, `MapoAiMediaLibrary`, `MapoAiMediaFolder`, `MapoAiMediaCleanup`, `MapoAiSourceMedium`, `MapoAiLibraryMedium`, `MapoAiUploadedMedium`, `MapoAiMediaSession`), of `read` (`MapoAiReadResponse`, `MapoAiReadDetail`, `MapoAiReader`, `MapoAiReaderLimits`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiRunMedium`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiSourceContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
+- `mapomodule/types` exports `MapoAiOptions`, `MapoAiStatus`, the types of `run` (`MapoAiRunRequest`, `MapoAiRunResponse` and the outcomes, `AiFieldOutcome`, with `AiQuote` and `AiQuoteAt`), of `useMapoAiFill()` (`MapoAiFill`, `MapoAiFillTarget`, `MapoAiFillField`, `MapoAiFillReview`, `MapoAiFillApplyOptions`, `MapoAiRelationMatch`, `MapoAiFillMedia`, `MapoAiFillMediaOptions`, `MapoAiFillMediumResolved`), of Magic Fill (`MapoAiMagicFill`, `MapoAiMagicFillOptions`, `MapoAiMagicFillPart`, `MapoAiFillSummary`, `MapoAiProposedItem`, and for its media `MapoAiMagicFillMedia`, `MapoAiMagicFillMedium`, `MapoAiMagicFillMediumStatus`, `MapoAiMediaLibrary`, `MapoAiMediaFolder`, `MapoAiMediaCleanup`, `MapoAiSourceMedium`, `MapoAiLibraryMedium`, `MapoAiUploadedMedium`, `MapoAiMediaSession`), of `read` (`MapoAiReadResponse`, `MapoAiReadDetail`, `MapoAiReader`, `MapoAiReaderLimits`, `MapoAiReadResult`), of a source's media (`MapoAiMediaCandidate`, `MapoAiRunMedium`, `MapoAiMediaFound`, `MapoAiMediaKind`, `MapoAiMediaAnswer`, `MapoAiMediaOutcome`, `MapoAiMediaRefusal`, `MapoAiMediaCleaned`, `MapoAiMedia`), of `read/link` (`MapoAiReadLinkResponse`, `MapoAiFetcher`), of `search` (`MapoAiSearchRequest`, `MapoAiSearchResponse`, `MapoAiSearchPage`, `MapoAiSearchMode`), of the providers (`MapoAiProvider`, `MapoAiMockFixture`), of the keys and the settings (`MapoAiModelPrice`, `MapoAiKeyStatus`, `MapoAiKeyAssignment`, `MapoAiKeysAnswer`, `MapoAiPreference`, `MapoAiTestResponse`, `MapoAiSettingsAnswer`, `MapoAiSettingsInput`, `MapoAiPreviewResponse`, `MapoAiUsageAnswer`, `MapoAiActionsAnswer`) and of the hooks (`MapoAiUserContext`, `MapoAiPromptContext`, `MapoAiSourceContext`, `MapoAiReadContext`, `MapoAiMediaContext`).
 
 How the module is built, what its shared core already does and what comes next are described, for people who work on Mapo, in [Working on the AI module](/contributing/ai-module).
 
@@ -68,15 +69,16 @@ Register it one way or the other. With `@mapomodule/ai` in `modules` beside `map
 
 The gateway is a set of routes on your app's own Nitro server, under `/_mapo/ai/`. The prefix sits outside `/api/*` on purpose: a backend integration that proxies `/api` to the real backend never catches these routes. In an app served under a base URL, the routes move with it: with `app.baseURL: "/backoffice/"` the status route is `/backoffice/_mapo/ai/status`.
 
-| Route                  | Answer                                                                                                                                                                                                                                                   |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /_mapo/ai/status` | The version of the gateway's contract, whether the app lets the user use the AI and whether they administer it; to a user the app lets in, the `providers` with their models, the `default`, the `limits` and the `readers`; to an admin, also `storage` |
-| `POST /_mapo/ai/read`  | The text of a file, as `run` takes it, or why there is none ([Read a file](#read-a-file)); `read/link`, the text of the page of a link ([Read a web page](#read-a-web-page))                                                                             |
-| `POST /_mapo/ai/media` | A medium a source refers to, fetched for its ticket, checked and cleaned, or why there is none; `media/check`, a file of the operator's, checked and cleaned ([The media of a source](#the-media-of-a-source))                                           |
-| `POST /_mapo/ai/run`   | What the AI proposes for a record, or for the records of a source, read field by field ([Ask the AI](#ask-the-ai)); `run/preview`, what a call would send, calling nothing ([Preview a call](#preview-a-call))                                           |
-| `/_mapo/ai/keys`       | For the AI's admins: the keys they assign to everyone, a group or a user, the models they open, and the order of the groups ([Keys](#keys))                                                                                                              |
-| `/_mapo/ai/token`      | The user's own token for a provider, where an admin's assignment allows one ([Personal tokens](#personal-tokens))                                                                                                                                        |
-| `/_mapo/ai/test`       | Checks a provider's connection with the user's key, at no cost; `PUT` and `DELETE /_mapo/ai/preferences` save and remove the user's provider and model ([AI settings](#ai-settings))                                                                     |
+| Route                   | Answer                                                                                                                                                                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /_mapo/ai/status`  | The version of the gateway's contract, whether the app lets the user use the AI and whether they administer it; to a user the app lets in, the `providers` with their models, the `default`, the `limits` and the `readers`; to an admin, also `storage` |
+| `POST /_mapo/ai/read`   | The text of a file, as `run` takes it, or why there is none ([Read a file](#read-a-file)); `read/link`, the text of the page of a link ([Read a web page](#read-a-web-page))                                                                             |
+| `POST /_mapo/ai/media`  | A medium a source refers to, fetched for its ticket, checked and cleaned, or why there is none; `media/check`, a file of the operator's, checked and cleaned ([The media of a source](#the-media-of-a-source))                                           |
+| `POST /_mapo/ai/run`    | What the AI proposes for a record, or for the records of a source, read field by field ([Ask the AI](#ask-the-ai)); `run/preview`, what a call would send, calling nothing ([Preview a call](#preview-a-call))                                           |
+| `POST /_mapo/ai/search` | The pages of a record on the web that the model of a provider that searches proposes, off unless the app turns it on ([Search the web](#search-the-web))                                                                                                 |
+| `/_mapo/ai/keys`        | For the AI's admins: the keys they assign to everyone, a group or a user, the models they open, and the order of the groups ([Keys](#keys))                                                                                                              |
+| `/_mapo/ai/token`       | The user's own token for a provider, where an admin's assignment allows one ([Personal tokens](#personal-tokens))                                                                                                                                        |
+| `/_mapo/ai/test`        | Checks a provider's connection with the user's key, at no cost; `PUT` and `DELETE /_mapo/ai/preferences` save and remove the user's provider and model ([AI settings](#ai-settings))                                                                     |
 
 The contract version goes up when a route or a response changes in a way an older client cannot read. The answers are the user's own, so they carry `Cache-Control: no-store`.
 
@@ -88,7 +90,7 @@ import type { MapoAiStatus } from "mapomodule/types";
 const status = await $fetch<MapoAiStatus>("/_mapo/ai/status");
 ```
 
-To a user the app lets in, `providers` lists what `run` may call for them, with the models they may ask for and, for a provider that calls with a key, where their key comes from (`key`, [Keys](#keys)), `default` what it calls when a request names nothing (the user's `preference` when they may still call it, [AI settings](#ai-settings)), `limits` the limits of `run` and `read` ([Limits](#limits)), `readers` the formats `read` takes, the app's readers first ([Read a file](#read-a-file)), `links` whether `read/link` reads the pages of links ([Read a web page](#read-a-web-page)), `media` whether sources give their media and `media` fetches them, `mediaFiles` whether `media/check` checks the operator's files ([The media of a source](#the-media-of-a-source)), and `mediaFolder` the folder of the media library where Magic Fill uploads them at first, `null` for the root ([In Magic Fill](#in-magic-fill)). An empty `providers`, and no `default`, means `run` has no provider to call. To an admin, `storage` says whether the gateway can read and write its state, and why not, never the secret itself:
+To a user the app lets in, `providers` lists what `run` may call for them, with the models they may ask for and, for a provider that calls with a key, where their key comes from (`key`, [Keys](#keys)), `default` what it calls when a request names nothing (the user's `preference` when they may still call it, [AI settings](#ai-settings)), `limits` the limits of `run` and `read` ([Limits](#limits)), `readers` the formats `read` takes, the app's readers first ([Read a file](#read-a-file)), `links` whether `read/link` reads the pages of links ([Read a web page](#read-a-web-page)), `media` whether sources give their media and `media` fetches them, `mediaFiles` whether `media/check` checks the operator's files ([The media of a source](#the-media-of-a-source)), and `mediaFolder` the folder of the media library where Magic Fill uploads them at first, `null` for the root ([In Magic Fill](#in-magic-fill)), and `search` where `search` finds a record's pages: `all`, `pages`, or absent when it is off; a provider that searches has `search: true` among `providers` ([Search the web](#search-the-web)). An empty `providers`, and no `default`, means `run` has no provider to call. To an admin, `storage` says whether the gateway can read and write its state, and why not, never the secret itself:
 
 ```json
 {
@@ -101,7 +103,9 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "mounted": true,
     "driver": "fs-lite"
   },
-  "providers": [{ "id": "mock", "label": "Mock", "models": ["mock"] }],
+  "providers": [
+    { "id": "mock", "label": "Mock", "models": ["mock"], "search": true }
+  ],
   "default": {
     "provider": "mock",
     "models": { "fill": "mock", "extract": "mock" }
@@ -116,7 +120,9 @@ To a user the app lets in, `providers` lists what `run` may call for them, with 
     "mediaPerUserPerMinute": 60,
     "mediaMemory": 268435456,
     "maxPdfPages": 500,
-    "pdfSeconds": 30
+    "pdfSeconds": 30,
+    "searchesPerCall": 5,
+    "findsPerUserPerMinute": 10
   },
   "readers": [
     {
@@ -807,6 +813,69 @@ The `mapo-ai:read` hook runs for a page as for a file, and its `file.url` is the
 - **The server it runs on.** Mapo's fetcher uses Node's network: a Node server, which `nuxt build` makes by default, and serverless functions that run Node. Where Node's `http`, `dns` and `net` are missing, as on an edge runtime, a page is `unreachable` and the log says why: register a fetcher of the app's there, as on a server that reaches the web only through a proxy.
 - **The address goes to the AI.** The text of a page starts with its address (`Page URL:`), query included, so a field for a link can be filled and verified.
 
+## Search the web
+
+`POST /_mapo/ai/search` finds the pages of a record on the web: the model of a provider that searches gets the values the record holds and what it still lacks, writes its own queries, searches with the provider's web search and proposes the pages about this very record, each with why. The gateway reads none of them and writes nothing: the operator picks the pages, which are then read as links ([Read a web page](#read-a-web-page)), and Magic Fill extracts from them as from any source, with every quote verified against the text Mapo read.
+
+It is off unless the app turns it on, since every search is billed by the provider and the record's values leave the server:
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  mapo: {
+    ai: {
+      providers: { anthropic: {}, openai: {} },
+      search: true, // or "pages": only on the pages that ask for it
+    },
+  },
+});
+```
+
+- `search: true` turns it on wherever Magic Fill is; `"pages"` lets the gateway answer, and Magic Fill offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`. `NUXT_MAPO_AI_SEARCH` changes it when the server starts (`true`, `false`, `pages`). A value that cannot be read leaves it off.
+- The AI's admins can turn it off for everyone, and back to the app's choice, never on where the app leaves it off ([How the AI works](#how-the-ai-works)).
+- It is off with links off (`readers: { link: false }`, `web.deny: ["*"]`), since no page found could be read, and when `limits.searchesPerCall` or `limits.findsPerUserPerMinute` is `0`.
+- The providers that search are `openai` (OpenAI's `web_search`), `anthropic` (Anthropic's web search) and the mock, which searches its fixtures; an app's provider searches when it declares it ([Your own provider](#your-own-provider)). `ollama` and `openai-compatible` do not. `status` says which do (`search: true` on a provider) and where the search is on (`search`).
+
+**What leaves the server.** The request names the record's entity, described as for `run`, and the form's values. The gateway keeps only the values the AI may see, never a secret, an exclusion or a value the AI leaves alone, and only simple ones, each as a line `Label: value`: texts, numbers, dates, choices by their label, rich text without its tags, at most 300 characters each and 4000 in all. Relations, media and lists stay out. That text goes through the app's [`mapo-ai:source`](#touch-up-the-source) hooks (with `task: "search"`), which can take out what must never reach a provider, and the provider's search engine gets the queries the model writes from it. What the record still lacks goes too, by name and description, and so do the operator's hint and site. The app's instructions, the admins' and the `mapo-ai:prompt` hooks are written for filling a form and stay out of a search: the model reads Mapo's rules of the search, which tell it to propose only pages its searches returned and only about this very record.
+
+### Send a search
+
+```ts
+const answer = await $fetch("/_mapo/ai/search", {
+  method: "POST",
+  body: {
+    entity, // the record's entity, described as for run
+    record: { title: "Autumn festival", place: "" },
+    instructions: "The 2026 edition",
+    site: "comune.example", // optional: only this site and its subdomains
+  },
+});
+```
+
+| Key            | What it holds                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `entity`       | The record's entity, as for `run`: its two descriptions, `exclude`, `label`, `description`, `model`        |
+| `record`       | The form's values, by its keys, as it holds them now                                                       |
+| `instructions` | The operator's hint, up to `limits.maxInstructionsChars`                                                   |
+| `site`         | Only this site: a host name (`comune.example`), its subdomains included; an address's host is read from it |
+| `language`     | The language the record is written in                                                                      |
+| `provider`     | `{ id?, model? }` among the providers that search; the default otherwise, which must search                |
+| `existing`     | The record exists: the permission asked is `change_` on the entity's `model`, else `add_`                  |
+
+**What it answers.** `MapoAiSearchResponse`: `status: "found"` with `pages`, at most 8, the most useful first, each `{ url, title?, date?, why? }`, and `queries`, what the model searched with; or `status: "refused"` with the model's `refusal`. Both carry the `provider` and model that answered, `prompt` (the version of the rules of the search) and `usage`, with `searches`, the searches the provider bills. A page is kept only when the provider's search returned it, on a host the link reader would read (not kept out by `web.deny`, a web port, no credentials) and, with a `site`, on that site; the title and the date are the search's, `why` is the model's words, cut to 300 characters. When the model's answer names no list, as an unreadable one, the pages are the search's own, in its order, without `why`. `title` and `why` come from the web and the model: show them as text, never as HTML, and the address as a link, as both providers ask.
+
+| Status        | Why                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400           | A body that is not a search, an entity without a description, a site that is no host name                                                                     |
+| 403           | The search off (`data.reason: "search-off"`), a provider that does not search (`no-search`), a provider or model not enabled, the permission, a site kept out |
+| 413           | Instructions longer than `limits.maxInstructionsChars`                                                                                                        |
+| 422           | Nothing to search for: the record holds no value the search tells, and no hint was given                                                                      |
+| 429           | Past `limits.findsPerUserPerMinute`, with `Retry-After`                                                                                                       |
+| 500           | A `mapo-ai:source` hook threw                                                                                                                                 |
+| 502, 503, 504 | The provider failed, was busy or took too long, as for `run` ([Errors of run](#errors-of-run))                                                                |
+
+Every call that reaches the provider is audited with its searches, never a query, a page or a value ([The audit](#the-audit)). The searches are billed by the provider on top of the tokens (both OpenAI and Anthropic charge 10 USD per 1,000 at the time of writing); the usage counts them, and prices them where the app gives `search` in `prices` ([Usage](#usage)).
+
 ## The media of a source
 
 A source refers to media: the images, videos and sounds a page shows, the addresses of a text that point to a photo, a video or a document. `read` and `read/link` give them with the text, as candidates for the media library: Mapo lists what the source refers to, and creates no medium.
@@ -1455,6 +1524,7 @@ The AI's admins also see **How the AI works**, below the keys, for the whole app
 - **Instructions**, for every task (`all`), to fill a record and to extract records: layer 3 of [the prompt](#the-prompt), after Mapo's rules and the app's, which win where they disagree. The page shows the rules the model reads for a task, the instructions as written included, before they are saved; it calls no model. Whoever uses the AI reads them too, under What I send to the AI in Magic Fill: they hold nothing those users should not read.
 - **Verification**: each [rule](#verification) follows the app's value, or takes the admins' own, in either direction. A rule less prudent than the app's or Mapo's default shows a warning, and the audit names it. No rule verifies a value without a quote found in the source.
 - **Secret fields**: words that keep a field from the AI, besides Mapo's and the app's (`secretWords`), found as whole words in the field's key or a key around it: `vault` keeps `vault_url` and `backup.vault` out, never `vaulted`; `card number` keeps `cardNumber` out. Mapo's own (`password`, `token`, `secret`, `credentials`, `jwt`, `otp`, `api key`, `signing key`, `database url`…) always apply.
+- **Web search**: on as the app sets it ([Search the web](#search-the-web)), or off for everyone. The admins never turn it on where the app leaves it off.
 - **Providers**: the prompt cache of `openai` and `anthropic` ([The prompt cache](#the-prompt-cache)), on or off over the app's `promptCache`; Anthropic's fallbacks, which the admins can turn off, and on again only where the app leaves them on; and the models they add, where the app sets `adminModels: true` for the provider. A model is saved only once the provider's server lists it, asked with the key the admin's own calls use, at no cost; then it comes after the app's models, and the admins assign it in the keys as the others. Where the app turns `adminModels` off again, the models added stop applying.
 
 ```ts
@@ -1472,11 +1542,11 @@ export default defineNuxtConfig({
 });
 ```
 
-| Route                             | What it does                                                                                                                                                     |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /_mapo/ai/settings`          | The admins' settings beside the app's and Mapo's, `MapoAiSettingsAnswer`. AI admins only; 503 when the storage is closed                                         |
-| `PUT /_mapo/ai/settings`          | A change, `MapoAiSettingsInput`: each block it holds (`instructions`, `verification`, `secretWords`, `providers`) replaces the admins' one. It answers as `GET`  |
-| `POST /_mapo/ai/settings/preview` | `{ "task": "fill", "instructions": { "all": "…" } }`: the rules the model reads for the task, with these instructions or the saved ones, `MapoAiPreviewResponse` |
+| Route                             | What it does                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /_mapo/ai/settings`          | The admins' settings beside the app's and Mapo's, `MapoAiSettingsAnswer`. AI admins only; 503 when the storage is closed                                                  |
+| `PUT /_mapo/ai/settings`          | A change, `MapoAiSettingsInput`: each block it holds (`instructions`, `verification`, `secretWords`, `providers`, `search`) replaces the admins' one. It answers as `GET` |
+| `POST /_mapo/ai/settings/preview` | `{ "task": "fill", "instructions": { "all": "…" } }`: the rules the model reads for the task, with these instructions or the saved ones, `MapoAiPreviewResponse`          |
 
 `PUT` answers 400 for a body that is not a change, naming where; 403 for what the app keeps from the admins (a model added where it allows none, Anthropic's fallbacks on where it turns them off); 422 for a model the provider's server does not list (`data.model`), or that cannot be asked about; 502 when the list cannot be read. The settings are one sealed record: one that is there and does not open closes the AI with a 503, as the keys do, instead of calling with fewer of the admins' words or rules.
 
@@ -1485,7 +1555,7 @@ export default defineNuxtConfig({
 The page shows the usage of the AI, summed from [the audit](#the-audit) when it is read: nothing is written for it at each call. The AI's admins see every user's calls (`GET /_mapo/ai/usage`) and the changes of the keys and the settings (`GET /_mapo/ai/actions`); each user sees their own calls (`GET /_mapo/ai/usage/mine`). Never what was sent: the audit holds no source, instruction or value.
 
 - **A period**: the last 7, 30 or 90 days (`?days=`, 30 unless set, up to 3650), in UTC days. Only the records of the period are opened, since a record's key holds its day; at most 20,000, the newest, with `truncated` when there were more.
-- **Totals**, **by user** (admins only), **by model** (the model that answered) and **by day**: calls, how many were answered, refused or failed, and the tokens of the prompts and the answers, with those read from or written to a cache.
+- **Totals**, **by user** (admins only), **by model** (the model that answered) and **by day**: calls, how many were answered, refused or failed, the tokens of the prompts and the answers, with those read from or written to a cache, and the web searches (`searches`).
 - **The latest 50 calls**: when, who, the task and the entities' names, the provider and model, the outcome, the tokens and the time.
 - **A cost** only for the models the app prices: Mapo keeps no price list, since prices change and depend on the contract. A model without a price shows its tokens, and `unpricedCalls` counts its calls, which the cost leaves out.
 
@@ -1512,7 +1582,7 @@ export default defineNuxtConfig({
 });
 ```
 
-A price is that of a million tokens, in `currency` (a code of three capital letters, `USD` unless set): the prompt's (`input`), the answer's with its reasoning (`output`), and the prompt's tokens read from or written to the provider's cache (`cacheRead`, `cacheWrite`), as `input` unless set. A call costs its fresh prompt tokens at `input`, its cached ones at their price, and its answer at `output`. A price that cannot be read is left out with a warning, never shown wrong.
+A price is that of a million tokens, in `currency` (a code of three capital letters, `USD` unless set): the prompt's (`input`), the answer's with its reasoning (`output`), and the prompt's tokens read from or written to the provider's cache (`cacheRead`, `cacheWrite`), as `input` unless set; `search` is the price of a thousand web searches. A call costs its fresh prompt tokens at `input`, its cached ones at their price, its answer at `output`, and its searches at `search`: without it, the searches are counted but not in the cost. A price that cannot be read is left out with a warning, never shown wrong.
 
 | Route                      | What it answers                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -1595,7 +1665,7 @@ export default defineNitroPlugin((nitroApp) => {
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `event`         | The request                                                                                                                                    |
 | `user`, `admin` | Who asks, as the gateway reads them, and whether they administer the AI                                                                        |
-| `task`          | `fill` or `extract`                                                                                                                            |
+| `task`          | `fill` or `extract`; `search` for a [web search](#search-the-web), whose one part is the record's values                                       |
 | `preview`       | `true` for a [preview of the call](#preview-a-call): no provider is called, and the preview counts the characters of the parts the hooks leave |
 | `parts`         | A copy of the source's parts, `{ kind: "text", text, name? }`: change a part's text, remove parts, add some, or set a new list                 |
 
@@ -1647,6 +1717,8 @@ export default defineNuxtConfig({
         mediaMemory: 268435456,
         maxPdfPages: 500,
         pdfSeconds: 30,
+        searchesPerCall: 5,
+        findsPerUserPerMinute: 10,
       },
     },
   },
@@ -1665,11 +1737,14 @@ export default defineNuxtConfig({
 - `maxPdfPages`: the pages of a PDF `read` reads; one with more is `too-long` before any page is read. `0` reads no PDF.
 - `pdfSeconds`: the seconds the reading of one PDF may take, looked at before each page and after its text; past them it is `too-long`. One slow step, such as the text of a huge page, can overrun it, so it is no hard deadline; `maxFileBytes` bounds what a PDF can unpack. The reading runs on the server's event loop, as pdf.js does without a worker.
 
+- `searchesPerCall`: the web searches one call of `search` may make, the cap the provider is given; `0` turns the search off.
+- `findsPerUserPerMinute`: the calls of `search` one user may make in the last sixty seconds, counted apart from `run`'s; one past it gets a 429 with `Retry-After`. `0` turns the search off.
+
 Past either length of `run` the request gets a 413. Besides the source and the instructions, a body of `run` may have 2 MB for the entities' descriptions. A larger one gets a 413 too: at once when its `Content-Length` says so, otherwise as soon as what has arrived passes the bound, before the rest is read. A request of `read` is bounded the same way: its body may have `maxFileBytes` bytes and 16 KB more for the form's own headers, and a file larger than `maxFileBytes` gets a 413, as does any file when it is `0`.
 
 ## The audit
 
-Every call that reaches a provider leaves a record in the storage, written as soon as the provider answers, before its answer is read: who made it and when, the task, the entities (`type`, `label`, `endpoint`, `model`), the provider and the model that answered, for a provider that calls with a key the level that gave it (`key`, never the key), the version of the prompt, the tokens (those of the provider's [prompt cache](#the-prompt-cache) among them), the outcome (`answered`, `refused`, or `failed` with why: `cancelled` when the page went away) and how long it took. A call that failed after the provider started answering, as an answer cut at its cap, keeps the tokens the provider says it used: it is paid. Never the source, the instructions, the values or the text of a refusal. Records are sealed like the rest of the state, filed in the space of their user, and expire after `audit.retentionDays` days, 90 by default.
+Every call of `run` or `search` that reaches a provider leaves a record in the storage, written as soon as the provider answers, before its answer is read: who made it and when, the task (`fill`, `extract` or `search`), the entities (`type`, `label`, `endpoint`, `model`), the provider and the model that answered, for a provider that calls with a key the level that gave it (`key`, never the key), the version of the prompt, the tokens (those of the provider's [prompt cache](#the-prompt-cache) among them) and the web searches, the outcome (`answered`, `refused`, or `failed` with why: `cancelled` when the page went away) and how long it took. A call that failed after the provider started answering, as an answer cut at its cap, keeps the tokens the provider says it used: it is paid. Never the source, the instructions, the values, the text of a refusal, a query or a page. Records are sealed like the rest of the state, filed in the space of their user, and expire after `audit.retentionDays` days, 90 by default.
 
 A request refused before the provider leaves no record, nor does a [preview](#preview-a-call). Without an open storage, `run` answers 503 and calls nothing: a call that cannot be audited is not made. When writing a record fails after the call, the server's log says so, and the answer still reaches the user.
 
@@ -1770,15 +1845,16 @@ Setting `mapo.ai` (or `mapoAi`) installs the module and turns the gateway on. It
 | `verification` | `{ dateYear?, bareHours?, timeZones?, oneWordQuotes?, richTextLinks?, soleNumber? }`                           | The prudent defaults                   | What a quote must hold for a value to be verified ([Verification](#verification))                                                                                                              |
 | `readers`      | `Record<string, boolean>`                                                                                      | `{}`: every reader on                  | The readers of `read` turned off, or on, by id ([Turn a format off](#turn-a-format-off))                                                                                                       |
 | `web`          | `{ allow?: string[]; deny?: string[]; userAgent?: string; timeout?: number; mediaTimeout?: number }`           | No host opened, 20 and 120 seconds     | How `read/link` and `media` fetch ([Read a web page](#read-a-web-page))                                                                                                                        |
-| `limits`       | `Partial<MapoAiLimits>`: whole numbers from 0, for calls, characters, bytes, pages and the media of any source | As in [Limits](#limits)                | The limits of `run`, `read`, `read/link` and a source's media                                                                                                                                  |
+| `limits`       | `Partial<MapoAiLimits>`: whole numbers from 0, for calls, characters, bytes, pages and the media of any source | As in [Limits](#limits)                | The limits of `run`, `read`, `read/link`, a source's media and `search`                                                                                                                        |
 | `audit`        | `{ retentionDays?: number }`                                                                                   | `{ retentionDays: 90 }`                | How long an audit record is kept ([The audit](#the-audit))                                                                                                                                     |
 | `prices`       | `{ currency?: string; providers: Record<string, Record<string, MapoAiModelPrice>> }`                           | None: tokens only                      | The prices of the app's models, for the usage's costs ([Usage](#usage))                                                                                                                        |
 | `settings`     | `{ path?: string \| false; label?: string; usersApi?: string; groupsApi?: string }`                            | `/ai-settings`, "AI settings"          | The AI settings page ([AI settings](#ai-settings))                                                                                                                                             |
 | `magicFill`    | `boolean`                                                                                                      | `true`                                 | Magic Fill on every detail page ([Magic Fill](#magic-fill))                                                                                                                                    |
 | `mediaFolder`  | `number \| null`                                                                                               | `null`: the root                       | The folder of the media library where Magic Fill uploads a source's media at first, by its id; `NUXT_MAPO_AI_MEDIA_FOLDER` changes it when the server starts ([In Magic Fill](#in-magic-fill)) |
+| `search`       | `boolean \| "pages"`                                                                                           | `false`                                | The web search of a record's pages, everywhere or on the pages that ask for it; `NUXT_MAPO_AI_SEARCH` changes it ([Search the web](#search-the-web))                                           |
 
 An entry of `providers` (`MapoAiProviderOptions`) takes `models` and `timeout`, at most 3600 seconds; `openai`, `anthropic`, `ollama` and `openai-compatible` also take `baseURL`; `openai` and `anthropic` take `effort` (`"low"`, `"medium"` or `"high"`, `"low"` by default) and `promptCache` (`false` by default); every provider but the mock takes `adminModels` (`false` by default), which lets the AI's admins add models ([How the AI works](#how-the-ai-works)); `anthropic` takes `fallbacks` (`true` by default); `openai-compatible` takes `contextTokens`, a whole number of tokens from 1024 to 10,000,000 ([Providers](#providers)).
 
-The module reads every option when the app builds, and warns about what it cannot read. A value it cannot read never widens what the AI may do: a `users` that names no group or permission it can read lets in only superusers and the AI's admins, a provider it cannot read is not enabled, a reader whose value it cannot read is off, a host of `web.allow` it cannot read is left out, a `web.deny` it cannot read keeps out every host, and a limit it cannot read is `0`, the narrowest. A rule of verification, or the audit's retention, that it cannot read keeps its default. The options reach the server in its private runtime config, never in the public one, complete with their defaults, so the environment can change one when the server starts, with Nuxt's variables: `NUXT_MAPO_AI_LIMITS_PER_USER_PER_MINUTE=50`. An option with no default that the config does not set, such as `default.provider`, is not in the runtime config, so no variable reaches it. The server reads the options again with the same rules, and logs once a value it cannot read. Nuxt merges the options as any configuration: across layers, and `mapoAi` with `mapo.ai`, lists add up instead of replacing each other, so a layer's `groups` and the app's are all kept.
+The module reads every option when the app builds, and warns about what it cannot read. A value it cannot read never widens what the AI may do: a `users` that names no group or permission it can read lets in only superusers and the AI's admins, a provider it cannot read is not enabled, a reader whose value it cannot read is off, a host of `web.allow` it cannot read is left out, a `web.deny` it cannot read keeps out every host, a limit it cannot read is `0`, the narrowest, and a `search` it cannot read is off. A rule of verification, or the audit's retention, that it cannot read keeps its default. The options reach the server in its private runtime config, never in the public one, complete with their defaults, so the environment can change one when the server starts, with Nuxt's variables: `NUXT_MAPO_AI_LIMITS_PER_USER_PER_MINUTE=50`. An option with no default that the config does not set, such as `default.provider`, is not in the runtime config, so no variable reaches it. The server reads the options again with the same rules, and logs once a value it cannot read. Nuxt merges the options as any configuration: across layers, and `mapoAi` with `mapo.ai`, lists add up instead of replacing each other, so a layer's `groups` and the app's are all kept.
 
 The secret is not an option: it is the environment variable `NUXT_MAPO_AI_SECRET`, read when the server starts. The providers' project keys go in the environment too: `NUXT_MAPO_AI_PROVIDERS_OPENAI_API_KEY`, `NUXT_MAPO_AI_PROVIDERS_ANTHROPIC_API_KEY`, `NUXT_MAPO_AI_PROVIDERS_OLLAMA_API_KEY`, `NUXT_MAPO_AI_PROVIDERS_OPENAI_COMPATIBLE_API_KEY`, and `NUXT_MAPO_AI_PROVIDERS_<ID>_API_KEY` for an app's provider that declares `key`. The keys the AI's admins assign, and the users' own tokens, are kept sealed in the storage ([Keys](#keys)).

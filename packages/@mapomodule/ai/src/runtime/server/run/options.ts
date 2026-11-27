@@ -113,13 +113,16 @@ export interface MapoAiProviderOptions {
  * The price of a million tokens of a model, in the currency of
  * `mapo.ai.prices`: the prompt's (`input`), the answer's with its
  * reasoning (`output`), and the prompt's tokens read from or written to
- * the provider's prompt cache, which cost as `input` unless set.
+ * the provider's prompt cache, which cost as `input` unless set; and the
+ * price of a thousand web searches (`search`), without which the searches
+ * are counted but not in the cost.
  */
 export interface MapoAiModelPrice {
   input: number;
   output: number;
   cacheRead?: number;
   cacheWrite?: number;
+  search?: number;
 }
 
 /** The options of `run`, read and complete: every value has its default. */
@@ -185,6 +188,12 @@ export interface MapoAiRunOptions {
    * into at first, by its id; `null` for the root.
    */
   mediaFolder: number | null;
+  /**
+   * Whether `search` finds a record's pages on the web: `false`, the
+   * default; `true` on every Magic Fill; `"pages"` on the pages that ask
+   * for it. The admins may turn it off (`false`), never on.
+   */
+  search: boolean | "pages";
 }
 
 /** How `read/link` reads a page, from `mapo.ai.web`, read and complete. */
@@ -260,6 +269,8 @@ export const DEFAULT_LIMITS: Readonly<MapoAiLimits> = Object.freeze({
   mediaMemory: 256 * 1024 * 1024,
   maxPdfPages: 500,
   pdfSeconds: 30,
+  searchesPerCall: 5,
+  findsPerUserPerMinute: 10,
 });
 /** Days an audit record is kept, unless `mapo.ai.audit.retentionDays` says otherwise. */
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -296,7 +307,27 @@ export function readRunOptions(
     audit: auditOf(options.audit, warn),
     prices: pricesOf(options.prices, warn),
     mediaFolder: mediaFolderOf(options.mediaFolder, warn),
+    search: searchOf(options.search, warn),
   };
+}
+
+/**
+ * `mapo.ai.search`: `true`, `false` or `"pages"`, the texts `"true"` and
+ * `"false"` too, as the environment may write them
+ * (`NUXT_MAPO_AI_SEARCH`). Anything else turns it off: a search spends and
+ * sends the record's values out, so a value that cannot be read never
+ * turns it on.
+ */
+function searchOf(
+  value: unknown,
+  warn: (message: string) => void,
+): boolean | "pages" {
+  if (value === undefined || value === null) return false;
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  if (value === "pages") return "pages";
+  warn('mapo.ai.search is not true, false or "pages", so the search is off.');
+  return false;
 }
 
 /** `mapo.ai.mediaFolder`: a folder's id, a whole number; the root otherwise. */
@@ -917,7 +948,7 @@ function limitsOf(
   const names = Object.keys(DEFAULT_LIMITS) as (keyof MapoAiLimits)[];
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory?, maxPdfPages?, pdfSeconds? }, so every limit is 0: run takes no call, read no file, read/link no page, no medium is given or fetched, and no PDF is read.",
+      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory?, maxPdfPages?, pdfSeconds?, searchesPerCall?, findsPerUserPerMinute? }, so every limit is 0: run takes no call, read no file, read/link no page, no medium is given or fetched, no PDF is read, and nothing is searched.",
     );
     for (const name of names) limits[name] = 0;
     return limits;
@@ -1021,7 +1052,7 @@ function pricesOf(
       if (read && isModelId) priced[model] = read;
       else {
         warn(
-          `${option}.${model} is not { input, output, cacheRead?, cacheWrite? }, prices of a million tokens from 0 to ${MAX_PRICE}: ignored.`,
+          `${option}.${model} is not { input, output, cacheRead?, cacheWrite?, search? }, prices of a million tokens (of a thousand searches for search) from 0 to ${MAX_PRICE}: ignored.`,
         );
       }
     }
@@ -1033,7 +1064,13 @@ function pricesOf(
 /** A model's price, or `undefined` when it cannot be read. */
 function priceOf(value: unknown): MapoAiModelPrice | undefined {
   if (!isRecord(value)) return undefined;
-  const names = ["input", "output", "cacheRead", "cacheWrite"] as const;
+  const names = [
+    "input",
+    "output",
+    "cacheRead",
+    "cacheWrite",
+    "search",
+  ] as const;
   const hasOnlyPrices = Object.keys(value).every((key) =>
     (names as readonly string[]).includes(key),
   );
@@ -1054,7 +1091,8 @@ function priceOf(value: unknown): MapoAiModelPrice | undefined {
   const output = amount(value.output, true);
   const cacheRead = amount(value.cacheRead, false);
   const cacheWrite = amount(value.cacheWrite, false);
-  const values = [input, output, cacheRead, cacheWrite];
+  const search = amount(value.search, false);
+  const values = [input, output, cacheRead, cacheWrite, search];
   if (values.includes(null) || input == null || output == null) {
     return undefined;
   }
@@ -1063,6 +1101,7 @@ function priceOf(value: unknown): MapoAiModelPrice | undefined {
     output,
     ...(cacheRead !== undefined && cacheRead !== null ? { cacheRead } : {}),
     ...(cacheWrite !== undefined && cacheWrite !== null ? { cacheWrite } : {}),
+    ...(search !== undefined && search !== null ? { search } : {}),
   };
 }
 

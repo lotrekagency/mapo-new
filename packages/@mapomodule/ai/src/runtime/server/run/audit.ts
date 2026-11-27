@@ -1,11 +1,12 @@
 /**
  * The audit log, sealed in the storage's `audit` purpose and kept for
  * `mapo.ai.audit.retentionDays`:
- * - one record per call of `run` that reached a provider, in the space of
- *   the user who made it. Metadata only: who, when, the task, the
+ * - one record per call of `run` or `search` that reached a provider, in
+ *   the space of the user who made it. Metadata only: who, when, the task, the
  *   entities, the provider and model, the level of the key, the version of
- *   the prompt, the tokens, the outcome and how long it took. Never the
- *   source, the instructions, the values or the refusal's text;
+ *   the prompt, the tokens and the searches, the outcome and how long it
+ *   took. Never the source, the instructions, the values, the refusal's
+ *   text, a query or a page;
  * - one record per change of the keys (an admin's assignment, the order of
  *   the groups, a user's own token) or of the AI settings, under
  *   `actions:`: who, what, for whom. Never a key, an instruction or a word.
@@ -49,7 +50,8 @@ export interface MapoAiAuditRecord {
   at: string;
   /** Who made it. */
   user: { id: string; username?: string };
-  task: "fill" | "extract";
+  /** `search` for a call that found a record's pages on the web. */
+  task: "fill" | "extract" | "search";
   /** The entities, as the request described them: names and endpoints, never their schemas. */
   entities: {
     type?: string;
@@ -85,7 +87,7 @@ const AUDIT_RECORD = z.strictObject({
   v: z.literal(AUDIT_RECORD_VERSION),
   at: z.string().max(40),
   user: z.strictObject({ id: TEXT, username: TEXT.optional() }),
-  task: z.enum(["fill", "extract"]),
+  task: z.enum(["fill", "extract", "search"]),
   entities: z
     .array(
       z.strictObject({
@@ -109,6 +111,7 @@ const AUDIT_RECORD = z.strictObject({
     outputTokens: COUNT,
     cacheReadTokens: COUNT.optional(),
     cacheWriteTokens: COUNT.optional(),
+    searches: COUNT.optional(),
   }),
   outcome: z.enum(["answered", "refused", "failed"]),
   failure: z
@@ -190,7 +193,13 @@ export interface MapoAiKeyActionRecord {
   /** For a saved assignment: whether its key was set, replaced or removed. */
   keyChanged?: boolean;
   /** For saved settings: the blocks the change replaced. */
-  blocks?: ("instructions" | "verification" | "secretWords" | "providers")[];
+  blocks?: (
+    | "instructions"
+    | "verification"
+    | "secretWords"
+    | "providers"
+    | "search"
+  )[];
   /** For saved settings: the providers whose settings the change replaced. */
   providers?: string[];
   /** For saved settings: the rules of verification it set less prudent than the app's or Mapo's defaults. */
@@ -224,8 +233,16 @@ const KEY_ACTION_RECORD = z.strictObject({
   user: TEXT.optional(),
   keyChanged: z.boolean().optional(),
   blocks: z
-    .array(z.enum(["instructions", "verification", "secretWords", "providers"]))
-    .max(4)
+    .array(
+      z.enum([
+        "instructions",
+        "verification",
+        "secretWords",
+        "providers",
+        "search",
+      ]),
+    )
+    .max(5)
     .optional(),
   providers: z.array(TEXT).max(100).optional(),
   loosened: z.array(TEXT).max(20).optional(),

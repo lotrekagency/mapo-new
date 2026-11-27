@@ -5,7 +5,9 @@
  * each once, the texts cut). Pure.
  */
 
+import { isRecord } from "../../shared/guards";
 import type {
+  MapoAiProvider,
   MapoAiProviderSearch,
   MapoAiProviderSearchFound,
   MapoAiSearchResult,
@@ -23,6 +25,15 @@ const MAX_TITLE = 300;
 const MAX_DATE = 40;
 /** The longest address kept: longer ones are no page to read. */
 const MAX_URL = 2048;
+
+/**
+ * Whether a provider searches the web: it says so in its capabilities. An
+ * app's provider written without them searches nothing.
+ */
+export function providerSearches(provider: MapoAiProvider): boolean {
+  const capabilities: unknown = provider.capabilities;
+  return isRecord(capabilities) && capabilities.search === true;
+}
 
 /**
  * The sites a call's search is told: only `allowed` when the operator asked
