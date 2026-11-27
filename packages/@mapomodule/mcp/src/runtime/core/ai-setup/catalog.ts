@@ -114,6 +114,7 @@ export const AI_TOPICS: AiTopic[] = [
   fromRecipe("ai-read-links", "Sources"),
   fromRecipe("ai-media", "Sources"),
   fromRecipe("ai-readers", "Sources"),
+  fromRecipe("ai-source-hook", "Sources"),
   fromRecipe("ai-providers", "Providers and models"),
   {
     id: "mock",
@@ -182,7 +183,7 @@ export const AI_TOPICS: AiTopic[] = [
     id: "limits",
     area: "Costs and limits",
     title:
-      "Limit the calls per user and minute, the source's length and the files' size",
+      "Limit the calls per user and minute, the source's length, the files' size and a PDF's pages",
     doc: AI_DOC,
     heading: "Limits",
   },
@@ -240,6 +241,7 @@ export const AI_NEED_IDS = [
   "related-records",
   "private-relations",
   "exclude-fields",
+  "redact-source",
   "hints",
   "translations",
   "lists",
@@ -292,9 +294,9 @@ export const AI_NEEDS: AiNeed[] = [
   },
   {
     id: "files",
-    need: "Start from web pages, Markdown, CSV, Excel or JSON files",
+    need: "Start from web pages, Markdown, CSV, Excel, JSON or PDF files",
     verdict: "ready",
-    how: "The gateway's `read` turns a file into text with Mapo's readers; Magic Fill's panel takes files, and `useMapoAiRead()` does it in a component of the app.",
+    how: "The gateway's `read` turns a file into text with Mapo's readers, a PDF page by page, each page marked so a quote says its page; Magic Fill's panel takes files, and `useMapoAiRead()` does it in a component of the app. A scan, a PDF with a password, or one past `limits.maxPdfPages` (500) or `limits.pdfSeconds` (30), says why it gives no text.",
     topics: ["ai-read-files"],
   },
   {
@@ -320,10 +322,10 @@ export const AI_NEEDS: AiNeed[] = [
   },
   {
     id: "pdf-images",
-    need: "Start from PDFs, scans or images",
-    verdict: "not-yet",
-    how: "Mapo does not read them yet. Meanwhile a reader of the app (`registerMapoAiReader()`) can turn them into text with a library the app installs: the AI takes text only.",
-    topics: ["ai-readers"],
+    need: "Start from scans or images, such as a scanned PDF",
+    verdict: "app-code",
+    how: 'Mapo reads a PDF\'s text but transcribes no scan and no image: a PDF of scanned pages is `empty` with `reason: "scanned"`, and a PDF that mixes them gives the pages with text and counts the others. A reader of the app (`registerMapoAiReader()`) turns them into text with an OCR library or a model the app chooses: the AI takes text only.',
+    topics: ["ai-readers", "ai-read-files"],
   },
   {
     id: "own-format",
@@ -352,6 +354,13 @@ export const AI_NEEDS: AiNeed[] = [
     verdict: "ready",
     how: "`ai: { exclude: true }` on the field, or `x-mapo-ai` in the backend's schema. Fields named as secrets (Mapo's words, `mapo.ai.secretWords`, the admins' own), read-only fields and files are left out by themselves; a media field only picks among the media of the source, and always waits.",
     topics: ["ai-field-options", "prepare-fields"],
+  },
+  {
+    id: "redact-source",
+    need: "Keep people's data in the source, such as an email or a tax code, from the provider",
+    verdict: "app-code",
+    how: "The `mapo-ai:source` hook in a Nitro plugin changes what `run` reads, the pasted text, the files and the pages alike, before any provider: the prompt, the request and the verification read what it leaves, and a hook that throws stops the call. The `mapo-ai:read` hook sees no pasted text, so it is no barrier.",
+    topics: ["ai-source-hook"],
   },
   {
     id: "hints",
@@ -455,7 +464,7 @@ export const AI_NEEDS: AiNeed[] = [
     id: "limits",
     need: "Cap how much a user can call the AI",
     verdict: "ready",
-    how: "`mapo.ai.limits`: calls per user and minute (counted by each server process), the source's characters, the files' bytes. There is no spending cap per month yet.",
+    how: "`mapo.ai.limits`: calls per user and minute (counted by each server process), the source's characters, the files' bytes, a PDF's pages and seconds. There is no spending cap per month yet.",
     topics: ["limits"],
   },
   {

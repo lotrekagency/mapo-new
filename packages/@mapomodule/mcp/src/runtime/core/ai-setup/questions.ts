@@ -68,20 +68,20 @@ export const AI_QUESTIONS: AiQuestion[] = [
     id: "sources",
     round: 1,
     question: "What do the operators start from?",
-    why: "The gateway reads text formats today; PDFs and images are not read yet.",
+    why: "The gateway reads text formats, sheets and PDFs; it transcribes no scan and no image.",
     fills: ["wants", "ownFormat"],
     options: [
       {
-        label: "Texts, web pages, Markdown, CSV, Excel, JSON",
+        label: "Texts, web pages, Markdown, CSV, Excel, JSON, PDF",
         detail:
           "Mapo reads them all: pasted, attached or given as links in Magic Fill's panel; the images and videos they refer to are proposed for the media fields.",
         pass: 'wants: ["files", "links", "media"]',
         recommended: true,
       },
       {
-        label: "PDFs, scans or images",
+        label: "Scans or images, such as a scanned PDF",
         detail:
-          "Not yet in Mapo. A reader of the app can turn them into text meanwhile, with a library the app installs.",
+          "Mapo reads a PDF's text, not a scan's. A reader of the app turns them into text, with an OCR library or a model the app chooses.",
         pass: 'wants: ["pdf-images"]',
       },
       {

@@ -89,7 +89,9 @@ describe("mapo_ai_setup: the plan", () => {
     expect(output).toMatch(
       /several records .*\*\*Yes, with code of the app\*\*/,
     );
-    expect(output).toMatch(/PDFs, scans or images \| \*\*Not yet\*\*/);
+    expect(output).toMatch(
+      /scans or images, such as a scanned PDF \| \*\*Yes, with code of the app\*\*/,
+    );
     expect(output).toMatch(/without an operator \| \*\*No\*\*/);
     // Each answer points at the docs that explain it.
     expect(output).toContain("`howto/magic-fill.md`");
@@ -243,6 +245,23 @@ describe("mapo_ai_setup: the files of the app", () => {
 
     expect(output).not.toContain("mapo-ai-readers.ts");
     expect(output).toContain("Mapo reads `.xlsx` files already");
+  });
+
+  it("drafts no reader for PDFs, which Mapo reads, and gives their limits", () => {
+    const output = run({ providers: ["openai"], ownFormat: "pdf" });
+
+    expect(output).toContain("Mapo reads `.pdf` files already");
+    expect(output).not.toContain("registerMapoAiReader({");
+    expect(output).toContain("`maxPdfPages` (500) and `pdfSeconds` (30)");
+  });
+
+  it("answers a person's data in the source with the mapo-ai:source hook", () => {
+    const output = run({ wants: ["redact-source"] });
+
+    expect(output).toMatch(
+      /such as an email or a tax code, from the provider \| \*\*Yes, with code of the app\*\*/,
+    );
+    expect(output).toContain("`mapo-ai:source`");
   });
 
   it("keeps the file system in development, and needs REDIS_URL in production", () => {

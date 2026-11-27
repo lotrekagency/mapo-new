@@ -752,7 +752,7 @@ export const RECIPES: Recipe[] = [
     heading: "Fill a detail form",
     seeAlso: ["uikit/detail.md", "uikit/form/annotations.md"],
     summary:
-      "Experimental: in a detail extension, useMapoAiFill(detail), with the context of useMapoDetail(), sends the form's fields and the backend schema from OPTIONS with a source to run, writes each value a quote verifies into an empty field it shows and marks the others to apply, pick, set by hand or ignore, each mark with the words of the source that prove it; the mark of a replacement says what it replaces, and a value the field already holds is unchanged. Related records (fks and m2m fields with an endpoint) are looked up with the operator's session: the AI picks from the records of a relation that has 50 at most, or writes a name searched with ?search=; a record found with the AI's very name goes in as a verified value, one under another name waits with Apply, several are candidates to pick on the field's mark (choose()), and an m2m adds the records found after the field's own. The answers of a session add up: keep() or a change in the field makes a value the operator's, undo() puts back every answer's values, newest first, and a save of the record ends the session. snapshot() and resume() keep the session in a draft and take it back, read as outside data. A value that names media of the source never goes in by itself: the media option (Magic Fill's) resolves each reference to a medium of the app's library, uploading it first; without it the mark has no Apply.",
+      "Experimental: in a detail extension, useMapoAiFill(detail), with the context of useMapoDetail(), sends the form's fields and the backend schema from OPTIONS with a source to run, writes each value a quote verifies into an empty field it shows and marks the others to apply, pick, set by hand or ignore, each mark with the words of the source that prove it and where the gateway found them (quote.at: the part, a PDF's page; never the AI's own where); the mark of a replacement says what it replaces, and a value the field already holds is unchanged. Related records (fks and m2m fields with an endpoint) are looked up with the operator's session: the AI picks from the records of a relation that has 50 at most, or writes a name searched with ?search=; a record found with the AI's very name goes in as a verified value, one under another name waits with Apply, several are candidates to pick on the field's mark (choose()), and an m2m adds the records found after the field's own. The answers of a session add up: keep() or a change in the field makes a value the operator's, undo() puts back every answer's values, newest first, and a save of the record ends the session. snapshot() and resume() keep the session in a draft and take it back, read as outside data. A value that names media of the source never goes in by itself: the media option (Magic Fill's) resolves each reference to a medium of the app's library, uploading it first; without it the mark has no Apply.",
   },
   {
     id: "ai-field-options",
@@ -809,11 +809,12 @@ export const RECIPES: Recipe[] = [
   },
   {
     id: "ai-read-files",
-    task: "Give the AI a file instead of a pasted text: Markdown, a saved HTML page, a CSV or an Excel sheet",
+    task: "Give the AI a file instead of a pasted text: Markdown, a saved HTML page, a CSV, an Excel sheet or a PDF",
     keywords: [
       "useMapoAiRead",
       "_mapo/ai/read",
       "upload a file",
+      "attach a file",
       "file input",
       "excel",
       "xlsx",
@@ -821,12 +822,15 @@ export const RECIPES: Recipe[] = [
       "spreadsheet",
       "html page",
       "markdown",
+      "pdf",
+      "scanned pdf",
+      "maxPdfPages",
       "experimental",
     ],
     doc: "modules/ai.md",
     heading: "Read a file",
     summary:
-      "Experimental: useMapoAiRead().read(file) posts one file to POST /_mapo/ai/read, which reads text, Markdown, JSON, HTML (its main content into Markdown, under its title and address, with its JSON-LD and Open Graph data in a second part) and CSV or XLSX (each sheet whole, as a Markdown table) into the text parts run takes, without calling any AI; pass answer.parts to useMapoAiFill().fill(). The answer's status says when there are none: unsupported, empty, too-long (more than limits.maxSourceChars) or failed; files up to limits.maxFileBytes, 10 MB by default. A web page by its address, as a link: useMapoAiRead().readLink(url), recipe ai-read-links.",
+      "Experimental: useMapoAiRead().read(file) posts one file to POST /_mapo/ai/read, which reads text, Markdown, JSON, HTML (its main content into Markdown, under its title and address, with its JSON-LD and Open Graph data in a second part), CSV or XLSX (each sheet whole, as a Markdown table) and PDF (its text page by page through unpdf, run closed, each page under a line [Page N], a header's lines once, a table's row on a line, its links as Markdown links; no metadata, no images) into the text parts run takes, without calling any AI; pass answer.parts to useMapoAiFill().fill(). The answer's status says when there are none: unsupported, empty (reason: scanned, for a PDF without text), too-long (more than limits.maxSourceChars; for a PDF reason: pages past limits.maxPdfPages, 500, or time past limits.pdfSeconds, 30) or failed (reason: protected, for a PDF with a password, even one guarding its permissions only); a PDF read in part answers pagesUnread, its pages without text. Mapo transcribes no scan or image: a reader of the app can (recipe ai-readers). Files up to limits.maxFileBytes, 10 MB by default. A web page by its address, as a link: useMapoAiRead().readLink(url), recipe ai-read-links.",
   },
   {
     id: "ai-read-links",
@@ -885,13 +889,33 @@ export const RECIPES: Recipe[] = [
       "reader",
       "file format",
       "turn off",
-      "redact",
+      "ocr",
       "experimental",
     ],
     doc: "modules/ai.md",
     heading: "Replace or add a reader",
     summary:
-      "Experimental: in a Nitro plugin, registerMapoAiReader({ id, extensions, types?, read(file) }) puts the app's reader in place of Mapo's with the same id (text, markdown, json, html, csv, xlsx) or adds a format; the ids link and media are taken, by links and by a source's media. A reader may return { parts, media } to give the media a file refers to. The mapo-ai:read hook touches up the parts any reader read (context.parts), of files and of pages read from links (context.file.url), never pasted text; mapo.ai.readers turns a reader off by id ({ xlsx: false }, or NUXT_MAPO_AI_READERS_XLSX=false), and links with link: false.",
+      "Experimental: in a Nitro plugin, registerMapoAiReader({ id, extensions, types?, read(file, limits) }) puts the app's reader in place of Mapo's with the same id (text, markdown, json, html, csv, xlsx, pdf) or adds a format, such as scans read with an OCR library the app installs; limits (maxChars, maxPdfPages, pdfSeconds) lets it stop early; the ids link and media are taken, by links and by a source's media. A reader may return { parts, media } to give the media a file refers to. The mapo-ai:read hook touches up the parts any reader read (context.parts), of files and of pages read from links (context.file.url), never pasted text, so it is no barrier for a person's data (recipe ai-source-hook); mapo.ai.readers turns a reader off by id ({ xlsx: false }, or NUXT_MAPO_AI_READERS_XLSX=false), and links with link: false.",
+  },
+  {
+    id: "ai-source-hook",
+    task: "Keep a person's data in the source away from the AI provider, the pasted text included",
+    keywords: [
+      "mapo-ai:source",
+      "redact",
+      "personal data",
+      "gdpr",
+      "privacy",
+      "anonymize",
+      "email address",
+      "tax code",
+      "pasted text",
+      "experimental",
+    ],
+    doc: "modules/ai.md",
+    heading: "Touch up the source",
+    summary:
+      "Experimental: in a Nitro plugin, nitroApp.hooks.hook(\"mapo-ai:source\", (context) => { … }) sees every part run is about to read, the pasted text, the files and the pages, before the prompt is composed, in run and in run/preview (context.preview): it changes context.parts (each { kind, text, name? }, a copy), removes some or replaces the list, and the prompt, the provider's request and the verification of the quotes all read what it leaves, so a value taken out is never verified by the words taken out. context also gives event, user, admin and task. A hook that throws fails the call with a 500 before any provider and before the call counts; a source left empty gets a 400, one past the limits a 413. The mapo-ai:read hook sees files and pages only, never the pasted text: this one is the barrier. The operator's instructions are not the source and do not reach it.",
   },
   {
     id: "ai-providers",

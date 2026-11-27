@@ -120,8 +120,17 @@ const MAPO_EXTENSIONS = [
   "csv",
   "tsv",
   "xlsx",
+  "pdf",
 ];
-const MAPO_READER_IDS = ["text", "markdown", "json", "html", "csv", "xlsx"];
+const MAPO_READER_IDS = [
+  "text",
+  "markdown",
+  "json",
+  "html",
+  "csv",
+  "xlsx",
+  "pdf",
+];
 /** The ids that turn links and a source's media off: no reader may take them. */
 const TAKEN_READER_IDS = ["link", "media"];
 
@@ -508,7 +517,7 @@ function tokensSection(answers: AiSetupAnswers): string {
     );
   }
   lines.push(
-    `- **The limits**: \`limits.perUserPerMinute\` (${answers.perUserPerMinute ?? 20} calls), \`maxSourceChars\` (100,000) and \`maxFileBytes\` (10 MB). Each server process counts its own calls. There is no spending cap per month yet.`,
+    `- **The limits**: \`limits.perUserPerMinute\` (${answers.perUserPerMinute ?? 20} calls), \`maxSourceChars\` (100,000), \`maxFileBytes\` (10 MB), and for a PDF \`maxPdfPages\` (500) and \`pdfSeconds\` (30). Each server process counts its own calls. There is no spending cap per month yet.`,
   );
   if (providers.some((one) => CLOUD.includes(one))) {
     lines.push(

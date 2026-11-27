@@ -88,6 +88,17 @@ describe("matchRecipes", () => {
     ["give the AI a csv spreadsheet instead of pasted text", "ai-read-files"],
     ["replace the reader of html files in the AI gateway", "ai-readers"],
     ["turn off xlsx files for the AI", "ai-readers"],
+    ["let the operator attach a pdf for the AI to read", "ai-read-files"],
+    ["why is a scanned pdf empty for the AI gateway", "ai-read-files"],
+    ["read scans with an ocr library in the AI gateway", "ai-readers"],
+    [
+      "keep personal data such as an email out of the pasted text the AI provider gets",
+      "ai-source-hook",
+    ],
+    [
+      "redact a tax code before the AI provider sees the source",
+      "ai-source-hook",
+    ],
     ["let the operator give the AI the link of a web page", "ai-read-links"],
     [
       "read a url server side without ssrf to private networks",
