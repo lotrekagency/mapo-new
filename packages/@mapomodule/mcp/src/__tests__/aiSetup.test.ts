@@ -132,6 +132,31 @@ describe("mapo_ai_setup: the plan", () => {
     expect(run({ wants: ["fill-record"] })).not.toContain("mediaFolder");
   });
 
+  it("answers a web search with Find, and warns when no provider can search or the data must stay home", () => {
+    const output = run({
+      wants: ["fill-record", "web-search"],
+      providers: ["anthropic"],
+    });
+
+    expect(output).toMatch(
+      /Search the web for the source \| \*\*Yes, out of the box\*\*/,
+    );
+    expect(output).toContain("search: true,");
+    expect(output).toContain("- **Find**:");
+    expect(output).not.toContain("have none");
+
+    const local = run({ wants: ["web-search"], providers: ["ollama"] });
+    expect(local).toContain("`ollama` and `openai-compatible` have none");
+    const home = run({
+      wants: ["web-search"],
+      providers: ["anthropic"],
+      dataMayLeave: false,
+    });
+    expect(home).toContain("leave `mapo.ai.search` off");
+    // Without the need, no search.
+    expect(run({ wants: ["fill-record"] })).not.toContain("search: true");
+  });
+
   it("names the environment's variables, never with a value", () => {
     const output = run({ providers: ["openai", "anthropic", "own"] });
 

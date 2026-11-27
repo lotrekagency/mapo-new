@@ -336,6 +336,20 @@ function warnings(
       `\`${quoted(flag)}\` is not a field name (letters, digits and \`_\`): no hook was drafted.`,
     );
   }
+  const wantsSearch = answers.wants?.includes("web-search") === true;
+  const searches = providers.some(
+    (one) => CLOUD.includes(one) || one === "own" || one === "mock",
+  );
+  if (wantsSearch && providers.length && !searches) {
+    found.push(
+      "Find searches with the provider's own web search: `ollama` and `openai-compatible` have none. Enable `openai` or `anthropic` for it, or an app's provider that declares `capabilities.search`.",
+    );
+  }
+  if (wantsSearch && answers.dataMayLeave === false) {
+    found.push(
+      "Find sends the record's values to the provider, and its queries to the provider's search engine: with data that must stay home, leave `mapo.ai.search` off, or keep the personal data out with the `mapo-ai:source` hook.",
+    );
+  }
   const format = formatOf(answers);
   if (format && !EXTENSION.test(format)) {
     found.push(
@@ -416,6 +430,11 @@ function configBlock(answers: AiSetupAnswers): string {
   if (answers.wants?.includes("media")) {
     lines.push(
       "      // mediaFolder: 12, // the id of the media library's folder for Magic Fill's uploads; the root without it",
+    );
+  }
+  if (answers.wants?.includes("web-search")) {
+    lines.push(
+      '      search: true, // Find in Magic Fill, each search billed; "pages" offers it only where definePageMeta({ magicFill: { search: true } })',
     );
   }
   if (answers.magicFill === "own-panel") {
@@ -548,6 +567,11 @@ function formsSection(answers: AiSetupAnswers): string {
   if (answers.magicFill === "some-pages") {
     lines.push(
       "- **Pages without it**: `definePageMeta({ magicFill: false })`; `{ magicFill: { evidence: false } }` asks the AI for no quotes, so every value waits.",
+    );
+  }
+  if (answers.wants?.includes("web-search")) {
+    lines.push(
+      "- **Find**: Magic Fill's panel searches the web for the record's pages with the provider's search (`openai`, `anthropic`); the operator ticks them, none at first, and they are read as links. The record's values the AI may see go to the provider: keep a person's data out with the `mapo-ai:source` hook. The AI's admins can turn it off; `limits.searchesPerCall` (5) and `limits.findsPerUserPerMinute` (10) bound it, and `search` in `mapo.ai.prices` prices a thousand searches.",
     );
   }
   if (answers.wants?.includes("media")) {

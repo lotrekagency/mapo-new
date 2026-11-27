@@ -104,6 +104,12 @@ describe("matchRecipes", () => {
       "read a url server side without ssrf to private networks",
       "ai-read-links",
     ],
+    [
+      "let magic fill search the web for the pages of the record",
+      "ai-web-search",
+    ],
+    ["find a record online when the operator has no source", "ai-web-search"],
+    ["turn on the web search of the AI provider", "ai-web-search"],
     ["get the images a web page shows for the media library", "ai-media"],
     ["remove the exif and gps metadata of a photo", "ai-media"],
     ["scan the media the AI gateway fetches with an antivirus", "ai-media"],

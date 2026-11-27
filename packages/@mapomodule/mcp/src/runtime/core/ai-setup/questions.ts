@@ -79,6 +79,12 @@ export const AI_QUESTIONS: AiQuestion[] = [
         recommended: true,
       },
       {
+        label: "Pages found on the web, when the operator has no source",
+        detail:
+          "Find in Magic Fill's panel: the model of OpenAI or Anthropic searches the web with its provider's search, the operator ticks the pages, which are read as links. Off until the app turns it on; each search is billed.",
+        pass: 'wants: ["web-search"]',
+      },
+      {
         label: "Scans or images, such as a scanned PDF",
         detail:
           "Mapo reads a PDF's text, not a scan's. A reader of the app turns them into text, with an OCR library or a model the app chooses.",

@@ -112,6 +112,7 @@ export const AI_TOPICS: AiTopic[] = [
   },
   fromRecipe("ai-read-files", "Sources"),
   fromRecipe("ai-read-links", "Sources"),
+  fromRecipe("ai-web-search", "Sources"),
   fromRecipe("ai-media", "Sources"),
   fromRecipe("ai-readers", "Sources"),
   fromRecipe("ai-source-hook", "Sources"),
@@ -316,9 +317,9 @@ export const AI_NEEDS: AiNeed[] = [
   {
     id: "web-search",
     need: "Search the web for the source",
-    verdict: "not-yet",
-    how: "Mapo does not search the web. The operator can give the link of each page instead (`read/link`), or the app can search in a page of its own and send the pages' links.",
-    topics: ["ai-read-links"],
+    verdict: "ready",
+    how: "Find, in Magic Fill's panel, where the app turns it on (`mapo.ai.search: true`, or `\"pages\"` with `definePageMeta({ magicFill: { search: true } })`): the model of `openai` or `anthropic` writes its queries from the record's values the AI may see, searches with its provider's web search and proposes pages; the operator ticks them and they are read as links, so the quotes are verified as for any page. Each search is billed by the provider; local models do not search. Off by default, and off with links off.",
+    topics: ["ai-web-search", "ai-read-links"],
   },
   {
     id: "pdf-images",

@@ -853,6 +853,26 @@ export const RECIPES: Recipe[] = [
       "Experimental: useMapoAiRead().readLink(url) posts { url } to POST /_mapo/ai/read/link, which fetches the page from the app's server as a stranger would (no cookie, no Authorization) and reads it with the reader of its format, as read reads a file; Magic Fill's panel has a field for links where status.links is true. Links are on by default; the guard refuses non-http(s) addresses, credentials, ports other than 80 and 443, the hosts of mapo.ai.web.deny, and any host that leads to the server itself, a private network or a cloud's metadata, checked by the connection's own lookup and again at each redirect (five at most). mapo.ai.web: { allow (hosts opened, \"localhost:3000\" for development), deny (\"*\" keeps every host out), userAgent, timeout (20 s) }; limits.linksPerUserPerMinute (20) and limits.maxFileBytes bound the pages; mapo.ai.readers.link: false or NUXT_MAPO_AI_READERS_LINK=false turns links off. The answer: read (with url), off, blocked (reason), unreachable (reason), http-error (httpStatus), too-large, or read's own. registerMapoAiFetcher({ fetch }) in a Nitro plugin replaces Mapo's fetcher, which runs on Node, and its guard of the network.",
   },
   {
+    id: "ai-web-search",
+    task: "Let Magic Fill find a record's pages on the web with the AI provider's search",
+    keywords: [
+      "web search",
+      "search the web",
+      "search online",
+      "find pages",
+      "find on the web",
+      "find the record online",
+      "mapo.ai.search",
+      "useMapoAiSearch",
+      "mapoAiSearchRequest",
+      "experimental",
+    ],
+    doc: "modules/ai.md",
+    heading: "Search the web",
+    summary:
+      "Experimental, off by default: mapo.ai.search: true offers Find in every Magic Fill panel, \"pages\" only on the pages that ask with definePageMeta({ magicFill: { search: true } }) (search: false turns it off on a page); NUXT_MAPO_AI_SEARCH changes it. POST /_mapo/ai/search sends the provider the values of the fields the AI may see (simple ones, cut, after the mapo-ai:source hook) and the empty fields; the model of a provider that searches (openai, anthropic, an app's with capabilities.search) writes its queries, searches with the provider's web search and proposes up to 8 pages, each one the search returned, with why. Nothing is read or written: the operator ticks pages (none at first), which become links read by read/link, so every quote is verified on Mapo's own reading. Off with links off; the AI admins can turn it off; limits.searchesPerCall (5) and limits.findsPerUserPerMinute (10); each search is billed by the provider (about 10 USD per 1,000), audited (never the queries or pages) and priced with search in mapo.ai.prices. ollama and openai-compatible do not search. In a page of the app: useMapoAiSearch().find(mapoAiSearchRequest({ fields, schema, record, entity })).",
+  },
+  {
     id: "ai-media",
     task: "Get the images, videos and documents a source refers to, checked and cleaned, for the media library",
     keywords: [
