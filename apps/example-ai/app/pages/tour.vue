@@ -103,6 +103,15 @@ const STOPS: Stop[] = [
     what: "Sign in as viewer (no group the app names) or contractor (an external account the app's hook refuses): no Magic Fill, and the status says the app keeps them out. Admin, editor, writer and intern use it.",
     links: [{ label: "AI status", to: "/" }],
   },
+  {
+    title: "13. Find on the web",
+    what: "With OpenAI or Anthropic as the model, write a title the web knows, such as Piano City Milano, and open Fill with AI: Find on the web asks the model to search with its provider's search, and it proposes pages with why and the queries it used, none ticked. Only on this site narrows it to one host. Tick the pages about this very record, Add to the links: they are read as Web pages are, and Extract fills the record from them, each value with its quote and the page's address. Each search costs money (the usage counts them); an admin turns Find off for everyone in AI settings, How the AI works.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "A new event", to: "/events/new" },
+      { label: "AI settings", to: "/ai-settings" },
+    ],
+  },
 ];
 
 /** The files of public/ai-files/, to download and attach. */

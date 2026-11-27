@@ -100,12 +100,14 @@ export default defineNuxtConfig({
               output: 10,
               cacheRead: 0.1,
               cacheWrite: 2.5,
+              search: 10,
             },
             "gpt-6-luna": {
               input: 0.1,
               output: 0.5,
               cacheRead: 0.01,
               cacheWrite: 0.125,
+              search: 10,
             },
           },
           anthropic: {
@@ -114,22 +116,31 @@ export default defineNuxtConfig({
               output: 20,
               cacheRead: 0.2,
               cacheWrite: 5,
+              search: 10,
             },
             "claude-sonnet-5-5": {
               input: 2,
               output: 10,
               cacheRead: 0.2,
               cacheWrite: 2.5,
+              search: 10,
             },
             "claude-haiku-5-5": {
               input: 0.1,
               output: 0.5,
               cacheRead: 0.01,
               cacheWrite: 0.125,
+              search: 10,
             },
           },
         },
       },
+      // Find, the web search of Magic Fill, on every detail page: the model
+      // of OpenAI or Anthropic searches with its provider's search, and the
+      // pages the operator ticks are read as links. Each search costs money
+      // (the prices above say 10 dollars a thousand); an admin turns it off
+      // for everyone in "How the AI works".
+      search: true,
       // The backend's users and groups, which the settings page searches
       // when an admin assigns a key (server/api/users, server/api/groups).
       settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" },
