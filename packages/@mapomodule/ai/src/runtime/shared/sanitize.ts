@@ -136,7 +136,8 @@ export type AiDiscardReason =
 /**
  * Where a quote found in the source stands, as Mapo finds it: the name of
  * the part that holds it (a file, a page of the web) and, in a PDF, the
- * page. A quote across two pages has its part alone.
+ * page, from the marks of a part that starts with one, as the reader of
+ * PDFs writes it. A quote across two pages has its part alone.
  */
 export interface AiQuoteAt {
   part?: string;

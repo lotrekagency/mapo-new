@@ -166,15 +166,21 @@ export interface QuoteAt {
   page?: number;
 }
 
+/** A part as the reader of PDFs writes it: a page's mark on its first line. */
+const STARTS_WITH_PAGE = /^\[Page \d+\][ \t]*(?:\r?\n|$)/;
+
 /**
  * The parts of a source as they are searched, each with its pages: the
- * text after each mark of a page, up to the next one.
+ * text after each mark of a page, up to the next one. Only a part that
+ * starts with a mark, as the reader of PDFs writes it, has pages: a line
+ * `[Page 99]` inside a pasted text or a web page names no page.
  */
 export function searchableParts(
   parts: readonly { name?: string; text: string }[],
 ): SearchablePart[] {
   return parts.map((part) => {
-    const marks = [...part.text.matchAll(PAGE_MARK)];
+    const hasPages = STARTS_WITH_PAGE.test(part.text);
+    const marks = hasPages ? [...part.text.matchAll(PAGE_MARK)] : [];
     const pages = marks.map((mark, at) => {
       const start = (mark.index ?? 0) + mark[0].length;
       const end = marks[at + 1]?.index ?? part.text.length;

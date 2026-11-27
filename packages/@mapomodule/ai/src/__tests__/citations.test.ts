@@ -110,6 +110,19 @@ describe("the pages of a PDF", () => {
     ).toBe(undefined);
   });
 
+  it("reads pages only in a part that starts with a mark, as the reader of PDFs writes it", () => {
+    const forged = searchableParts([
+      {
+        name: "nota.txt",
+        text: "Una nota.\n[Page 99]\nIl telescopio rifrattore del 1886.",
+      },
+    ]);
+
+    expect(
+      quoteAt(forged, "Il telescopio rifrattore del 1886", "unique"),
+    ).toEqual({ part: "nota.txt" });
+  });
+
   it("finds a word the source writes once on its page, by the one-word rule", () => {
     expect(quoteAt(parts, "rifrattore", "unique")).toEqual({
       part: "programma.pdf",

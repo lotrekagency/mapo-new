@@ -6,7 +6,8 @@
  *
  * Each page starts with a line `[Page N]`, so the AI knows where a
  * paragraph is and Mapo can say where a quote was found. A line a header
- * or a footer repeats on most pages stays once. A page's links follow its
+ * or a footer repeats on most pages stays once; a page's number does not
+ * tell such lines apart, any other number does. A page's links follow its
  * text as Markdown links, so the addresses of media among them become
  * candidates as a text's do. Mapo reads no metadata and never the images a
  * PDF holds: a page with no text, as a scan, is not read, and a PDF whose
@@ -110,7 +111,8 @@ type PdfDocument = Awaited<
 
 /**
  * Every page's text and links, one page after the other, within the
- * limits: the time is looked at between pages, the text as it grows.
+ * limits: the time is looked at before each page and after its text, so
+ * one slow step can still overrun it; the text is measured as it grows.
  */
 async function pagesOf(
   pdf: PdfDocument,
@@ -119,7 +121,7 @@ async function pagesOf(
   const started = Date.now();
   const pages: PageText[] = [];
   let chars = 0;
-  for (let number = 1; number <= pdf.numPages; number++) {
+  const refuseIfLate = () => {
     const isLate = Date.now() - started > limits.pdfSeconds * 1000;
     if (isLate) {
       throw new MapoAiReadRefused({
@@ -128,10 +130,19 @@ async function pagesOf(
         chars,
       });
     }
+  };
+  for (let number = 1; number <= pdf.numPages; number++) {
+    refuseIfLate();
     const page = await pdf.getPage(number);
-    const content = await page.getTextContent();
-    const annotations: unknown = await page.getAnnotations();
-    page.cleanup();
+    let content: Awaited<ReturnType<typeof page.getTextContent>>;
+    let annotations: unknown;
+    try {
+      content = await page.getTextContent();
+      refuseIfLate();
+      annotations = await page.getAnnotations();
+    } finally {
+      page.cleanup();
+    }
     const items = textItemsOf(content.items);
     const lines = linesOf(items);
     const links = linksOf(annotations, items);
@@ -255,8 +266,9 @@ function hasText(page: PageText): boolean {
 /**
  * The pages without the lines a header or a footer repeats: a line among
  * the first or the last lines of at least three pages, and of half the
- * pages, stays only on the first page it is on. Numbers do not tell two
- * lines apart, so "Page 2 of 9" and "Page 3 of 9" are one line.
+ * pages, stays only on the first page it is on. A page's number does not
+ * tell two lines apart, so "Page 2 of 9" and "Page 3 of 9" are one line;
+ * any other number does, so "Day 2" and "Total: 340" stay on their pages.
  */
 function withoutRepeats(pages: readonly PageText[]): PageText[] {
   const edgesOf = (page: PageText) =>
@@ -291,8 +303,17 @@ function withoutRepeats(pages: readonly PageText[]): PageText[] {
   });
 }
 
+/** A page's number at the end of a line: "Page 2 of 9", "Pagina 3", "p. 4". */
+const PAGE_LABEL =
+  /\b(?:page|pagina|pag\.?|p\.)\s*\d+(?:\s*(?:of|di|su|\/)\s*\d+)?$/;
+/** A page's number alone on its line: "3", "2/9", "2 of 9", "- 5 -". */
+const PAGE_ALONE = /^[-–—(]?\s*\d+(?:\s*(?:of|di|su|\/)\s*\d+)?\s*[-–—)]?$/;
+
+/** A line as repeats are counted: its words, with a page's number as `#`. */
 function repeatKey(line: string): string {
-  return line.toLowerCase().replace(/\d+/g, "#");
+  const key = line.toLowerCase().replace(/\s+/g, " ").trim();
+  if (PAGE_ALONE.test(key)) return "#";
+  return key.replace(PAGE_LABEL, "#");
 }
 
 /** A page as the source writes it: its mark, its lines, its links. */
