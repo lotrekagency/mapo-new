@@ -748,7 +748,7 @@ Adds a component to every `MapoDetail` of the app. Call it from a Nuxt plugin. S
 
 ## AI — `@mapomodule/ai`
 
-Experimental, installed with `mapo.ai`. `useMapoAiFill()`, `useMapoAiRead()`, `useMapoAiMedia()`, `useMapoAiMagicFill()`, `useMapoAiStatus()` and `mapoAiFieldsSchema()` are auto-imported in the app's components; the other functions in the app's server code, such as a Nitro plugin in `server/plugins/`, not in components or Nuxt plugins. See [AI-assisted entry](/modules/ai).
+Experimental, installed with `mapo.ai`. `useMapoAiFill()`, `useMapoAiRead()`, `useMapoAiSearch()`, `mapoAiSearchRequest()`, `useMapoAiMedia()`, `useMapoAiMagicFill()`, `useMapoAiStatus()` and `mapoAiFieldsSchema()` are auto-imported in the app's components; the other functions in the app's server code, such as a Nitro plugin in `server/plugins/`, not in components or Nuxt plugins. See [AI-assisted entry](/modules/ai).
 
 ### `useMapoAiFill(target, options?)`
 
@@ -783,7 +783,7 @@ Fills a detail form from a source, through the gateway's `run`: each value a quo
 | `fields`   | `Readonly<Ref<readonly MapoAiFillField[]>>`                                               | Each field of the session: `key`, `path`, `action`, `replaces`, `applied`, `undoable`, `review` (`kept`, `edited`, `ignored`), `round`, `outcome`, and `relations`: what was found for each related record the value names (`MapoAiRelationMatch`).                                                                                                                                                                                         |
 | `rounds`   | `Readonly<Ref<number>>`                                                                   | How many answers the session has had; a field's `round` names its own.                                                                                                                                                                                                                                                                                                                                                                      |
 
-**For a review.** `toCheck`, a ref, lists the paths of the marks that wait for the operator, in the order of the form: a value to apply, a record to pick, a value to set by hand, inside an item too. `nextToCheck(after?)` gives the one after `after`, and the first again after the last. `recordsToAdd(path)` gives, for a list of related records, the records a write would add after the field's own, those it holds left out, and `recordsHeld(path)` how many records of the AI's list the field holds already, each counted once. `mediaOf(path)` says what a field of the session names of the source's media (`MapoAiFillMedia`): its `shape` (`one`, `many`, `enhanced` for a media field, `rich` for rich text, `items` for a list), its `refs`, and for a list the references of each item. A field's mark gives each quote with where Mapo found it (`AiQuote.at`: the part's name, a PDF's page), never the `where` the model wrote. `error.value.reason`, a `MapoAiRefusalReason`, says why the gateway refused before calling a provider (`data.reason` of the 4xx and 503 answers of `run`): `no-key`, `model-off`, `provider-off` or `no-provider`. Magic Fill shows a message for each.
+**For a review.** `toCheck`, a ref, lists the paths of the marks that wait for the operator, in the order of the form: a value to apply, a record to pick, a value to set by hand, inside an item too. `nextToCheck(after?)` gives the one after `after`, and the first again after the last. `recordsToAdd(path)` gives, for a list of related records, the records a write would add after the field's own, those it holds left out, and `recordsHeld(path)` how many records of the AI's list the field holds already, each counted once. `mediaOf(path)` says what a field of the session names of the source's media (`MapoAiFillMedia`): its `shape` (`one`, `many`, `enhanced` for a media field, `rich` for rich text, `items` for a list), its `refs`, and for a list the references of each item. A field's mark gives each quote with where Mapo found it (`AiQuote.at`: the part's name, a PDF's page), never the `where` the model wrote. `error.value.reason`, a `MapoAiRefusalReason`, says why the gateway refused before calling a provider (`data.reason` of the 4xx and 503 answers of `run`): `no-key`, `model-off`, `provider-off` or `no-provider`, and for Find `search-off` or `no-search`. Magic Fill shows a message for each.
 
 ---
 
@@ -804,6 +804,38 @@ Reads the operator's files, and the pages of their links, into text through the 
 | -------- | ------------- | ------------------------------ | ---------------------------------- |
 | `name`   | `string`      | The `File`'s name, else `file` | The name of a `Blob` that has none |
 | `signal` | `AbortSignal` | —                              | Stops waiting for the answer       |
+
+---
+
+### `useMapoAiSearch()`
+
+Finds the pages of a record on the web through the gateway's `search`, for a page that offers the web search itself: the model of a provider that searches proposes pages, each one its search returned, with why. It reads no page and writes nothing: read the pages the operator picks with `useMapoAiRead().readLink()`. Off unless the app turns it on (`mapo.ai.search`); `status.search` says where. Magic Fill offers it already, as Find. See [Search the web](/modules/ai#search-the-web).
+
+**Returns:** `MapoAiSearch`:
+
+| Member | Type                                                                                                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `find` | `(request: MapoAiSearchRequest, options?: { signal?: AbortSignal }) => Promise<MapoAiSearchResponse>` | Posts the request and resolves with `status: "found"` and the `pages` (`url`, `title?`, `date?`, `why?`, at most eight) and `queries`, or `refused` with the model's `refusal`; both with `provider`, `prompt` and `usage` (`searches`). It rejects with the error of the call (403 with `data.reason` `search-off` or `no-search`, 422 with nothing to search for, 429 past `findsPerUserPerMinute`), and with `MapoAiSearchAnswerError` for an answer it cannot read. |
+
+### `mapoAiSearchRequest()`
+
+```ts
+mapoAiSearchRequest(input: MapoAiSearchInput): MapoAiSearchRequest
+```
+
+The body of `search` for a form, as `run`'s is built: the entity with the form's descriptors (`mapoAiFieldsSchema()`) and the backend's schema, and the record's plain values (texts cut to 2,000 characters, numbers, booleans, objects of them; lists stay out). The gateway keeps, of these, only what the AI may see.
+
+| Input          | Type                              | Description                                                |
+| -------------- | --------------------------------- | ---------------------------------------------------------- |
+| `fields`       | `AnyFieldDescriptor[]`            | The form's descriptors, the sidebar's included             |
+| `schema`       | `JSONSchema`                      | The backend's schema of the record, when the page has it   |
+| `record`       | `unknown`                         | The form's values, as it holds them now                    |
+| `entity`       | `MapoAiFillEntity`                | `label`, `description`, `model`, `exclude`                 |
+| `existing`     | `boolean`                         | The record exists: the gateway asks `change_` on its model |
+| `language`     | `string`                          | The language the record is written in                      |
+| `instructions` | `string`                          | The operator's hint, trimmed                               |
+| `site`         | `string`                          | Only this site, by its host                                |
+| `provider`     | `{ id?: string; model?: string }` | Among those `status` lists with `search: true`             |
 
 ---
 

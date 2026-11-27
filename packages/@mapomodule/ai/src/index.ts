@@ -157,6 +157,11 @@ export type {
   MapoAiRelationMatch,
 } from "./runtime/shared/relations";
 export type { MapoAiRead } from "./runtime/composables/useMapoAiRead";
+export type { MapoAiSearch } from "./runtime/composables/useMapoAiSearch";
+export type {
+  MapoAiSearchDependencies,
+  MapoAiSearchInput,
+} from "./runtime/shared/search";
 export type {
   MapoAiFillSummary,
   MapoAiProposedItem,
@@ -173,6 +178,8 @@ export type {
   MapoAiMagicFillFileState,
   MapoAiMagicFillOptions,
   MapoAiMagicFillPart,
+  MapoAiMagicFillSearch,
+  MapoAiMagicFillSearchState,
   MapoAiMagicFillPhase,
   MapoAiMagicFillPreview,
   MapoAiMagicFillProblem,
@@ -460,7 +467,9 @@ export interface MapoAiOptions {
    * `false` leaves it out of the app. A page turns it off with
    * `definePageMeta({ magicFill: false })`, or shows only some extensions
    * with the `extensions` prop of `MapoDetail`; it asks for no quotes with
-   * `definePageMeta({ magicFill: { evidence: false } })`.
+   * `definePageMeta({ magicFill: { evidence: false } })`, and turns Find,
+   * the web search, on or off with `definePageMeta({ magicFill: { search } })`
+   * (see `search`).
    * @default true
    */
   magicFill?: boolean;

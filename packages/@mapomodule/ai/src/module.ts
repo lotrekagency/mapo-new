@@ -127,6 +127,13 @@ interface MapoAiMagicFillPageOptions {
    * record whose values the source does not write word for word.
    */
   evidence?: boolean;
+  /**
+   * Find, the web search of the record's pages: \`true\` turns it on on
+   * this page where \`mapo.ai.search\` is \`"pages"\`; \`false\` turns it
+   * off on this page where it is \`true\`. Nothing turns it on where the
+   * app leaves it off.
+   */
+  search?: boolean;
 }
 declare module "#app" {
   interface PageMeta {
@@ -382,6 +389,15 @@ export default defineNuxtModule<MapoAiOptions>({
       {
         name: "useMapoAiRead",
         from: resolver.resolve("./runtime/composables/useMapoAiRead"),
+      },
+      // The record's pages on the web, for a page that offers Find itself.
+      {
+        name: "useMapoAiSearch",
+        from: resolver.resolve("./runtime/composables/useMapoAiSearch"),
+      },
+      {
+        name: "mapoAiSearchRequest",
+        from: resolver.resolve("./runtime/shared/search"),
       },
       {
         name: "useMapoAiMedia",

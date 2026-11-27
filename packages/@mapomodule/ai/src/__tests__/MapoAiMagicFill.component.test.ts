@@ -1104,6 +1104,97 @@ describe("Magic Fill's panel: links", () => {
   });
 });
 
+describe("Magic Fill's panel: Find", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+  ];
+  const SITE = "mapo.ai.magicFill.search.siteLabel";
+  const FIND = "mapo.ai.magicFill.search.find";
+  const ADD = "mapo.ai.magicFill.search.add";
+  const SEARCHING = {
+    ...STATUS,
+    links: true,
+    search: "all",
+    providers: [{ id: "mock", label: "Mock", models: ["mock"], search: true }],
+  };
+  const FOUND = {
+    status: "found",
+    pages: [
+      {
+        url: "https://festival.example/autumn",
+        title: "Autumn festival",
+        why: "The festival's own page.",
+      },
+      { url: "https://news.example/autumn", date: "2026-10-02" },
+    ],
+    queries: ["autumn festival 2026"],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 1, outputTokens: 1, searches: 1 },
+  };
+
+  async function opened(
+    status: Record<string, unknown>,
+  ): Promise<HeadlessNode> {
+    gateway(
+      status,
+      {},
+      {
+        "/_mapo/ai/search": FOUND,
+        "/_mapo/ai/read/link": { status: "off" },
+      },
+    );
+    const root = mountDetail(detail(FIELDS));
+    await useMapoAiStatus().refresh();
+    await settle();
+    button("mapo.ai.magicFill.action")?.click();
+    await settle();
+    return root;
+  }
+
+  it("offer Find only where status turns the search on and the provider searches", async () => {
+    await opened({ ...STATUS, links: true });
+    expect(button(FIND)).toBeUndefined();
+
+    app?.unmount();
+    await opened({ ...SEARCHING, providers: STATUS.providers });
+    expect(button(FIND)).toBeUndefined();
+
+    app?.unmount();
+    await opened(SEARCHING);
+    expect(button(FIND)).toBeDefined();
+    expect(inputs.find((one) => one.label === SITE)).toBeDefined();
+  });
+
+  it("list the pages found with what the model searched, none ticked, and add the ticked ones to the links", async () => {
+    const root = await opened(SEARCHING);
+
+    button(FIND)?.click();
+    await settle();
+
+    expect(requests).toContain("/_mapo/ai/search");
+    const text = textOf(root);
+    expect(text).toContain("mapo.ai.magicFill.search.searched");
+    expect(text).toContain("Autumn festival");
+    expect(text).toContain("The festival's own page.");
+    expect(text).toContain("news.example/autumn");
+    expect(checkboxes.map((one) => one.checked)).toEqual([false, false]);
+    expect(button(ADD)?.disabled).toBe(true);
+
+    checkboxes[1]?.click();
+    await settle();
+    expect(button(ADD)?.disabled).toBe(false);
+    button(ADD)?.click();
+    await settle();
+
+    expect(
+      requests.filter((path) => path === "/_mapo/ai/read/link"),
+    ).toHaveLength(1);
+    expect(checkboxes).toEqual([]);
+    expect(textOf(root)).toContain("news.example/autumn");
+  });
+});
+
 describe("Magic Fill's banner: what waits", () => {
   const TAGS: AnyFieldDescriptor[] = [
     {

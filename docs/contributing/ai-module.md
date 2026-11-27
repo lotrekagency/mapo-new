@@ -13,7 +13,7 @@ In both, the model only proposes: the operator reviews every value before anythi
 
 Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and puts a source's media into the app's media library only when the operator applies them, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
 
-The web search of a record's pages (`search`, [Searching the web](#searching-the-web)) is being built. What comes next is in [Next and nice to have](#next-and-nice-to-have): the import of several records.
+Magic Fill also finds a record's pages on the web, where the app turns it on (`search`, [Searching the web](#searching-the-web)). What comes next is in [Next and nice to have](#next-and-nice-to-have): the import of several records.
 
 ## How a value travels
 
@@ -1019,7 +1019,8 @@ Magic Fill is the browser's part that an operator uses: a button and a banner on
 | `src/runtime/composables/useMapoAiStatus.ts`        | What `status` answers, read once per app and asked again on every detail                                                                                                                            |
 | `src/runtime/components/MapoAiMagicFillAction.vue`  | The button in the sidebar card (`actions`)                                                                                                                                                          |
 | `src/runtime/components/MapoAiMagicFillBanner.vue`  | The banner above the form (`body-top`): the call, its errors, the summary, the preview, Undo all                                                                                                    |
-| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: text, files, instructions, What I send, the model, Extract                                                                                                                               |
+| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: text, files, links, Find, instructions, What I send, the model, Extract                                                                                                                  |
+| `src/runtime/shared/search.ts`                      | Pure: the request of `search` built from a form, its answer read as outside data                                                                                                                    |
 | `src/runtime/components/MapoAiMagicFillPreview.vue` | What I send to the AI, from `run/preview`                                                                                                                                                           |
 | `src/runtime/components/MapoAiMagicFillCleanup.vue` | The dialog that offers the session's media for deletion, after Undo all or a discarded draft                                                                                                        |
 
@@ -1034,6 +1035,10 @@ The button and the banner are rendered apart, and the slideover unmounts its con
 ### The call
 
 `extract()` awaits the detail's `metadata()` first, which `MapoDetail` asks once and shares, so the phase "describing" is honest and `useMapoAiFill()` finds the answer ready; then "waiting", with the time it takes. `cancel()` aborts the request, and the gateway stops the provider's call when it sees the request close ([The run route](#the-run-route)). "What I send" posts the same body to `run/preview`, built from the same descriptions, with an empty part when the operator has written nothing yet: `run` takes one part at least. The preview keeps what it was asked with (the parts, the instructions, the choice, the form's fields, its language and the record), compared by identity: a change marks it `stale`, and the section, opened again, asks only when it has nothing current to show, so typing and reopening spend nothing against the previews' limit.
+
+### Find
+
+Find is a second way to links, not a source of its own. Its `search` state asks the gateway's `search` (see [Searching the web](#searching-the-web)) with the request `mapoAiSearchRequest()` builds from the detail as `run`'s is built: the form's descriptors, the schema of the `OPTIONS` when they answer, and the record's plain values, cut, which the gateway filters by the fields the AI may see. The pages come back unticked; `addTicked()` gives the ticked ones to `attachLink()`, in the model's order, so each is read by `read/link`, its media found, and Extract reads it as any page. It is offered where `status.search` is `all` and the page does not turn it off, or `pages` and the page turns it on (`definePageMeta({ magicFill: { search } })`), and only while the chosen provider says it searches; a refusal of the gateway that names a reason asks `status` again, as `run`'s do. The operator's instructions are its hint: the same field serves Find and Extract.
 
 ### The preview of the values that wait
 
@@ -1294,8 +1299,7 @@ This page, for people who work on Mapo, follows every change to the source. At t
 
 In this order:
 
-1. **Web search in Magic Fill**: the gateway's half is in place ([Searching the web](#searching-the-web)); the panel's comes next.
-2. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
+1. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
 
 ### Nice to have
 

@@ -21,6 +21,7 @@ import type {
   MapoAiReadDetail,
   MapoAiReadLinkResponse,
   MapoAiRunPreviewResponse,
+  MapoAiSearchResponse,
   MapoAiSourcePart,
   MapoAiStatus,
 } from "../shared/gateway";
@@ -41,6 +42,7 @@ import type {
   MapoAiToConfirm,
 } from "../shared/magicFill";
 import { readMapoAiFile, readMapoAiLink } from "../shared/read";
+import { mapoAiSearchRequest, searchMapoAi } from "../shared/search";
 import type { MapoAiMediaCandidate, MapoAiMediaKind } from "../shared/media";
 import {
   joinMapoAiSources,
@@ -245,6 +247,57 @@ export interface MapoAiMagicFillPreview {
   stale: boolean;
 }
 
+/**
+ * Where the web search of Magic Fill is: `idle`, none; `searching`, the
+ * model searches; `found`, its pages wait for the operator's ticks;
+ * `refused`, the model said why it did not search; `failed`, the call
+ * failed (`error`).
+ */
+export type MapoAiMagicFillSearchState =
+  | "idle"
+  | "searching"
+  | "found"
+  | "refused"
+  | "failed";
+
+/**
+ * Find, in Magic Fill's panel: the model of the chosen provider searches
+ * the web for the record's pages through the gateway's `search`; the
+ * operator ticks the right ones, none at first, and they become links,
+ * read at once like those the operator gives.
+ */
+export interface MapoAiMagicFillSearch {
+  /**
+   * Whether Find is offered: the app turns the search on for this page
+   * (`status.search` is `all` and the page does not turn it off with
+   * `definePageMeta({ magicFill: { search: false } })`, or `pages` and the
+   * page turns it on with `search: true`), the chosen provider searches,
+   * and the record can be edited.
+   */
+  offered: ComputedRef<boolean>;
+  /** Only this site, as the operator writes it (`festival.example`); empty for the whole web. */
+  site: Ref<string>;
+  state: Readonly<Ref<MapoAiMagicFillSearchState>>;
+  /** The answer of the last search: its pages, its queries, or the model's refusal. */
+  answer: Readonly<Ref<MapoAiSearchResponse | undefined>>;
+  /** For `failed`: what went wrong, in the app's language. */
+  error: Readonly<Ref<string | undefined>>;
+  /** The addresses of the pages the operator ticked, in their order. */
+  ticked: Readonly<Ref<readonly string[]>>;
+  /** Ticks or unticks a page of the answer, by its address. */
+  tick(url: string, on: boolean): void;
+  /**
+   * Asks the model for the record's pages: the form's values as they are
+   * now, the operator's instructions as a hint, the site, the chosen
+   * provider and model. Never rejects.
+   */
+  find(): Promise<void>;
+  /** Stops a search under way. */
+  cancel(): void;
+  /** Gives the ticked pages as links, each read at once, and closes the list. */
+  addTicked(): void;
+}
+
 /** What `useMapoAiMagicFill()` gives the components of a detail. */
 export interface MapoAiMagicFill {
   /** Whether the panel is open. */
@@ -377,6 +430,8 @@ export interface MapoAiMagicFill {
    * folder of the uploads, the uploads under way and the cleaning.
    */
   media: MapoAiMagicFillMedia;
+  /** Find: the record's pages on the web, for the operator to tick. */
+  search: MapoAiMagicFillSearch;
 }
 
 /** The parts of a detail's Magic Fill: its button, its banner, its panel. */
@@ -986,6 +1041,120 @@ function magicFillState<T extends object>(
     startedAt.value = undefined;
   }
 
+  // ─── Find: the record's pages on the web ──────────────────────────────────
+
+  const site = shallowRef("");
+  const searchState = shallowRef<MapoAiMagicFillSearchState>("idle");
+  const searchAnswer = shallowRef<MapoAiSearchResponse>();
+  const searchError = shallowRef<string>();
+  const ticked = shallowRef<readonly string[]>([]);
+  let searcher: AbortController | undefined;
+
+  const searchOffered = computed(() => {
+    const mode = status.value?.search;
+    if (!mode || detail.readonly?.value === true) return false;
+    // `definePageMeta({ magicFill: { search } })` turns it on (`pages`) or off (`all`).
+    const asked = pageOptionsOf(app)?.search;
+    const isOnHere = mode === "all" ? asked !== false : asked === true;
+    const chosen = choice.value?.provider;
+    const searches = status.value?.providers?.some(
+      (one) => one.id === chosen && one.search === true,
+    );
+    return isOnHere && searches === true;
+  });
+
+  async function find(): Promise<void> {
+    cancelSearch();
+    const own = new AbortController();
+    searcher = own;
+    searchState.value = "searching";
+    searchAnswer.value = undefined;
+    searchError.value = undefined;
+    ticked.value = [];
+    try {
+      // The record's description as `run` sends it: the form's fields, and
+      // the backend's schema when the OPTIONS answer.
+      const metadata = await detail.metadata?.().catch(() => undefined);
+      if (searcher !== own) return;
+      const schema = metadata ? schemaReaderOf()(metadata) : undefined;
+      const picked = choice.value;
+      const request = mapoAiSearchRequest({
+        fields: [
+          ...detail.fields.value,
+          ...(detail.sidebarFields?.value ?? []),
+        ],
+        ...(schema ? { schema } : {}),
+        record: detail.model.value,
+        entity: entityOf(),
+        existing: detail.isNew ? !detail.isNew.value : false,
+        language: detail.currentLang?.value ?? "",
+        instructions: instructions.value,
+        site: site.value,
+        ...(picked
+          ? { provider: { id: picked.provider, model: picked.model } }
+          : {}),
+      });
+      const answer = await searchMapoAi(
+        request,
+        { post },
+        { signal: own.signal },
+      );
+      if (searcher !== own) return;
+      searchAnswer.value = answer;
+      searchState.value = answer.status === "found" ? "found" : "refused";
+    } catch (error) {
+      if (searcher !== own) return;
+      const failure = mapoAiFillErrorOf(error, t);
+      searchError.value =
+        failure.status === 422
+          ? t("mapo.ai.magicFill.search.nothing")
+          : failure.message;
+      searchState.value = "failed";
+      // What the user may call changed since the page asked: ask again.
+      if (failure.reason) void refresh();
+    } finally {
+      if (searcher === own) searcher = undefined;
+    }
+  }
+
+  function cancelSearch(): void {
+    searcher?.abort();
+    searcher = undefined;
+    if (searchState.value === "searching") searchState.value = "idle";
+  }
+
+  function tick(url: string, on: boolean): void {
+    const rest = ticked.value.filter((one) => one !== url);
+    ticked.value = on ? [...rest, url] : rest;
+  }
+
+  function addTicked(): void {
+    const pages =
+      searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [];
+    // In the answer's order, the model's: the most useful first.
+    for (const page of pages) {
+      if (ticked.value.includes(page.url)) attachLink(page.url);
+    }
+    ticked.value = [];
+    searchAnswer.value = undefined;
+    searchState.value = "idle";
+  }
+
+  onScopeDispose(cancelSearch);
+
+  const search: MapoAiMagicFillSearch = {
+    offered: searchOffered,
+    site,
+    state: searchState,
+    answer: searchAnswer,
+    error: searchError,
+    ticked,
+    tick,
+    find,
+    cancel: cancelSearch,
+    addTicked,
+  };
+
   // ─── Next to check ────────────────────────────────────────────────────────
 
   /**
@@ -1353,6 +1522,7 @@ function magicFillState<T extends object>(
     itemLabelOf,
     t,
     media: media.state,
+    search,
   };
 }
 

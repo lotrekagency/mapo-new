@@ -535,6 +535,8 @@ const REFUSAL_MESSAGES: ReadonlyMap<MapoAiRefusalReason, string> = new Map([
   ["no-key", "noKey"],
   ["provider-off", "modelOff"],
   ["model-off", "modelOff"],
+  ["search-off", "searchOff"],
+  ["no-search", "noSearch"],
 ]);
 
 /** Messages that can say how long to wait, as `<message>In`. */

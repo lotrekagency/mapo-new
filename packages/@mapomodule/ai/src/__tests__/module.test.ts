@@ -437,7 +437,7 @@ describe("the module", () => {
     ]);
   });
 
-  it("gives the app's pages the composables that fill a detail form, read a file, run Magic Fill and ask the status, and the writer of a form's fields for run", async () => {
+  it("gives the app's pages the composables that fill a detail form, read a file, search the web, run Magic Fill and ask the status, and the writer of a form's fields for run", async () => {
     await setup({ public: {} });
 
     expect(kit.appImports).toEqual([
@@ -448,6 +448,14 @@ describe("the module", () => {
       {
         name: "useMapoAiRead",
         from: "resolved:./runtime/composables/useMapoAiRead",
+      },
+      {
+        name: "useMapoAiSearch",
+        from: "resolved:./runtime/composables/useMapoAiSearch",
+      },
+      {
+        name: "mapoAiSearchRequest",
+        from: "resolved:./runtime/shared/search",
       },
       {
         name: "useMapoAiMedia",

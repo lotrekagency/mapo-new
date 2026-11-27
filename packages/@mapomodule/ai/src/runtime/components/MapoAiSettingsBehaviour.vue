@@ -2,7 +2,7 @@
 /**
  * The admins' part of the AI settings about how the AI works in the whole
  * app: their instructions, the rules of verification, the words that name
- * a secret and each provider's settings, block by block. Each block saves
+ * a secret, each provider's settings and the web search, block by block. Each block saves
  * its own part (`PUT /_mapo/ai/settings`), and the gateway answers the
  * settings again; the gateway checks every change, the page decides
  * nothing.
@@ -17,6 +17,7 @@ import { isRecord } from "../shared/guards";
 import MapoAiSettingsInstructions from "./MapoAiSettingsInstructions.vue";
 import MapoAiSettingsProviders from "./MapoAiSettingsProviders.vue";
 import MapoAiSettingsRules from "./MapoAiSettingsRules.vue";
+import MapoAiSettingsSearch from "./MapoAiSettingsSearch.vue";
 import MapoAiSettingsSecrets from "./MapoAiSettingsSecrets.vue";
 
 const emit = defineEmits<{
@@ -104,6 +105,12 @@ onMounted(load);
       <MapoAiSettingsSecrets :settings="settings" :save="save" />
       <MapoAiSettingsProviders
         v-if="settings.providers.length"
+        :settings="settings"
+        :save="save"
+      />
+      <!-- Only where the app turns the search on: the admins never do. -->
+      <MapoAiSettingsSearch
+        v-if="settings.search && settings.search.app !== false"
         :settings="settings"
         :save="save"
       />

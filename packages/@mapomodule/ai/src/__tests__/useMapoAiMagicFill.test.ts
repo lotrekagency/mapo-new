@@ -1624,3 +1624,177 @@ describe("useMapoAiMagicFill — a refusal before any call", () => {
     expect(asked()).toBe(before + 1);
   });
 });
+
+describe("useMapoAiMagicFill — Find", () => {
+  const SEARCHING = {
+    ...STATUS,
+    links: true,
+    search: "all",
+    providers: [
+      { id: "mock", label: "Mock", models: ["mock"], search: true },
+      { id: "ollama", label: "Ollama", models: ["qwen3.8:27b", "gemma4:12b"] },
+    ],
+    default: { provider: "mock", models: { fill: "mock", extract: "mock" } },
+  };
+  const FESTIVAL = "https://festival.example/autumn";
+  const PRESS = "https://news.example/autumn";
+  const FOUND = {
+    status: "found",
+    pages: [
+      { url: FESTIVAL, title: "Autumn festival", why: "Its own page." },
+      { url: PRESS, date: "2026-10-02" },
+    ],
+    queries: ["autumn festival 2026"],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 10, outputTokens: 5, searches: 1 },
+  };
+
+  async function searching(
+    status: Record<string, unknown> = SEARCHING,
+    routes: Record<string, Route> = {},
+    magicFill?: Record<string, unknown>,
+  ) {
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/search": () => FOUND,
+      "/_mapo/ai/read/link": () => ({ status: "off" }),
+      ...routes,
+    });
+    if (magicFill) {
+      nuxt.app.$router = { currentRoute: ref({ meta: { magicFill } }) };
+    }
+    const form = detail();
+    const { magic } = mounted(form);
+    await useMapoAiStatus().refresh();
+    await flush();
+    return { calls, form, magic };
+  }
+
+  it("is offered where the app turns it on and the chosen provider searches", async () => {
+    const { magic } = await searching();
+
+    expect(magic.search.offered.value).toBe(true);
+    magic.choice.value = {
+      provider: "ollama",
+      model: "gemma4:12b",
+      providerLabel: "Ollama",
+    };
+    expect(magic.search.offered.value).toBe(false);
+  });
+
+  it("is off without the gateway's search, and on a page that asks for it only where the app says pages", async () => {
+    const { search: _search, ...off } = SEARCHING;
+    expect((await searching(off)).magic.search.offered.value).toBe(false);
+
+    const pages = { ...SEARCHING, search: "pages" };
+    expect((await searching(pages)).magic.search.offered.value).toBe(false);
+    const asked = await searching(pages, {}, { search: true });
+    expect(asked.magic.search.offered.value).toBe(true);
+    const turnedOff = await searching(SEARCHING, {}, { search: false });
+    expect(turnedOff.magic.search.offered.value).toBe(false);
+  });
+
+  it("sends the record's description and values, the instructions as a hint, the site and the chosen model, and ticks no page", async () => {
+    const { calls, form, magic } = await searching();
+    form.model.value = { title: "Autumn festival", seo: { title: "" } };
+    magic.instructions.value = "  The 2026 edition  ";
+    magic.search.site.value = " festival.example ";
+
+    await magic.search.find();
+
+    const request = calls.find((call) => call.path === "/_mapo/ai/search");
+    expect(request?.options.body).toMatchObject({
+      entity: {
+        label: "Article",
+        model: "article",
+        fields: { type: "object" },
+      },
+      record: { title: "Autumn festival", seo: { title: "" } },
+      existing: false,
+      instructions: "The 2026 edition",
+      site: "festival.example",
+      provider: { id: "mock", model: "mock" },
+    });
+    expect(magic.search.state.value).toBe("found");
+    expect(magic.search.answer.value).toMatchObject({ queries: FOUND.queries });
+    expect(magic.search.ticked.value).toEqual([]);
+  });
+
+  it("gives the ticked pages as links, in the answer's order, and closes the list", async () => {
+    const { calls, magic } = await searching();
+    await magic.search.find();
+
+    magic.search.tick(PRESS, true);
+    magic.search.tick(FESTIVAL, true);
+    magic.search.tick(PRESS, false);
+    magic.search.tick(PRESS, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(magic.links.value.map((link) => link.url)).toEqual([
+      FESTIVAL,
+      PRESS,
+    ]);
+    expect(
+      calls
+        .filter((call) => call.path === "/_mapo/ai/read/link")
+        .map((call) => (call.options.body as { url: string }).url),
+    ).toEqual([FESTIVAL, PRESS]);
+    expect(magic.search.state.value).toBe("idle");
+    expect(magic.search.answer.value).toBeUndefined();
+  });
+
+  it("says why a search failed, nothing to search for in words of its own, and asks status again after a refusal", async () => {
+    const { magic } = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => {
+        throw fetchError(422);
+      },
+    });
+    await magic.search.find();
+    expect(magic.search.state.value).toBe("failed");
+    expect(magic.search.error.value).toBe("mapo.ai.magicFill.search.nothing");
+
+    const off = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => {
+        throw Object.assign(fetchError(403), {
+          data: { statusCode: 403, data: { reason: "search-off" } },
+        });
+      },
+    });
+    const asked = () =>
+      off.calls.filter((call) => call.path === "/_mapo/ai/status").length;
+    const before = asked();
+    await off.magic.search.find();
+    await flush();
+    expect(off.magic.search.error.value).toBe("mapo.ai.errors.searchOff");
+    expect(asked()).toBe(before + 1);
+  });
+
+  it("shows the model's refusal, and stops a search under way", async () => {
+    const refused = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => ({
+        ...FOUND,
+        status: "refused",
+        refusal: "I cannot search for this.",
+        pages: undefined,
+      }),
+    });
+    await refused.magic.search.find();
+    expect(refused.magic.search.state.value).toBe("refused");
+
+    const call = held();
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/search": call.route,
+    });
+    void magic.search.find();
+    await flush();
+    expect(magic.search.state.value).toBe("searching");
+    magic.search.cancel();
+    await flush();
+
+    const request = calls.find((one) => one.path === "/_mapo/ai/search");
+    expect((request?.options.signal as AbortSignal).aborted).toBe(true);
+    expect(magic.search.state.value).toBe("idle");
+  });
+});

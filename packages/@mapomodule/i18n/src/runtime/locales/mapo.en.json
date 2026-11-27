@@ -358,6 +358,8 @@
         "noKey": "No key lets you call this model now: choose another model, or ask an administrator.",
         "noProvider": "No AI model can be called now: ask an administrator.",
         "modelOff": "This model is no longer given to you: choose another one.",
+        "searchOff": "The web search is off here.",
+        "noSearch": "This model does not search the web: choose another one.",
         "cutOff": "The AI's answer was too long and got cut off: try a shorter text, or another model.",
         "tooLongForModel": "The text, with this form, is too long for the AI model: shorten it, or choose a model that reads more.",
         "unavailable": "The AI is not available now: try again later.",
@@ -412,6 +414,21 @@
           "http-error": "The site answered {status}.",
           "too-large": "Larger than the server takes.",
           "limited": "Too many pages in a minute: try again shortly."
+        },
+        "search": {
+          "title": "Find on the web",
+          "siteLabel": "Only on this site",
+          "sitePlaceholder": "Only on this site (optional): example.org",
+          "find": "Find",
+          "cancel": "Cancel",
+          "hint": "The AI searches the web from this record's values and your instructions, which go to the provider. Every search has a cost.",
+          "searching": "The AI is searching…",
+          "refused": "The AI did not search: {text}",
+          "searched": "Searched: {queries}",
+          "none": "No page about this record.",
+          "tick": "Use {name}",
+          "add": "Add to the links ({count})",
+          "nothing": "Nothing to search for: fill a field such as the title, or write a hint in the instructions."
         },
         "readDetails": {
           "scanned": "A scan: no text to read.",
@@ -783,6 +800,14 @@
             "removeModel": "Remove {model}",
             "modelNote": "Saved only if the provider's server lists it, asked with the key your own calls use. Then assign it in the keys.",
             "cannotAdd": "The app lets no admin add models to this provider."
+          },
+          "search": {
+            "title": "Web search",
+            "help": "Find in Fill with AI: the model searches the web with its provider's search, which gets the values of the record. The app turns it on; you can turn it off for everyone.",
+            "app": "As the app: {value}",
+            "all": "on in every Fill with AI",
+            "pages": "on in the pages that ask for it",
+            "off": "Off for everyone"
           }
         },
         "usage": {
@@ -798,6 +823,7 @@
           "tokens": "Tokens (prompt / answer)",
           "cached": "{n} from or to the cache",
           "cost": "Cost",
+          "searches": "Web searches",
           "unpriced": "{n} calls of models the app gives no price are not in the cost.",
           "truncated": "The period has more calls than one reading takes: the figures are of the newest ones.",
           "empty": "No call in the period.",
@@ -813,7 +839,8 @@
           "outcome": "Outcome",
           "tasks": {
             "fill": "Fill",
-            "extract": "Extract"
+            "extract": "Extract",
+            "search": "Search"
           },
           "outcomes": {
             "answered": "Answered",
@@ -844,7 +871,8 @@
             "instructions": "instructions",
             "verification": "verification",
             "secretWords": "secret fields",
-            "providers": "providers"
+            "providers": "providers",
+            "search": "web search"
           }
         }
       }

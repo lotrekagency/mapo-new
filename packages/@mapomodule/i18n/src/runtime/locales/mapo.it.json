@@ -358,6 +358,8 @@
         "noKey": "Nessuna chiave ti permette ora di chiamare questo modello: scegline un altro, o chiedi a un amministratore.",
         "noProvider": "Nessun modello AI si può chiamare ora: chiedi a un amministratore.",
         "modelOff": "Questo modello non ti è più assegnato: scegline un altro.",
+        "searchOff": "Qui la ricerca web è spenta.",
+        "noSearch": "Questo modello non cerca sul web: scegline un altro.",
         "cutOff": "La risposta dell'AI era troppo lunga ed è stata interrotta: prova con un testo più breve, o con un altro modello.",
         "tooLongForModel": "Il testo, con questo form, è troppo lungo per il modello AI: accorcialo, o scegli un modello che ne legge di più.",
         "unavailable": "L'AI ora non è disponibile: riprova più tardi.",
@@ -412,6 +414,21 @@
           "http-error": "Il sito ha risposto {status}.",
           "too-large": "Più grande di quanto il server accetta.",
           "limited": "Troppe pagine in un minuto: riprova tra poco."
+        },
+        "search": {
+          "title": "Trova sul web",
+          "siteLabel": "Solo in questo sito",
+          "sitePlaceholder": "Solo in questo sito (facoltativo): esempio.it",
+          "find": "Trova",
+          "cancel": "Annulla",
+          "hint": "L'AI cerca sul web partendo dai valori di questo record e dalle tue istruzioni, che vanno al provider. Ogni ricerca ha un costo.",
+          "searching": "L'AI sta cercando…",
+          "refused": "L'AI non ha cercato: {text}",
+          "searched": "Ha cercato: {queries}",
+          "none": "Nessuna pagina su questo record.",
+          "tick": "Usa {name}",
+          "add": "Aggiungi ai link ({count})",
+          "nothing": "Niente da cercare: compila un campo come il titolo, o scrivi un indizio nelle istruzioni."
         },
         "readDetails": {
           "scanned": "Una scansione: nessun testo da leggere.",
@@ -783,6 +800,14 @@
             "removeModel": "Togli {model}",
             "modelNote": "Si salva solo se il server del provider lo elenca, chiesto con la chiave delle tue chiamate. Poi assegnalo nelle chiavi.",
             "cannotAdd": "L'app non consente agli admin di aggiungere modelli a questo provider."
+          },
+          "search": {
+            "title": "Ricerca web",
+            "help": "Trova in Compila con AI: il modello cerca sul web con la ricerca del suo provider, che riceve i valori del record. La accende l'app; voi potete spegnerla per tutti.",
+            "app": "Come l'app: {value}",
+            "all": "accesa in ogni Compila con AI",
+            "pages": "accesa nelle pagine che la chiedono",
+            "off": "Spenta per tutti"
           }
         },
         "usage": {
@@ -798,6 +823,7 @@
           "tokens": "Token (prompt / risposta)",
           "cached": "{n} dalla cache o verso la cache",
           "cost": "Costo",
+          "searches": "Ricerche web",
           "unpriced": "{n} chiamate di modelli senza prezzo dell'app non sono nel costo.",
           "truncated": "Il periodo ha più chiamate di quante se ne leggono in una volta: i numeri sono delle più recenti.",
           "empty": "Nessuna chiamata nel periodo.",
@@ -813,7 +839,8 @@
           "outcome": "Esito",
           "tasks": {
             "fill": "Compilare",
-            "extract": "Estrarre"
+            "extract": "Estrarre",
+            "search": "Ricerca"
           },
           "outcomes": {
             "answered": "Con risposta",
@@ -844,7 +871,8 @@
             "instructions": "istruzioni",
             "verification": "verifica",
             "secretWords": "campi segreti",
-            "providers": "provider"
+            "providers": "provider",
+            "search": "ricerca web"
           }
         }
       }

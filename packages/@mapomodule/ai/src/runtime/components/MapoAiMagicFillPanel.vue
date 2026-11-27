@@ -2,7 +2,8 @@
 /**
  * Magic Fill's panel, sliding in from the right: the source (a pasted
  * text, files read through the gateway's `read`, the pages of links read
- * through `read/link`), the operator's
+ * through `read/link`, and Find, where the record's pages found on the web
+ * are ticked and become links), the operator's
  * instructions, "What I send to the AI", the provider and the model, and
  * Extract. Closing it neither stops nor loses a call: the banner above the
  * form follows it. The button or the banner renders it, and only the first
@@ -21,6 +22,8 @@ import type {
 } from "../composables/useMapoAiMagicFill";
 import { sourceChars } from "../shared/magicFill";
 import { isMapoAiLink } from "../shared/read";
+import { mapoAiPageName } from "../shared/search";
+import type { MapoAiSearchPage } from "../shared/gateway";
 import { MAPO_AI_MEDIA_EXTENSIONS } from "../shared/media";
 import type { MapoAiProviderChoice } from "../shared/magicFill";
 
@@ -45,6 +48,14 @@ const {
   phase,
 } = magic;
 const { error } = magic.fill;
+const {
+  offered: searchOffered,
+  site: searchSite,
+  state: searchState,
+  answer: searchAnswer,
+  error: searchError,
+  ticked,
+} = magic.search;
 const presence = joinMagicFill(magic, "panel");
 onBeforeUnmount(presence.leave);
 const { isFirst } = presence;
@@ -58,6 +69,40 @@ const takesFiles = computed(
   () => (limits.value?.maxFileBytes ?? 1) > 0 && readers.value.length > 0,
 );
 const takesLinks = computed(() => status.value?.links === true);
+
+// ─── Find ────────────────────────────────────────────────────────────────
+
+const foundPages = computed<readonly MapoAiSearchPage[]>(() =>
+  searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [],
+);
+/** What the line under Find says: what goes out, where the search is, or why it stopped. */
+const searchLine = computed(() => {
+  if (searchState.value === "searching") {
+    return t("mapo.ai.magicFill.search.searching");
+  }
+  if (searchState.value === "failed") return searchError.value ?? "";
+  if (searchAnswer.value?.status === "refused") {
+    return t("mapo.ai.magicFill.search.refused", {
+      text: searchAnswer.value.refusal,
+    });
+  }
+  return t("mapo.ai.magicFill.search.hint");
+});
+const searchQueries = computed(() =>
+  (searchAnswer.value?.queries ?? []).map((query) => `"${query}"`).join(", "),
+);
+/** A found page's host, and its date when the search gave one. */
+function pageFacts(page: MapoAiSearchPage): string {
+  return [hostOf(page.url), page.date].filter(Boolean).join(" · ");
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
 const takesInstructions = computed(
   () => (limits.value?.maxInstructionsChars ?? 1) > 0,
 );
@@ -377,6 +422,104 @@ function close(): void {
               />
             </li>
           </ul>
+        </section>
+
+        <!-- Find: the model searches with its provider's search; the pages
+             come back as text, each ticked by the operator, none at first. -->
+        <section v-if="takesLinks && searchOffered" class="space-y-2">
+          <p class="font-medium">{{ t("mapo.ai.magicFill.search.title") }}</p>
+          <div class="flex gap-2">
+            <UInput
+              v-model="searchSite"
+              autocomplete="off"
+              :placeholder="t('mapo.ai.magicFill.search.sitePlaceholder')"
+              :aria-label="t('mapo.ai.magicFill.search.siteLabel')"
+              class="min-w-0 flex-1"
+              :disabled="searchState === 'searching'"
+              @keydown.enter.prevent="magic.search.find()"
+            />
+            <UButton
+              v-if="searchState === 'searching'"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-x"
+              :label="t('mapo.ai.magicFill.search.cancel')"
+              @click="magic.search.cancel()"
+            />
+            <UButton
+              v-else
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-search"
+              :label="t('mapo.ai.magicFill.search.find')"
+              @click="magic.search.find()"
+            />
+          </div>
+          <p
+            class="text-xs"
+            :class="
+              searchState === 'failed' || searchState === 'refused'
+                ? 'text-error'
+                : 'text-muted'
+            "
+            aria-live="polite"
+          >
+            {{ searchLine }}
+          </p>
+          <template v-if="searchState === 'found'">
+            <p v-if="searchQueries" class="text-xs text-muted">
+              {{
+                t("mapo.ai.magicFill.search.searched", {
+                  queries: searchQueries,
+                })
+              }}
+            </p>
+            <p v-if="!foundPages.length" class="text-sm text-muted">
+              {{ t("mapo.ai.magicFill.search.none") }}
+            </p>
+            <ul v-else class="space-y-2">
+              <li
+                v-for="page in foundPages"
+                :key="page.url"
+                class="flex items-start gap-2"
+              >
+                <UCheckbox
+                  :model-value="ticked.includes(page.url)"
+                  :aria-label="
+                    t('mapo.ai.magicFill.search.tick', {
+                      name: page.title ?? mapoAiPageName(page.url),
+                    })
+                  "
+                  class="pt-0.5"
+                  @update:model-value="
+                    magic.search.tick(page.url, $event === true)
+                  "
+                />
+                <div class="min-w-0 flex-1">
+                  <a
+                    :href="page.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-medium break-words underline-offset-2 hover:underline"
+                    >{{ page.title ?? mapoAiPageName(page.url) }}</a
+                  >
+                  <p class="truncate text-xs text-muted">
+                    {{ pageFacts(page) }}
+                  </p>
+                  <p v-if="page.why" class="text-xs">{{ page.why }}</p>
+                </div>
+              </li>
+            </ul>
+            <UButton
+              v-if="foundPages.length"
+              icon="i-lucide-link"
+              :label="
+                t('mapo.ai.magicFill.search.add', { count: ticked.length })
+              "
+              :disabled="!ticked.length"
+              @click="magic.search.addTicked()"
+            />
+          </template>
         </section>
 
         <UCollapsible v-if="takesInstructions" v-model:open="instructionsOpen">

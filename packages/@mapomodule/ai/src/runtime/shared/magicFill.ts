@@ -113,6 +113,8 @@ export function readMapoAiStatus(value: unknown): MapoAiStatus | undefined {
   const isFolder =
     folder === null || (typeof folder === "number" && Number.isInteger(folder));
   if (isFolder) status.mediaFolder = folder;
+  const search = value.search;
+  if (search === "all" || search === "pages") status.search = search;
   return status;
 }
 
@@ -166,6 +168,7 @@ function providerOf(value: unknown): MapoAiProviderStatus | undefined {
     ...(label ? { label } : {}),
     models,
     ...(key ? { key } : {}),
+    ...(value.search === true ? { search: true as const } : {}),
   };
 }
 
