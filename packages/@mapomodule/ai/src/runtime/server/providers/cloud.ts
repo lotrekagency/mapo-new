@@ -223,19 +223,23 @@ export function streamFailure(
 /**
  * The usage of a call: the tokens of the whole prompt, of the answer with
  * its reasoning, and of the prompt read from or written to the provider's
- * cache, which cost less and more; a count of zero is left out.
+ * cache, which cost less and more, and the web searches it made; a count
+ * of zero is left out.
  */
 export function cloudUsage(counts: {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  searches?: number;
 }): MapoAiUsage {
+  const searches = counts.searches ?? 0;
   return {
     inputTokens: counts.input,
     outputTokens: counts.output,
     ...(counts.cacheRead > 0 ? { cacheReadTokens: counts.cacheRead } : {}),
     ...(counts.cacheWrite > 0 ? { cacheWriteTokens: counts.cacheWrite } : {}),
+    ...(searches > 0 ? { searches } : {}),
   };
 }
 

@@ -81,6 +81,9 @@ export type {
   MapoAiProviderCapabilities,
   MapoAiProviderFailure,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
+  MapoAiSearchResult,
 } from "./runtime/server/providers/types";
 export type { MapoAiMockFixture } from "./runtime/server/providers/mock";
 export type {

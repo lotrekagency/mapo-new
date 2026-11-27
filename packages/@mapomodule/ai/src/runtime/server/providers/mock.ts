@@ -8,16 +8,23 @@
  *    (`#mock:fixture=<name>`) or has its very text;
  * 3. simple rules: each line "Label: value" whose label is a field's fills
  *    that field, quoting the line.
+ * It searches the web as the cloud providers do, without a network: a
+ * call with `search` gets the pages of its fixture's `search`, those of
+ * the sites the call keeps out left out, and none without a fixture.
  * Its answers go through the sanitizer like any model's.
  */
 
 import type { AiContractEntity, AiContractField } from "../../shared/contract";
 import type { MapoAiUsage } from "../../shared/gateway";
+import { searchFoundOf, searchResultOf } from "./search";
 import { MapoAiProviderError } from "./types";
 import type {
   MapoAiProvider,
   MapoAiProviderAnswer,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
+  MapoAiSearchResult,
 } from "./types";
 
 /** An answer written by hand for a source. */
@@ -40,6 +47,12 @@ export interface MapoAiMockFixture {
   refusal?: string;
   /** The tokens to report; estimated from the text otherwise. */
   usage?: Partial<MapoAiUsage>;
+  /**
+   * What the web search finds, for a call with `search`: the queries it
+   * ran and the pages it returned, as a provider's search gives them. The
+   * answer then proposes some of them (`{ pages: [{ url, why }] }`).
+   */
+  search?: { queries?: string[]; results: MapoAiSearchResult[] };
 }
 
 /** The commands a source can give the mock: `#mock:refusal`, `#mock:slow=5`. */
@@ -96,6 +109,13 @@ export function registerMapoAiMockFixtures(
         `The mock fixture "${name}" needs an answer or a refusal, and not both`,
       );
     }
+    const isSearch =
+      fixture.search === undefined || Array.isArray(fixture.search.results);
+    if (!isSearch) {
+      throw new TypeError(
+        `The mock fixture "${name}" has a search without its results`,
+      );
+    }
     fixtures.set(name, {
       fixture,
       ...(typeof fixture.source === "string"
@@ -115,6 +135,7 @@ export const mockProvider: MapoAiProvider = {
     images: false,
     streaming: false,
     tools: false,
+    search: true,
   },
   models: ["mock"],
   run: runMock,
@@ -167,13 +188,52 @@ async function runMock(
   if (named && !found) {
     return refused(request, `The mock has no fixture named "${named}".`);
   }
+  const search = request.search
+    ? searchFound(request.search, found?.fixture.search)
+    : undefined;
   if (found) {
     const { fixture } = found;
     return fixture.refusal !== undefined
-      ? refused(request, fixture.refusal, fixture.usage)
-      : answered(request, fixture.answer, fixture.usage);
+      ? refused(request, fixture.refusal, fixture.usage, search)
+      : answered(request, fixture.answer, fixture.usage, search);
   }
-  return answered(request, rulesAnswer(request, text));
+  if (request.task === "search") {
+    return answered(request, { pages: [] }, undefined, search);
+  }
+  return answered(request, rulesAnswer(request, text), undefined, search);
+}
+
+// ─── The web search ──────────────────────────────────────────────────────────
+
+/**
+ * What the mock's search finds: the fixture's pages on the sites the call
+ * allows, none of those it keeps out, a search for each query (one at
+ * least), within the call's cap.
+ */
+function searchFound(
+  search: MapoAiProviderSearch,
+  given?: MapoAiMockFixture["search"],
+): MapoAiProviderSearchFound {
+  const queries = (given?.queries ?? []).slice(0, search.maxSearches);
+  const allowed = search.allowedDomains ?? [];
+  const blocked = search.blockedDomains ?? [];
+  const results = (given?.results ?? [])
+    .map((one) => searchResultOf(one.url, one.title, one.date))
+    .filter((one) => {
+      if (!one) return false;
+      const host = new URL(one.url).hostname;
+      const isAllowed =
+        !allowed.length || allowed.some((site) => isOnSite(host, site));
+      return isAllowed && !blocked.some((site) => isOnSite(host, site));
+    });
+  const searches = Math.min(Math.max(queries.length, 1), search.maxSearches);
+  return searchFoundOf({ queries, results, searches });
+}
+
+/** Whether a host is a site's, or one of its subdomains. */
+function isOnSite(host: string, site: string): boolean {
+  const name = site.toLowerCase();
+  return host === name || host.endsWith(`.${name}`);
 }
 
 // ─── Failures on command ─────────────────────────────────────────────────────
@@ -245,12 +305,14 @@ function answered(
   request: MapoAiProviderRequest,
   output: unknown,
   usage?: Partial<MapoAiUsage>,
+  search?: MapoAiProviderSearchFound,
 ): MapoAiProviderAnswer {
   const written = typeof output === "string" ? output : JSON.stringify(output);
   return {
     status: "answered",
     output,
-    usage: usageOf(request, written ?? "", usage),
+    usage: usageOf(request, written ?? "", usage, search),
+    ...(search ? { search } : {}),
   };
 }
 
@@ -258,11 +320,13 @@ function refused(
   request: MapoAiProviderRequest,
   refusal: string,
   usage?: Partial<MapoAiUsage>,
+  search?: MapoAiProviderSearchFound,
 ): MapoAiProviderAnswer {
   return {
     status: "refused",
     refusal,
-    usage: usageOf(request, refusal, usage),
+    usage: usageOf(request, refusal, usage, search),
+    ...(search ? { search } : {}),
   };
 }
 
@@ -271,11 +335,14 @@ function usageOf(
   request: MapoAiProviderRequest,
   written: string,
   given: Partial<MapoAiUsage> = {},
+  search?: MapoAiProviderSearchFound,
 ): MapoAiUsage {
   const read = request.prompt.instructions.length + request.prompt.input.length;
+  const searches = given.searches ?? search?.searches ?? 0;
   return {
     inputTokens: given.inputTokens ?? Math.ceil(read / 4),
     outputTokens: given.outputTokens ?? Math.ceil(written.length / 4),
+    ...(searches > 0 ? { searches } : {}),
   };
 }
 

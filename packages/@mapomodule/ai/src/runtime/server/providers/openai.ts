@@ -14,7 +14,13 @@
  *   to itself, OpenAI writes the whole prompt to its cache, the source
  *   included, and bills the writing;
  * - streams the answer, and reads why it stopped: an answer cut at its cap
- *   is `truncated`, OpenAI's content filter a refusal.
+ *   is `truncated`, OpenAI's content filter a refusal;
+ * - with `search`, gives the model OpenAI's web search (`web_search`),
+ *   limited to the sites the gateway says and capped with
+ *   `max_tool_calls`, and asks the answer in the prompt rather than with
+ *   `text.format`. It reads the queries, the pages and the searches from
+ *   the search's calls in the response, and the pages' titles from the
+ *   answer's citations.
  * A model that does not take an optional parameter, as an older one and
  * the cache's options, is asked again without it once the server says so
  * (`callCloud()`), and its calls leave it out for ten minutes. Without the
@@ -36,13 +42,22 @@ import {
 import type { MapoAiEffort, OptionalParameter } from "./cloud";
 import { readEvents, providerServer, serverJson } from "./http";
 import type { ProviderServer, ServerFetch } from "./http";
-import { answerOutput, tokenCount } from "./local";
+import {
+  answerOutput,
+  instructionsWithSchema,
+  jsonInText,
+  tokenCount,
+} from "./local";
+import { searchDomainsOf, searchFoundOf, searchResultOf } from "./search";
 import { MapoAiProviderError } from "./types";
 import type {
   MapoAiModelInfo,
   MapoAiProvider,
   MapoAiProviderAnswer,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
+  MapoAiSearchResult,
 } from "./types";
 
 /** What the `openai` provider is built from. */
@@ -87,6 +102,13 @@ const OPTIONAL: readonly OptionalParameter[] = [
       /(?:unsupported|unknown|unrecognized) (?:parameter|value|request argument)[^.]*\bprompt_cache_options\b/i,
     without:
       "OpenAI caches its prompts by its own rules, which may write the whole prompt to its cache and bill the writing, whatever promptCache says",
+  },
+  {
+    name: "max_tool_calls",
+    refused:
+      /(?:unsupported|unknown|unrecognized) (?:parameter|value|request argument)[^.]*\bmax_tool_calls\b/i,
+    without:
+      "the web search is capped by the prompt only, and the usage counts every search",
   },
 ];
 /** The longest refusal kept, of the model's own words. */
@@ -135,6 +157,7 @@ export function createOpenAiProvider(settings: OpenAiSettings): MapoAiProvider {
       images: false,
       streaming: true,
       tools: false,
+      search: true,
     },
     models: OPENAI_MODELS,
     listModels: (signal) => listModels(server, call, signal),
@@ -177,7 +200,7 @@ async function runOpenAi(
     dropped,
     build: (left) => ({ body: requestBody(request, call, cap, left) }),
   });
-  return answerOf(server, await readAnswer(server, response, request));
+  return answerOf(server, request, await readAnswer(server, response, request));
 }
 
 /** A call without the key its server needs fails before it is made. */
@@ -202,6 +225,12 @@ function requestBody(
     call.promptCache && takesCache
       ? { prompt_cache_breakpoint: { mode: "explicit" } }
       : {};
+  // With the web search, the schema goes in the prompt: OpenAI does not say
+  // its structured outputs and its web search go together.
+  const { search } = request;
+  const instructions = search
+    ? instructionsWithSchema(request.prompt, request.schema)
+    : request.prompt.instructions;
   return {
     model: request.model,
     stream: true,
@@ -209,32 +238,49 @@ function requestBody(
     input: [
       {
         role: "developer",
-        content: [
-          {
-            type: "input_text",
-            text: request.prompt.instructions,
-            ...breakpoint,
-          },
-        ],
+        content: [{ type: "input_text", text: instructions, ...breakpoint }],
       },
       {
         role: "user",
         content: [{ type: "input_text", text: request.prompt.input }],
       },
     ],
-    text: {
-      format: {
-        type: "json_schema",
-        name: "mapo_ai_answer",
-        strict: true,
-        schema: request.schema,
-      },
-    },
+    ...(search
+      ? {
+          tools: [webSearchTool(search)],
+          include: ["web_search_call.action.sources"],
+          ...(left.has("max_tool_calls")
+            ? {}
+            : { max_tool_calls: search.maxSearches }),
+        }
+      : {
+          text: {
+            format: {
+              type: "json_schema",
+              name: "mapo_ai_answer",
+              strict: true,
+              schema: request.schema,
+            },
+          },
+        }),
     max_output_tokens: cap,
     ...(left.has("reasoning") ? {} : { reasoning: { effort: call.effort } }),
     // Explicit, with or without a breakpoint: without one, nothing is
     // written to the cache.
     ...(takesCache ? { prompt_cache_options: { mode: "explicit" } } : {}),
+  };
+}
+
+/** OpenAI's web search, as a call's `search` asks it. */
+function webSearchTool(search: MapoAiProviderSearch): Record<string, unknown> {
+  const { allowed, blocked } = searchDomainsOf(search);
+  const filters = {
+    ...(allowed ? { allowed_domains: allowed } : {}),
+    ...(blocked ? { blocked_domains: blocked } : {}),
+  };
+  return {
+    type: "web_search",
+    ...(Object.keys(filters).length ? { filters } : {}),
   };
 }
 
@@ -296,10 +342,14 @@ async function readAnswer(
  */
 function answerOf(
   server: ProviderServer,
+  request: MapoAiProviderRequest,
   streamed: Streamed,
 ): MapoAiProviderAnswer {
   const { ended } = streamed;
-  const usage = usageOf(ended.usage);
+  const search = request.search ? searchOf(ended) : undefined;
+  const usage = usageOf(ended.usage, search?.searches);
+  // What the web search found goes with an answer or a refusal.
+  const found = search ? { search } : {};
   if (ended.status === "failed") {
     const error = isRecord(ended.error) ? ended.error : {};
     throw streamFailure(server, error, { usage });
@@ -313,6 +363,7 @@ function answerOf(
         status: "refused",
         refusal: "OpenAI's content filter stopped the answer",
         usage,
+        ...found,
       };
     }
     if (details.reason === "max_output_tokens") {
@@ -334,16 +385,72 @@ function answerOf(
       status: "refused",
       refusal: streamed.refusal.slice(0, MAX_REFUSAL),
       usage,
+      ...found,
     };
   }
-  return { status: "answered", output: answerOutput(streamed.text), usage };
+  // Without `text.format`, the model may put the JSON in a block of code.
+  const output = search
+    ? jsonInText(streamed.text)
+    : answerOutput(streamed.text);
+  return { status: "answered", output, usage, ...found };
+}
+
+/**
+ * What the web search did, from the response's output: each
+ * `web_search_call` of type `search` is a search, with its queries and the
+ * pages it gave (`action.sources`); the citations of the answer give the
+ * pages' titles, and pages of their own.
+ */
+function searchOf(ended: Record<string, unknown>): MapoAiProviderSearchFound {
+  const output = Array.isArray(ended.output)
+    ? ended.output.filter(isRecord)
+    : [];
+  const queries: unknown[] = [];
+  const results: (MapoAiSearchResult | undefined)[] = [];
+  const cited: (MapoAiSearchResult | undefined)[] = [];
+  let searches = 0;
+  for (const item of output) {
+    if (item.type === "web_search_call") {
+      const action = isRecord(item.action) ? item.action : {};
+      if (action.type !== undefined && action.type !== "search") continue;
+      searches += 1;
+      if (Array.isArray(action.queries)) queries.push(...action.queries);
+      else queries.push(action.query);
+      const sources = Array.isArray(action.sources) ? action.sources : [];
+      for (const source of sources) {
+        if (isRecord(source)) results.push(searchResultOf(source.url));
+      }
+    } else if (item.type === "message" && Array.isArray(item.content)) {
+      for (const part of item.content.filter(isRecord)) {
+        const notes = Array.isArray(part.annotations) ? part.annotations : [];
+        for (const note of notes) {
+          if (isRecord(note) && note.type === "url_citation") {
+            cited.push(searchResultOf(note.url, note.title));
+          }
+        }
+      }
+    }
+  }
+  // A cited page first, for its title; the order is the search's.
+  const titles = searchFoundOf({ queries: [], results: cited, searches: 0 });
+  const titleOf = new Map(
+    titles.results.map((one) => [one.url, one.title] as const),
+  );
+  const named = results.map((one) => {
+    const title = one ? titleOf.get(one.url) : undefined;
+    return one && title && !one.title ? { ...one, title } : one;
+  });
+  return searchFoundOf({ queries, results: [...named, ...cited], searches });
 }
 
 /**
  * The counts of a response: `input_tokens` is the whole prompt, the cached
  * part included; `output_tokens` the answer with its reasoning.
  */
-function usageOf(value: unknown): ReturnType<typeof cloudUsage> {
+function usageOf(
+  value: unknown,
+  searches?: number,
+): ReturnType<typeof cloudUsage> {
   const usage = isRecord(value) ? value : {};
   const details = isRecord(usage.input_tokens_details)
     ? usage.input_tokens_details
@@ -353,5 +460,6 @@ function usageOf(value: unknown): ReturnType<typeof cloudUsage> {
     output: tokenCount(usage.output_tokens) ?? 0,
     cacheRead: tokenCount(details.cached_tokens) ?? 0,
     cacheWrite: tokenCount(details.cache_write_tokens) ?? 0,
+    ...(searches !== undefined ? { searches } : {}),
   });
 }

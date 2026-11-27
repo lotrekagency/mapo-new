@@ -765,6 +765,11 @@ export interface MapoAiUsage {
    * cost more than the others, once. Absent when none were.
    */
   cacheWriteTokens?: number;
+  /**
+   * The web searches the provider made in the call, which it bills on
+   * top of the tokens. Absent when it made none.
+   */
+  searches?: number;
 }
 
 interface MapoAiRunAnswerBase {

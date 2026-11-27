@@ -25,7 +25,14 @@
  * - streams the answer, and reads why it stopped: an answer cut at its cap
  *   is `truncated`, a refusal of the model or of its filters a refusal;
  * - writes each listed value of the answer as its schema does, since
- *   Anthropic does not guarantee the case of an `enum`'s values.
+ *   Anthropic does not guarantee the case of an `enum`'s values;
+ * - with `search`, gives the model Anthropic's web search
+ *   (`web_search_20250305`, which every model and platform has), capped
+ *   and limited to the sites the gateway says, and asks the answer in the
+ *   prompt rather than with `output_config.format`. It reads the queries
+ *   and the pages from the search's own blocks, and the searches from the
+ *   usage. A turn Anthropic pauses (`pause_turn`) ends there: the pages
+ *   found so far stay.
  * A model that does not take an optional parameter, as an older one and an
  * effort, is asked again without it once the server says so, and its calls
  * leave it out for ten minutes.
@@ -48,13 +55,22 @@ import {
 import type { MapoAiEffort, OptionalParameter } from "./cloud";
 import { providerServer, readEvents, serverJson } from "./http";
 import type { ProviderServer, ServerFetch } from "./http";
-import { answerOutput, instructionsWithSchema, tokenCount } from "./local";
+import {
+  answerOutput,
+  instructionsWithSchema,
+  jsonInText,
+  tokenCount,
+} from "./local";
+import { searchDomainsOf, searchFoundOf, searchResultOf } from "./search";
 import { MapoAiProviderError } from "./types";
 import type {
   MapoAiModelInfo,
   MapoAiProvider,
   MapoAiProviderAnswer,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
+  MapoAiSearchResult,
 } from "./types";
 
 /** What the `anthropic` provider is built from. */
@@ -88,6 +104,8 @@ export const ANTHROPIC_MODELS: readonly string[] = [
 
 /** The version of the API the provider speaks. */
 const API_VERSION = "2026-10-21";
+/** Anthropic's web search without its dynamic filtering, which every model and platform has. */
+const WEB_SEARCH_TOOL = "web_search_20250305";
 /** The beta of the fallbacks Anthropic picks by the kind of request declined. */
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 /** The environment's variable that holds the key. */
@@ -174,6 +192,8 @@ interface Streamed {
   /** The model that answered, when the request fell back on another. */
   fellBackOn?: string;
   usage: ReturnType<typeof cloudUsage>;
+  /** What the web search did, for a call that had one. */
+  search?: MapoAiProviderSearchFound;
 }
 
 /** The `anthropic` provider, calling the API of `settings`. */
@@ -201,6 +221,7 @@ export function createAnthropicProvider(
       images: false,
       streaming: true,
       tools: false,
+      search: true,
     },
     models: ANTHROPIC_MODELS,
     listModels: (signal) => listModels(server, call, signal),
@@ -244,6 +265,11 @@ async function runAnthropic(
   requireKey(server, call);
   const schema = JSON.stringify(request.schema);
   const cap = cloudAnswerTokens(request.task, schema.length, call.effort);
+  // With the web search, the answer is asked in the prompt: Anthropic does
+  // not say its structured outputs and its server tools go together.
+  if (request.search) {
+    return callAnthropic(server, request, call, cap, "prompt");
+  }
   const known = await uncompiledKey(server, request.model, schema);
   if (!isUncompiled(known)) {
     try {
@@ -384,6 +410,19 @@ function requestBody(
       ? { output_config: outputConfig }
       : {}),
     ...(asksFallbacks(call, left) ? { fallbacks: "default" } : {}),
+    ...(request.search ? { tools: [webSearchTool(request.search)] } : {}),
+  };
+}
+
+/** Anthropic's web search, as a call's `search` asks it. */
+function webSearchTool(search: MapoAiProviderSearch): Record<string, unknown> {
+  const { allowed, blocked } = searchDomainsOf(search);
+  return {
+    type: WEB_SEARCH_TOOL,
+    name: "web_search",
+    max_uses: search.maxSearches,
+    ...(allowed ? { allowed_domains: allowed } : {}),
+    ...(blocked ? { blocked_domains: blocked } : {}),
   };
 }
 
@@ -411,6 +450,12 @@ async function readAnswer(
   let attemptModel: unknown;
   let fellBack = false;
   let events = 0;
+  // The web search: each query as its block streams it, by the block's
+  // index; the pages of each result block; the searches the usage counts.
+  const queryBlocks = new Map<number, string>();
+  const queries: unknown[] = [];
+  const results: (MapoAiSearchResult | undefined)[] = [];
+  let searches: number | undefined;
   // Each count as the stream last said it: the counts grow along the
   // stream, and an event may say some of them only.
   const latest: Partial<Record<(typeof COUNTS)[number], number>> = {};
@@ -432,6 +477,14 @@ async function readAnswer(
         .filter((count): count is number => count !== undefined);
       if (given.length) latest[name] = given.reduce((all, one) => all + one);
     }
+    const made = parts
+      .map((one) =>
+        isRecord(one.server_tool_use)
+          ? countOf(one.server_tool_use.web_search_requests)
+          : undefined,
+      )
+      .filter((count): count is number => count !== undefined);
+    if (made.length) searches = made.reduce((all, one) => all + one);
   };
   const usage = () => {
     const read = latest.cache_read_input_tokens ?? 0;
@@ -441,6 +494,7 @@ async function readAnswer(
       output: latest.output_tokens ?? 0,
       cacheRead: read,
       cacheWrite: written,
+      ...(searches !== undefined ? { searches } : {}),
     });
   };
   // The attempt that was billed names the model best; then the fallback
@@ -452,6 +506,26 @@ async function readAnswer(
     const name = serverName(server, model);
     const isOther = fellBack && name !== undefined && name !== request.model;
     return isOther ? name : undefined;
+  };
+  // A block of the web search: the query of a `server_tool_use`, whole or
+  // to come in pieces; the pages of a `web_search_tool_result`, whose
+  // `content` is a list, or an object when the search failed.
+  const readSearchBlock = (index: unknown, block: Record<string, unknown>) => {
+    const isQuery =
+      block.type === "server_tool_use" && block.name === "web_search";
+    if (isQuery) {
+      const input = isRecord(block.input) ? block.input : {};
+      if (typeof input.query === "string") queries.push(input.query);
+      else if (typeof index === "number") queryBlocks.set(index, "");
+      return;
+    }
+    const isResult =
+      block.type === "web_search_tool_result" && Array.isArray(block.content);
+    if (!isResult) return;
+    for (const item of block.content as unknown[]) {
+      if (!isRecord(item) || item.type !== "web_search_result") continue;
+      results.push(searchResultOf(item.url, item.title, item.page_age));
+    }
   };
   try {
     await readEvents(
@@ -471,10 +545,27 @@ async function readAnswer(
             fellBack = true;
             blockModel = isRecord(block.to) ? block.to.model : blockModel;
           }
+          if (request.search) readSearchBlock(event.index, block);
         } else if (event.type === "content_block_delta") {
           const delta = isRecord(event.delta) ? event.delta : {};
           const isText = delta.type === "text_delta";
           if (isText && typeof delta.text === "string") text += delta.text;
+          const isQuery =
+            delta.type === "input_json_delta" &&
+            typeof delta.partial_json === "string";
+          const index = event.index;
+          if (isQuery && typeof index === "number" && queryBlocks.has(index)) {
+            queryBlocks.set(
+              index,
+              (queryBlocks.get(index) ?? "") + String(delta.partial_json),
+            );
+          }
+        } else if (event.type === "content_block_stop") {
+          const index = event.index;
+          if (typeof index === "number" && queryBlocks.has(index)) {
+            queries.push(queryOf(queryBlocks.get(index) ?? ""));
+            queryBlocks.delete(index);
+          }
         } else if (event.type === "message_delta") {
           const delta = isRecord(event.delta) ? event.delta : {};
           if (typeof delta.stop_reason === "string") stop = delta.stop_reason;
@@ -519,7 +610,26 @@ async function readAnswer(
     ...(kind ? { category: kind } : {}),
     ...(fellBackOn ? { fellBackOn } : {}),
     usage: usage(),
+    ...(request.search
+      ? {
+          search: searchFoundOf({
+            queries,
+            results,
+            searches: searches ?? queries.length,
+          }),
+        }
+      : {}),
   };
+}
+
+/** The query of a search's block, from the JSON of its input; `undefined` when it has none. */
+function queryOf(json: string): unknown {
+  try {
+    const input: unknown = JSON.parse(json);
+    return isRecord(input) ? input.query : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -534,6 +644,9 @@ function answerOf(
 ): MapoAiProviderAnswer {
   const { usage, fellBackOn } = streamed;
   const served = fellBackOn ? { model: fellBackOn } : {};
+  // What the web search found goes with an answer or a refusal: a failure
+  // keeps only the tokens and the searches it used.
+  const found = streamed.search ? { search: streamed.search } : {};
   if (fellBackOn) {
     console.warn(
       `[mapo-ai] ${server.name}: ${request.model} declined the request, so ${fellBackOn} answered it, at its own prices (fallbacks)`,
@@ -559,6 +672,7 @@ function answerOf(
       refusal: refusalText(streamed),
       usage,
       ...served,
+      ...found,
     };
   }
   // Without the grammar, Claude may put the JSON in a block of code, or
@@ -573,6 +687,7 @@ function answerOf(
     output: withEnumCase(output, request.schema),
     usage,
     ...served,
+    ...found,
   };
 }
 
@@ -594,30 +709,4 @@ function refusalText(streamed: Streamed): string {
   if (isWords) return said.slice(0, 1000);
   const kind = streamed.category ? ` (${streamed.category})` : "";
   return `Anthropic's safety filters declined the request${kind}`;
-}
-
-/**
- * The JSON a model wrote without a grammar: the whole text, else the inside
- * of a block of code, the last that is JSON (a model may show an example
- * before its answer), else what goes from the first `{` to the last `}`;
- * the text itself when none is JSON, which the sanitizer reads as
- * unreadable.
- */
-function jsonInText(text: string): unknown {
-  const fenced = Array.from(
-    text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi),
-    (match) => match[1] ?? "",
-  ).reverse();
-  const first = text.indexOf("{");
-  const last = text.lastIndexOf("}");
-  const braced = first >= 0 && last > first ? text.slice(first, last + 1) : "";
-  for (const candidate of [text, ...fenced, braced]) {
-    if (!candidate.trim()) continue;
-    try {
-      return JSON.parse(candidate) as unknown;
-    } catch {
-      // the next way
-    }
-  }
-  return text;
 }
