@@ -40,7 +40,7 @@ const STOPS: Stop[] = [
   },
   {
     title: "4. Files and links",
-    what: "Attach a file in the panel: Markdown, a web page, CSV, Excel, JSON, and a calendar event, which the app reads itself. The line Internal: of open-data.md never reaches the AI: the app's read hook takes it out. Or give the link of a page under Web pages: in development the gateway may read this app's own, so http://localhost:3002/ai-files/open-data.html is read as the file is, under its title and address; the address of a private network, such as http://169.254.169.254/, is refused.",
+    what: "Attach a file in the panel: Markdown, a web page, CSV, Excel, JSON, PDF, and a calendar event, which the app reads itself. The line Internal: of open-data.md never reaches the AI: the app's read hook takes it out. A PDF is read page by page: open-data.pdf is the same article on three pages, and the mark of each value says the page of its quote (in open-data.pdf, page 2); open-data-part-scanned.pdf says how many pages had no text, open-data-scanned.pdf that it is a scan, open-data-password.pdf that a password protects it. Or give the link of a page under Web pages: in development the gateway may read this app's own, so http://localhost:3002/ai-files/open-data.html is read as the file is, under its title and address; the address of a private network, such as http://169.254.169.254/, is refused.",
     links: [
       { label: "A new article", to: "/articles/new" },
       { label: "A new event", to: "/events/new" },
@@ -86,7 +86,7 @@ const STOPS: Stop[] = [
   },
   {
     title: "10. The media of a source",
-    what: "Give the link http://localhost:3002/ai-files/media/observatory-night.html under Web pages, or attach dome.jpg yourself. The AI picks the page's images for an article's cover, gallery and body, an event's poster and its speakers' photos, a page's hero and gallery blocks. None goes in by itself: the banner shows each with its thumbnail, and a photo that is a page refused. Apply selected asks once, and uploads them into the library's folder From the AI (Change picks another), or uses those the library has from the same address: try a second article. Undo all offers to delete what the session uploaded. As writer, who never deletes media, they stay; as intern, who uploads none, Download is left.",
+    what: "Give the link http://localhost:3002/ai-files/media/observatory-night.html under Web pages, attach dome.jpg yourself, or attach open-data.pdf, whose link to the dome's photo is a medium of the source too. The AI picks the page's images for an article's cover, gallery and body, an event's poster and its speakers' photos, a page's hero and gallery blocks. None goes in by itself: the banner shows each with its thumbnail, and a photo that is a page refused. Apply selected asks once, and uploads them into the library's folder From the AI (Change picks another), or uses those the library has from the same address: try a second article. Undo all offers to delete what the session uploaded. As writer, who never deletes media, they stay; as intern, who uploads none, Download is left.",
     links: [
       { label: "A new article", to: "/articles/new" },
       { label: "A new event", to: "/events/new" },
@@ -95,7 +95,7 @@ const STOPS: Stop[] = [
   },
   {
     title: "11. Import several events",
-    what: "One call finds every event of a programme: each value verified, to check or discarded. Tick the events to create: they become drafts.",
+    what: "One call finds every event of a programme: each value verified, to check or discarded. Tick the events to create: they become drafts. The programme in PDF says, for each quote, the page it is on.",
     links: [{ label: "Import events", to: "/events/import" }],
   },
   {
@@ -118,6 +118,23 @@ const FILES = [
   },
   { file: "programme.csv", what: "Four events, to import" },
   { file: "programme.html", what: "Three events on a web page, to import" },
+  {
+    file: "programme.pdf",
+    what: "Four events on three pages of a PDF, to import",
+  },
+  {
+    file: "open-data.pdf",
+    what: "The article on three pages of a PDF, with a link to a photo",
+  },
+  {
+    file: "open-data-part-scanned.pdf",
+    what: "The article's first page, and two scanned pages",
+  },
+  { file: "open-data-scanned.pdf", what: "A scan: no text to read" },
+  {
+    file: "open-data-password.pdf",
+    what: "The article, protected by a password",
+  },
   {
     file: "media/observatory-night.html",
     what: "A page with images, speakers' photos, a video and its programmes",
