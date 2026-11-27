@@ -691,6 +691,26 @@ describe("the search's shared reading", () => {
     });
   });
 
+  it("keeps a page once when a citation adds utm_ parameters to its address", () => {
+    const found = searchFoundOf({
+      queries: [],
+      results: [
+        searchResultOf("https://a.example/p?id=1&q=a%20b"),
+        searchResultOf("https://b.example/"),
+        searchResultOf("https://a.example/p?id=1&q=a+b&utm_source=openai", "A"),
+        searchResultOf("https://b.example/?UTM_Medium=x#top", "B"),
+        searchResultOf("https://a.example/p?id=2&utm_source=openai", "Two"),
+      ],
+      searches: 1,
+    });
+
+    expect(found.results).toEqual([
+      { url: "https://a.example/p?id=1&q=a%20b", title: "A" },
+      { url: "https://b.example/", title: "B" },
+      { url: "https://a.example/p?id=2&utm_source=openai", title: "Two" },
+    ]);
+  });
+
   it("keeps fifty pages and twenty queries at most", () => {
     const found = searchFoundOf({
       queries: Array.from({ length: 30 }, (_, n) => `query ${n}`),

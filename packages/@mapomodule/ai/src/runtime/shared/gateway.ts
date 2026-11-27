@@ -1096,7 +1096,10 @@ export interface MapoAiSearchRequest {
   site?: string;
   /** The language the record is written in, such as `it`. */
   language?: string;
-  /** The provider and model, among those `status` lists that search. */
+  /**
+   * The provider and model, among those `status` lists that search; without
+   * it, the user's default, refused (`no-search`) when it does not search.
+   */
   provider?: { id?: string; model?: string };
   /** The record exists already: the permission asked is `change_`, else `add_`. */
   existing?: boolean;

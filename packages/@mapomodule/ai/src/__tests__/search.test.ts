@@ -602,6 +602,23 @@ describe("the search's parts", () => {
     expect(pagesOf("unreadable", many, rules)).toHaveLength(8);
   });
 
+  it("keeps a page the model names with a citation's utm_ parameters, at the address the search returned", () => {
+    const rules = linkRulesOf({ allow: [], deny: [] });
+    const found = {
+      queries: [],
+      results: [{ url: FESTIVAL, title: "Autumn festival" }],
+      searches: 1,
+    };
+
+    expect(
+      pagesOf(
+        { pages: [{ url: `${FESTIVAL}?utm_source=openai`, why: "Its page." }] },
+        found,
+        rules,
+      ),
+    ).toEqual([{ url: FESTIVAL, title: "Autumn festival", why: "Its page." }]);
+  });
+
   it("reads the operator's site as a host, and the kept-out hosts as domains a provider takes", () => {
     const rules = linkRulesOf({
       allow: [],

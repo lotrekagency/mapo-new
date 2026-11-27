@@ -433,9 +433,10 @@ export interface MapoAiOptions {
    * pages, which are read as links. Every search is billed by the
    * provider. `false` leaves it off; `true` turns it on in every Magic
    * Fill; `"pages"` only on the pages that ask for it with
-   * `definePageMeta({ magicFill: { search: true } })`. The AI's admins may
-   * turn it off for everyone. It is off with links off too.
-   * `NUXT_MAPO_AI_SEARCH` changes it at runtime.
+   * `definePageMeta({ magicFill: { search: true } })`, which is where Magic
+   * Fill offers Find, not a gate: the gateway answers a search from any
+   * page. The AI's admins may turn it off for everyone. It is off with
+   * links off too. `NUXT_MAPO_AI_SEARCH` changes it at runtime.
    * @default false
    * @example "pages"
    */

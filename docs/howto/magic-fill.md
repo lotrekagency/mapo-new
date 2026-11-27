@@ -143,7 +143,7 @@ const fields: FieldDescriptor<Article>[] = [
 | A page         | `definePageMeta({ magicFill: false })`                                 |
 | A `MapoDetail` | The `extensions` prop, listing the keys it shows: not Magic Fill's two |
 
-Find is off unless the app turns it on: `search: true` in `mapo.ai` offers it in every panel, and a page leaves it out with `definePageMeta({ magicFill: { search: false } })`; `search: "pages"` offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`. The AI's admins can turn it off for everyone from the AI settings, and links off turn it off too.
+Find is off unless the app turns it on: `search: true` in `mapo.ai` offers it in every panel, and a page leaves it out with `definePageMeta({ magicFill: { search: false } })`; `search: "pages"` offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`: the meta says where the panel offers Find, and is no gate, since the gateway answers a search from any page. The AI's admins can turn it off for everyone from the AI settings, and links off turn it off too.
 
 Links have a switch of their own: `readers: { link: false }` in `mapo.ai`, or `NUXT_MAPO_AI_READERS_LINK=false` in the server's environment, and the panel shows no field for them ([Turn links off](/modules/ai#turn-links-off)). So do the media: `readers: { media: false }`, and Magic Fill proposes none ([Turn the media off](/modules/ai#turn-the-media-off)).
 

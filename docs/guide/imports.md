@@ -38,6 +38,8 @@ const { fetch, loading } = useMapoFetch();
 | `when` / `whenAny` / `whenNot` / `matchesField` | ✅            | `@mapomodule/form`  |
 | `useMapoAiFill`                                 | ✅            | `@mapomodule/ai`    |
 | `useMapoAiRead`                                 | ✅            | `@mapomodule/ai`    |
+| `useMapoAiSearch`                               | ✅            | `@mapomodule/ai`    |
+| `mapoAiSearchRequest`                           | ✅            | `@mapomodule/ai`    |
 | `useMapoAiMedia`                                | ✅            | `@mapomodule/ai`    |
 | `useMapoAiMagicFill`                            | ✅            | `@mapomodule/ai`    |
 | `useMapoAiStatus`                               | ✅            | `@mapomodule/ai`    |
@@ -116,6 +118,8 @@ import type { CamomillaPathRewrite } from "@mapomodule/mapo-integrations-camomil
 | `isOneOf` / `isNoneOf` / `isEmpty` / …          | matchers    | auto-imported                                                              | use with `matchesField`      |
 | `useMapoAiFill`                                 | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
 | `useMapoAiRead`                                 | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
+| `useMapoAiSearch`                               | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
+| `mapoAiSearchRequest`                           | function    | auto-imported                                                              | with `mapo.ai`, experimental |
 | `useMapoAiMedia`                                | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
 | `useMapoAiMagicFill`                            | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
 | `useMapoAiStatus`                               | composable  | auto-imported                                                              | with `mapo.ai`, experimental |
