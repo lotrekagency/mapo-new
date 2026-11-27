@@ -1096,7 +1096,7 @@ function magicFillState<T extends object>(
   const previews = shallowRef<ReadonlyMap<string, MapoAiMagicFillPagePreview>>(
     new Map(),
   );
-  /** The answers of the previews read, for a page added to the links. */
+  /** The answers of the pages their previews read, for a page added to the links. */
   const previewAnswers = new Map<string, MapoAiReadLinkResponse>();
   const previewReaders = new Map<string, AbortController>();
 
@@ -1207,9 +1207,10 @@ function magicFillState<T extends object>(
     const pages =
       searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [];
     const isFound = pages.some((page) => page.url === url);
-    const isAsked = previews.value.has(url) && previewAnswers.has(url);
+    // A page read is read once; any other answer may be asked again.
+    const isRead = previewAnswers.has(url);
     const isReading = previewReaders.has(url);
-    if (!isFound || isAsked || isReading) return;
+    if (!isFound || isRead || isReading) return;
     const own = new AbortController();
     previewReaders.set(url, own);
     setPreview(url, { url, state: "reading" });
@@ -1220,7 +1221,9 @@ function magicFillState<T extends object>(
         { signal: own.signal },
       );
       if (previewReaders.get(url) !== own) return;
-      previewAnswers.set(url, answer);
+      // Only a page read goes to the links as it is: an address that did
+      // not answer, or answered with an error, is read again when added.
+      if (answer.status === "read") previewAnswers.set(url, answer);
       setPreview(url, pagePreviewOf(url, answer));
     } catch (error) {
       if (previewReaders.get(url) !== own) return;
@@ -1722,7 +1725,6 @@ function readableKey(key: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-/** What an answer of `read/link` makes of a link of the panel. */
 /** Characters of a page's text its preview shows. */
 const PREVIEW_CHARS = 600;
 
@@ -1745,6 +1747,7 @@ function pagePreviewOf(
   };
 }
 
+/** What an answer of `read/link` makes of a link of the panel. */
 function linkChangeOf(
   answer: MapoAiReadLinkResponse,
 ): Partial<MapoAiMagicFillLink> {

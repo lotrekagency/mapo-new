@@ -1189,6 +1189,39 @@ describe("Magic Fill's panel: Find", () => {
     expect(checkboxes).toHaveLength(2);
   });
 
+  it("say why a preview read nothing, and offer it again", async () => {
+    const root = await opened(SEARCHING, {
+      "/_mapo/ai/read/link": { status: "unreachable", reason: "timeout" },
+    });
+    button(FIND)?.click();
+    await settle();
+
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.linkStates.unreachable");
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(2);
+  });
+
+  it("keep Add to the links off while a ticked page is read for its preview", async () => {
+    await opened(SEARCHING, {
+      "/_mapo/ai/read/link": new Promise(() => undefined),
+    });
+    button(FIND)?.click();
+    await settle();
+
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+    checkboxes[0]?.click();
+    await settle();
+
+    expect(button(ADD)?.disabled).toBe(true);
+    checkboxes[1]?.click();
+    checkboxes[0]?.click();
+    await settle();
+    expect(button(ADD)?.disabled).toBe(false);
+  });
+
   it("preview a found page's text, read once by the link reader, and add it without reading it again", async () => {
     const root = await opened(SEARCHING, {
       "/_mapo/ai/read/link": {

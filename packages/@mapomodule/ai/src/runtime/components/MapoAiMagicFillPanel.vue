@@ -21,15 +21,15 @@ import type {
   MapoAiMagicFillLink,
   MapoAiMagicFillProblem,
 } from "../composables/useMapoAiMagicFill";
-
-/** A link, or a page of Find read for its preview: what its line says. */
-type LinkRead = Omit<MapoAiMagicFillLink, "id">;
 import { sourceChars } from "../shared/magicFill";
 import { isMapoAiLink } from "../shared/read";
 import { mapoAiPageName } from "../shared/search";
 import type { MapoAiSearchPage } from "../shared/gateway";
 import { MAPO_AI_MEDIA_EXTENSIONS } from "../shared/media";
 import type { MapoAiProviderChoice } from "../shared/magicFill";
+
+/** A link, or a page of Find read for its preview: what its line says. */
+type LinkRead = Omit<MapoAiMagicFillLink, "id">;
 
 const props = defineProps<{
   /** The detail it fills: the context of `MapoDetail`, from `useMapoDetail()`. */
@@ -102,10 +102,22 @@ function pageName(page: MapoAiSearchPage): string {
   return page.title ?? mapoAiPageName(page.url);
 }
 
-/** A page with no preview yet, or one that failed and may be read again. */
+/** A page with no preview yet, or one whose reading gave no text and may be tried again. */
 function canPreview(url: string): boolean {
   const seen = pagePreviews.value.get(url);
-  return !seen || seen.state === "failed" || seen.state === "limited";
+  return !seen || (seen.state !== "reading" && seen.state !== "read");
+}
+
+/** A ticked page still being read for its preview: Add waits for it, so it is read once. */
+const isTickedReading = computed(() =>
+  ticked.value.some((url) => pagePreviews.value.get(url)?.state === "reading"),
+);
+
+/** Enter searches, unless it ends the composition of an input method. */
+function findOnEnter(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  event.preventDefault();
+  void magic.search.find();
 }
 
 /** The start of a page's text, with "…" when there is more. */
@@ -330,7 +342,7 @@ function close(): void {
               :aria-label="t('mapo.ai.magicFill.search.queryLabel')"
               class="min-w-0 flex-1"
               :disabled="searchState === 'searching'"
-              @keydown.enter.prevent="magic.search.find()"
+              @keydown.enter="findOnEnter"
             />
             <UButton
               v-if="searchState === 'searching'"
@@ -356,7 +368,7 @@ function close(): void {
             :aria-label="t('mapo.ai.magicFill.search.siteLabel')"
             class="w-full"
             :disabled="searchState === 'searching'"
-            @keydown.enter.prevent="magic.search.find()"
+            @keydown.enter="findOnEnter"
           />
           <p
             class="text-xs"
@@ -425,26 +437,28 @@ function close(): void {
                     "
                     @click="magic.search.preview(page.url)"
                   />
-                  <template v-else-if="pagePreviews.get(page.url)">
-                    <p
-                      v-if="pagePreviews.get(page.url)?.excerpt"
-                      class="rounded-md bg-elevated/50 p-2 text-xs break-words"
-                    >
-                      {{ previewExcerpt(page.url) }}
-                    </p>
-                    <p
-                      class="text-xs"
-                      :class="
-                        pagePreviews.get(page.url)?.state === 'read' ||
-                        pagePreviews.get(page.url)?.state === 'reading'
-                          ? 'text-muted'
-                          : 'text-error'
-                      "
-                      aria-live="polite"
-                    >
-                      {{ previewText(page.url) }}
-                    </p>
-                  </template>
+                  <!-- Always there, so a reader announces what the preview says. -->
+                  <div aria-live="polite">
+                    <template v-if="pagePreviews.get(page.url)">
+                      <p
+                        v-if="pagePreviews.get(page.url)?.excerpt"
+                        class="rounded-md bg-elevated/50 p-2 text-xs break-words"
+                      >
+                        {{ previewExcerpt(page.url) }}
+                      </p>
+                      <p
+                        class="mt-1 text-xs"
+                        :class="
+                          pagePreviews.get(page.url)?.state === 'read' ||
+                          pagePreviews.get(page.url)?.state === 'reading'
+                            ? 'text-muted'
+                            : 'text-error'
+                        "
+                      >
+                        {{ previewText(page.url) }}
+                      </p>
+                    </template>
+                  </div>
                 </div>
               </li>
             </ul>
@@ -454,7 +468,7 @@ function close(): void {
               :label="
                 t('mapo.ai.magicFill.search.add', { count: ticked.length })
               "
-              :disabled="!ticked.length"
+              :disabled="!ticked.length || isTickedReading"
               @click="magic.search.addTicked()"
             />
           </template>

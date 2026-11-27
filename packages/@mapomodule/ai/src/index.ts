@@ -178,6 +178,7 @@ export type {
   MapoAiMagicFillFileState,
   MapoAiMagicFillOptions,
   MapoAiMagicFillPart,
+  MapoAiMagicFillPagePreview,
   MapoAiMagicFillSearch,
   MapoAiMagicFillSearchState,
   MapoAiMagicFillPhase,

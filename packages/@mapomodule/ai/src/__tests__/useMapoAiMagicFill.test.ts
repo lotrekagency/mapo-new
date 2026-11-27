@@ -1785,6 +1785,39 @@ describe("useMapoAiMagicFill — Find", () => {
     expect(magic.search.previews.value.size).toBe(0);
   });
 
+  it("reads a page again when it is added after a preview that did not read it", async () => {
+    const text = "Autumn festival, from 2 to 4 October.";
+    const answers: unknown[] = [
+      { status: "unreachable", reason: "timeout" },
+      {
+        status: "read",
+        reader: "html",
+        url: FESTIVAL,
+        parts: [{ kind: "text", name: FESTIVAL, text }],
+      },
+    ];
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => answers.shift(),
+    });
+    await magic.search.find();
+
+    await magic.search.preview(FESTIVAL);
+    expect(magic.search.previews.value.get(FESTIVAL)).toMatchObject({
+      state: "unreachable",
+      reason: "timeout",
+    });
+    magic.search.tick(FESTIVAL, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(
+      calls.filter((call) => call.path === "/_mapo/ai/read/link"),
+    ).toHaveLength(2);
+    expect(magic.links.value).toMatchObject([
+      { url: FESTIVAL, state: "read", chars: text.length },
+    ]);
+  });
+
   it("previews again a page whose reading failed, and forgets the previews at a new search", async () => {
     let fails = true;
     const { calls, magic } = await searching(SEARCHING, {
