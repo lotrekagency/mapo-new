@@ -143,6 +143,7 @@ describe("mapo_ai_setup: the plan", () => {
     );
     expect(output).toContain("search: true,");
     expect(output).toContain("- **Find**:");
+    expect(output).toContain("`limits.pagesPerFind` (8 pages)");
     expect(output).not.toContain("have none");
 
     const local = run({ wants: ["web-search"], providers: ["ollama"] });

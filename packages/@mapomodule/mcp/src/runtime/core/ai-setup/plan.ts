@@ -571,7 +571,7 @@ function formsSection(answers: AiSetupAnswers): string {
   }
   if (answers.wants?.includes("web-search")) {
     lines.push(
-      "- **Find**: Magic Fill's panel searches the web for the record's pages with the provider's search (`openai`, `anthropic`); the operator ticks them, none at first, and they are read as links. The record's values the AI may see go to the provider: keep a person's data out with the `mapo-ai:source` hook. The AI's admins can turn it off; `limits.searchesPerCall` (5) and `limits.findsPerUserPerMinute` (10) bound it, and `search` in `mapo.ai.prices` prices a thousand searches.",
+      "- **Find**: first in Magic Fill's panel, the operator writes what to search for and the model searches the web for the record's pages with the provider's search (`openai`, `anthropic`); each page has a preview of its text, the operator ticks them, none at first, and they are read as links. The operator's words and the record's values the AI may see go to the provider: keep a person's data out with the `mapo-ai:source` hook. The AI's admins can turn it off; `limits.searchesPerCall` (5), `limits.findsPerUserPerMinute` (10) and `limits.pagesPerFind` (8 pages) bound it, and `search` in `mapo.ai.prices` prices a thousand searches.",
     );
   }
   if (answers.wants?.includes("media")) {

@@ -862,7 +862,10 @@ export const RECIPES: Recipe[] = [
       "find pages",
       "find on the web",
       "find the record online",
+      "search for a word",
+      "preview pages",
       "mapo.ai.search",
+      "pagesPerFind",
       "useMapoAiSearch",
       "mapoAiSearchRequest",
       "experimental",
@@ -870,7 +873,7 @@ export const RECIPES: Recipe[] = [
     doc: "modules/ai.md",
     heading: "Search the web",
     summary:
-      "Experimental, off by default: mapo.ai.search: true offers Find in every Magic Fill panel, \"pages\" only on the pages that ask with definePageMeta({ magicFill: { search: true } }) (search: false turns it off on a page); NUXT_MAPO_AI_SEARCH changes it. POST /_mapo/ai/search sends the provider the values of the fields the AI may see (simple ones, cut, after the mapo-ai:source hook) and the empty fields; the model of a provider that searches (openai, anthropic, an app's with capabilities.search) writes its queries, searches with the provider's web search and proposes up to 8 pages, each one the search returned, with why. Nothing is read or written: the operator ticks pages (none at first), which become links read by read/link, so every quote is verified on Mapo's own reading. Off with links off; the AI admins can turn it off; limits.searchesPerCall (5) and limits.findsPerUserPerMinute (10); each search is billed by the provider (about 10 USD per 1,000), audited (never the queries or pages) and priced with search in mapo.ai.prices. ollama and openai-compatible do not search. In a page of the app: useMapoAiSearch().find(mapoAiSearchRequest({ fields, schema, record, entity })).",
+      "Experimental, off by default: mapo.ai.search: true offers Find in every Magic Fill panel, \"pages\" only on the pages that ask with definePageMeta({ magicFill: { search: true } }) (search: false turns it off on a page); NUXT_MAPO_AI_SEARCH changes it. Find comes first in the panel: the operator writes what to search for (Enter searches), even on an empty record. POST /_mapo/ai/search sends the provider the operator's words (query, up to 300 characters, searched first), the values of the fields the AI may see (simple ones, cut, after the mapo-ai:source hook) and the empty fields; the model of a provider that searches (openai, anthropic, an app's with capabilities.search) writes its other queries, searches with the provider's web search and proposes up to limits.pagesPerFind pages (8, at most 20), each one the search returned, with why. Nothing is read or written: Preview reads a page's text with read/link (no AI, no cost), and the operator ticks pages (none at first), which become links read by read/link (a previewed page is not read again), so every quote is verified on Mapo's own reading. Off with links off; the AI admins can turn it off; limits.searchesPerCall (5), limits.findsPerUserPerMinute (10) and limits.pagesPerFind (8); each search is billed by the provider (about 10 USD per 1,000), audited (never the queries or pages) and priced with search in mapo.ai.prices. ollama and openai-compatible do not search. In a page of the app: useMapoAiSearch().find(mapoAiSearchRequest({ fields, schema, record, entity, query })).",
   },
   {
     id: "ai-media",

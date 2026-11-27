@@ -105,7 +105,7 @@ const STOPS: Stop[] = [
   },
   {
     title: "13. Find on the web",
-    what: "With OpenAI or Anthropic as the model, write a title the web knows, such as Piano City Milano, and open Fill with AI: Find on the web asks the model to search with its provider's search, and it proposes pages with why and the queries it used, none ticked. Only on this site narrows it to one host. Tick the pages about this very record, Add to the links: they are read as Web pages are, and Extract fills the record from them, each value with its quote and the page's address. Each search costs money (the usage counts them); an admin turns Find off for everyone in AI settings, How the AI works.",
+    what: "With OpenAI or Anthropic as the model, open Fill with AI on a new article or event: Find on the web comes first. Write what to search for, such as Piano City Milano, and press Enter: the model searches those words with its provider's search and proposes up to eight pages with why and the queries it used, none ticked. Only on this site narrows it to one host. Preview shows the start of a page's text, read by the link reader at no cost. Tick the pages about this very record, Add to the links: they join the Web pages, a previewed one without a second reading, and Extract fills the record from them, each value with its quote and the page's address. Each search costs money (the usage counts them); an admin turns Find off for everyone in AI settings, How the AI works.",
     links: [
       { label: "A new article", to: "/articles/new" },
       { label: "A new event", to: "/events/new" },

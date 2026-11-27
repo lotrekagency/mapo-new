@@ -3,10 +3,11 @@
 // asks for it: `mapo.ai.search` is "pages" in nuxt.config.ts, and this page
 // turns it on with `definePageMeta({ magicFill: { search: true } })`. The
 // mock searches its fixture "event-search" (server/plugins/mapo-ai-fixtures.ts)
-// when the record's title carries its mark, and finds two of this app's
-// pages about an "Autumn festival": the city's own and a namesake in another
-// town (public/ai-files/search/). The operator ticks the right one, which is
-// read as a link, and Extract fills the article from it.
+// when the words in Find's search field carry its mark (or the record's
+// title does), and finds two of this app's pages about an "Autumn festival":
+// the city's own and a namesake in another town (public/ai-files/search/).
+// The operator previews them, ticks the right one, which becomes a link
+// without a second reading, and Extract fills the empty article from it.
 import {
   AI_ARTICLE_FIELDS,
   AI_ARTICLE_LANGUAGES,
@@ -22,12 +23,12 @@ definePageMeta({
 
 const route = useRoute();
 const id = computed(() => String(route.params.id));
-/** The title that makes the mock search its fixture. */
-const TITLE = "Autumn festival #mock:fixture=event-search";
+/** The words that make the mock search its fixture. */
+const WORDS = "Autumn festival #mock:fixture=event-search";
 const copied = ref(false);
 
-async function copyTitle() {
-  await navigator.clipboard.writeText(TITLE);
+async function copyWords() {
+  await navigator.clipboard.writeText(WORDS);
   copied.value = true;
 }
 </script>
@@ -56,29 +57,30 @@ async function copyTitle() {
       </template>
       <ol class="list-decimal space-y-1 ps-5 text-sm">
         <li>
-          Write this title in the article, then open Fill with AI:
-          <code>{{ TITLE }}</code>
+          Leave the article empty and open Fill with AI: Find on the web comes
+          first. Write these words in its search field and press Enter:
+          <code>{{ WORDS }}</code>
           <UButton
             size="xs"
             variant="soft"
             icon="i-lucide-copy"
             class="ms-2"
             :label="copied ? 'Copied' : 'Copy'"
-            @click="copyTitle"
+            @click="copyWords"
           />
         </li>
         <li>
-          Under Find on the web, press Find: the mock proposes two pages, the
-          festival's own and a namesake in another town, none ticked; a third
-          address it made up never shows.
+          The mock proposes two pages, the festival's own and a namesake in
+          another town, none ticked; a third address it made up never shows.
+          Preview shows the start of a page's text, read by the link reader.
         </li>
         <li>
-          Tick the festival's own page and press Add to the links: it is read as
-          the Web pages above read a link.
+          Tick the festival's own page and press Add to the links: it joins the
+          Web pages below, with no second reading when you previewed it.
         </li>
         <li>
-          Press Extract: the values come from the page, each with its quote, and
-          the title waits to replace the one you wrote.
+          Press Extract: the values come from the page, each with its quote,
+          into the empty article.
         </li>
       </ol>
     </UCard>

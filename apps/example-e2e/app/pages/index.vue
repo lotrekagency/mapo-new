@@ -130,7 +130,7 @@ const sections = [
       {
         label: "Magic Fill, Find on the web",
         to: "/ai/magic-fill-search/new",
-        desc: "A page with definePageMeta({ magicFill: { search: true } }): the mock finds the record's pages, the operator ticks the right one, it is read as a link",
+        desc: "A page with definePageMeta({ magicFill: { search: true } }): the words in Find's search field, the mock's pages with a preview, the right one ticked and read as a link",
       },
       {
         label: "Fill a new article",
