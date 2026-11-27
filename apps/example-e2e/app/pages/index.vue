@@ -128,6 +128,11 @@ const sections = [
         desc: "The same article on a page with definePageMeta({ magicFill: { evidence: false } }): every value waits",
       },
       {
+        label: "Magic Fill, Find on the web",
+        to: "/ai/magic-fill-search/new",
+        desc: "A page with definePageMeta({ magicFill: { search: true } }): the mock finds the record's pages, the operator ticks the right one, it is read as a link",
+      },
+      {
         label: "Fill a new article",
         to: "/ai/fill/new",
         desc: "useMapoAiFill through run with the mock: verified values, marks, Apply, Undo, failures",

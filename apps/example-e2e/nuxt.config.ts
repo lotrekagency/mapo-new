@@ -98,6 +98,11 @@ export default defineNuxtConfig({
       // (public/ai-files/media/). Another port:
       // NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
       ...(isDevelopment ? { web: { allow: ["localhost:3000"] } } : {}),
+      // Find, the web search of Magic Fill, only on the pages that ask for
+      // it (/ai/magic-fill-search, `definePageMeta({ magicFill: { search:
+      // true } })`): the mock searches its fixtures, so it costs nothing and
+      // finds this app's own pages; a cloud provider would search the web.
+      search: "pages",
       // Magic Fill uploads a source's media into "Website images" of the mock
       // library (server/api/media/_store.ts) at first; the operator picks
       // another folder for a session.

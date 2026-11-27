@@ -32,8 +32,66 @@ function quote(field: string, words: string) {
   return { field, quote: words, where: "" };
 }
 
+/**
+ * Where this app answers its own pages, for the mock's web search: the
+ * first host the gateway opens to links (`mapo.ai.web.allow`,
+ * `localhost:3000` in development, `NUXT_MAPO_AI_WEB_ALLOW` on another
+ * port), so the pages it finds can be read as links.
+ */
+function ownOrigin(): string {
+  const config = useRuntimeConfig().mapoAi as
+    | { web?: { allow?: unknown } }
+    | undefined;
+  const allow = config?.web?.allow;
+  const host =
+    Array.isArray(allow) && typeof allow[0] === "string"
+      ? allow[0]
+      : "localhost:3000";
+  return `http://${host}`;
+}
+
 export default defineNitroPlugin(() => {
+  const origin = ownOrigin();
   registerMapoAiMockFixtures([
+    {
+      // Find, on /ai/magic-fill-search: a record whose title carries
+      // "#mock:fixture=event-search". The mock's search returns this app's
+      // two pages about an "Autumn festival" (public/ai-files/search/): the
+      // city's own and a namesake in another town. The model proposes both,
+      // with why, and an address of its own, which the gateway drops: only a
+      // page the search returned comes back. None is ticked.
+      name: "event-search",
+      answer: {
+        pages: [
+          {
+            url: `${origin}/ai-files/search/autumn-festival.html`,
+            why: "The city magazine's page of this festival, with its dates and programme.",
+          },
+          {
+            url: `${origin}/ai-files/search/autumn-festival-lakeside.html`,
+            why: "A festival with the same name, in another town.",
+          },
+          {
+            url: "https://invented.example/autumn-festival",
+            why: "A page the search never returned.",
+          },
+        ],
+      },
+      search: {
+        queries: ["autumn festival 2026 old town", "autumn festival programme"],
+        results: [
+          {
+            url: `${origin}/ai-files/search/autumn-festival.html`,
+            title: "Autumn festival 2026 | City Magazine",
+            date: "2026-09-20",
+          },
+          {
+            url: `${origin}/ai-files/search/autumn-festival-lakeside.html`,
+            title: "Autumn festival | Lakeside Tourist Board",
+          },
+        ],
+      },
+    },
     {
       // Every value is in the source, word for word: each one is verified.
       // The source dates the release but gives no time, so `published_at`
