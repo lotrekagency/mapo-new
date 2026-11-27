@@ -101,7 +101,10 @@ function note(field: MapoAiFillField): string {
   const { outcome } = field;
   if (outcome.status === "discarded") return outcome.reason;
   if (outcome.status !== "filled") return "";
-  const proof = outcome.verified ? "quoted" : "no quote proves it";
+  // Where the gateway found the words that prove it: a PDF's page too.
+  const place = aiQuotePlace(outcome.quotes.find((one) => one.found));
+  const quoted = place ? `quoted (${place})` : "quoted";
+  const proof = outcome.verified ? quoted : "no quote proves it";
   const notes = [
     proof,
     ...(field.replaces ? ["replaces a value"] : []),

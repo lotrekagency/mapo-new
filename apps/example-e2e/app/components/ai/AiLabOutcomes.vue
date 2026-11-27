@@ -71,7 +71,9 @@ function quoteOf(outcome: AiFieldOutcome): string {
   if (outcome.status === "filled" && outcome.items) return "";
   const quote = outcome.quotes[0];
   if (!quote) return "no quote";
-  return `“${quote.quote}”${quote.found ? "" : " (not in the source)"}`;
+  if (!quote.found) return `“${quote.quote}” (not in the source)`;
+  const place = aiQuotePlace(quote);
+  return `“${quote.quote}”${place ? ` (${place})` : ""}`;
 }
 
 function outcomeBadge(outcome: AiFieldOutcome) {

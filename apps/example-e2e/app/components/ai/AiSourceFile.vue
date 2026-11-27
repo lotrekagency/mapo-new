@@ -2,10 +2,13 @@
 // A file as the AI's source: useMapoAiRead() of @mapomodule/ai sends it to
 // POST /_mapo/ai/read, which reads it with the reader of its format and
 // answers its text, without calling any AI. Mapo reads text, Markdown, JSON,
-// HTML, CSV and XLSX; this app adds calendar events, and takes the lines
-// "Internal: …" out of every file (server/plugins/mapo-ai-readers.ts). The
-// text goes into the panel's box, where the operator reads it, and edits
-// it, before sending it. The sample files are in public/ai-files/.
+// HTML, CSV, XLSX and PDF; this app adds calendar events, and takes the
+// lines "Internal: …" out of every file (server/plugins/mapo-ai-readers.ts).
+// The text goes into the panel's box, where the operator reads it, and
+// edits it, before sending it. The sample files are in public/ai-files/: a
+// PDF's pages are marked `[Page N]`, so the mark of a value the mock fills
+// from it says the page its line is on. A PDF that gives no text, or only
+// part of it, says why: a scan, a password, too many pages or too slow.
 //
 // Or the page of a link: readLink() sends it to POST /_mapo/ai/read/link,
 // which fetches the page as a stranger would and reads it the same way. The
@@ -15,6 +18,7 @@
 import type {
   MapoAiReaderStatus,
   MapoAiReadLinkResponse,
+  MapoAiReadResponse,
   MapoAiSourcePart,
 } from "mapomodule/types";
 
@@ -35,12 +39,17 @@ const SAMPLES = [
   { file: "articles.csv", label: "CSV" },
   { file: "articles.xlsx", label: "Excel" },
   { file: "launch.ics", label: "Calendar (the app's reader)" },
+  { file: "open-data.pdf", label: "PDF" },
+  { file: "open-data-part-scanned.pdf", label: "PDF with scanned pages" },
+  { file: "open-data-scanned.pdf", label: "Scanned PDF" },
+  { file: "open-data-password.pdf", label: "PDF with a password" },
 ];
 
 /** Two links: this app's web page, opened in development, and the cloud's metadata, always refused. */
 const origin = useRequestURL().origin;
 const LINKS = [
   { url: `${origin}/ai-files/open-data.html`, label: "This app's web page" },
+  { url: `${origin}/ai-files/open-data.pdf`, label: "This app's PDF" },
   {
     url: "http://169.254.169.254/latest/meta-data/",
     label: "The cloud's metadata (refused)",
@@ -65,21 +74,14 @@ async function readFile(file: File) {
       const text = answer.parts.map((part) => part.text).join("\n\n");
       emit("read", { text, parts: answer.parts });
       outcome.value = {
-        color: "success",
-        text: `${file.name}: read by the reader "${answer.reader}", ${text.length} characters in the box.`,
+        color: answer.pagesUnread ? "warning" : "success",
+        text: `${file.name}: read by the reader "${answer.reader}", ${text.length} characters in the box.${unreadText(answer.pagesUnread)}`,
       };
       return;
     }
-    const why = {
-      unsupported: "no reader takes this format.",
-      empty: "the file holds no text.",
-      "too-long":
-        "its text is longer than run takes (mapo.ai.limits.maxSourceChars).",
-      failed: "its reader could not read it: the server's log says why.",
-    };
     outcome.value = {
       color: answer.status === "failed" ? "error" : "warning",
-      text: `${file.name}: ${why[answer.status]}`,
+      text: `${file.name}: ${readWhy(answer)}`,
     };
   } catch (error) {
     const status = isRecord(error) ? error.statusCode : undefined;
@@ -109,8 +111,8 @@ async function readPage(url: string) {
       const text = answer.parts.map((part) => part.text).join("\n\n");
       emit("read", { text, parts: answer.parts });
       outcome.value = {
-        color: "success",
-        text: `${answer.url}: read by the reader "${answer.reader}", ${text.length} characters in the box.`,
+        color: answer.pagesUnread ? "warning" : "success",
+        text: `${answer.url}: read by the reader "${answer.reader}", ${text.length} characters in the box.${unreadText(answer.pagesUnread)}`,
       };
       return;
     }
@@ -129,6 +131,35 @@ async function readPage(url: string) {
   }
 }
 
+/** The pages of a PDF without text, which the reader left out. */
+function unreadText(pages: number | undefined): string {
+  return pages ? ` Pages without text, not read: ${pages}.` : "";
+}
+
+/** Why a file gave no text, as read answers it, with a PDF's reason. */
+function readWhy(
+  answer: Exclude<MapoAiReadResponse, { status: "read" }>,
+): string {
+  switch (answer.status) {
+    case "unsupported":
+      return "no reader takes this format.";
+    case "empty":
+      return answer.reason === "scanned"
+        ? "a scan: its pages hold no text, and Mapo transcribes none."
+        : "the file holds no text.";
+    case "too-long":
+      if (answer.reason === "pages")
+        return "more pages than run takes (mapo.ai.limits.maxPdfPages).";
+      if (answer.reason === "time")
+        return "its reading took longer than mapo.ai.limits.pdfSeconds.";
+      return "its text is longer than run takes (mapo.ai.limits.maxSourceChars).";
+    case "failed":
+      return answer.reason === "protected"
+        ? "it is protected by a password: Mapo does not open it."
+        : "its reader could not read it: the server's log says why.";
+  }
+}
+
 /** Why a link gave no text, as read/link answers it. */
 function linkWhy(
   answer: Exclude<MapoAiReadLinkResponse, { status: "read" }>,
@@ -144,14 +175,14 @@ function linkWhy(
       return `the site answered ${answer.httpStatus}.`;
     case "too-large":
       return `larger than ${answer.maxBytes} bytes.`;
-    case "unsupported":
-      return "no reader takes the page's format.";
     case "empty":
-      return "the page holds no text: a script may write it.";
+      return answer.reason === "scanned"
+        ? readWhy(answer)
+        : "the page holds no text: a script may write it.";
+    case "unsupported":
     case "too-long":
-      return "its text is longer than run takes (mapo.ai.limits.maxSourceChars).";
     case "failed":
-      return "its reader could not read it: the server's log says why.";
+      return readWhy(answer);
   }
 }
 
