@@ -116,7 +116,7 @@ export interface MapoAiStatus {
    */
   search?: MapoAiSearchMode;
   /**
-   * Whether `run` writes a record's texts (`task: "write"`, Scrivi in
+   * Whether `run` writes a record's texts (`task: "write"`, Write in
    * Magic Fill). Absent when it is off: the app turns it off
    * (`mapo.ai.write: false`), the admins turn it off, or the app takes no
    * instructions from the operator (`limits.maxInstructionsChars: 0`),
@@ -390,7 +390,7 @@ export interface MapoAiSettingsAnswer {
     value: boolean | "pages";
   };
   /**
-   * Writing texts (`write`, Scrivi): as the app sets it (`mapo.ai.write`),
+   * Writing texts (`write`, Write): as the app sets it (`mapo.ai.write`),
    * the admins' choice (`false` turns it off for everyone), and what
    * applies. The admins never turn on what the app turns off.
    */
@@ -838,7 +838,7 @@ export interface MapoAiWriteOptions {
 }
 
 /**
- * `run` with `task: "write"`: write the texts of one record (Scrivi). The
+ * `run` with `task: "write"`: write the texts of one record (Write). The
  * operator's request (`instructions`) is required: it says what to write.
  * The source may be empty, the record and the request being the material.
  */

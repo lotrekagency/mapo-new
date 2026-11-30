@@ -351,6 +351,26 @@ describe("the checks of a written text", () => {
       copiedIn(words.split(" ").slice(0, 24).join(" "), [{ text: words }]),
     ).toEqual([]);
   });
+
+  it("reads the material once for every text an answer checks, with the same results", () => {
+    const words = Array.from({ length: 40 }, (_, at) => `word${at}`);
+    const parts = [
+      { name: "page", text: words.join(" ") },
+      { name: "short", text: "Too short to copy from." },
+    ];
+    const first = words.slice(0, 30).join(" ");
+    const last = words.slice(10, 40).join(" ");
+
+    expect(copiedIn(first, parts)).toEqual([{ words: 30, part: "page" }]);
+    expect(copiedIn(last, parts)).toEqual([{ words: 30, part: "page" }]);
+    expect(copiedIn("Other words entirely.", parts)).toEqual([]);
+    // Numbers read from the same texts once count for every text.
+    const material = { texts: ["Opens at 21, costs 12."], parts: [] };
+    expect(unsourcedIn("At 21, for 12 and 40.", [], [], material)).toEqual([
+      "40",
+    ]);
+    expect(unsourcedIn("Doors at 21.", [], [], material)).toEqual([]);
+  });
 });
 
 describe("the prompt of write", () => {

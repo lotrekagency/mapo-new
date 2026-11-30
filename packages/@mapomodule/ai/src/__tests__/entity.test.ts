@@ -668,6 +668,110 @@ describe("buildAiEntity — merging the backend schema into the fields", () => {
     expect(fieldOf(entity, "title")?.unlisted).toBeUndefined();
   });
 
+  it("keeps a text from Write with write: false wherever either side writes it", () => {
+    const entity = buildAiEntity({
+      fields: fieldsToJsonSchema(
+        [
+          { key: "title", type: "text" },
+          { key: "summary", type: "textarea" },
+          { key: "notes", type: "textarea" },
+          { key: "code", type: "text" },
+          { key: "body", type: "editor" },
+          // An object's values, as a form declares them: by dotted keys.
+          { key: "seo.title", type: "text" },
+          { key: "seo.description", type: "textarea" },
+          {
+            key: "blocks",
+            type: "repeater",
+            fields: [{ key: "text", type: "textarea" }],
+          },
+        ] as Fields,
+        {
+          // The form's side: the descriptor's `ai`.
+          property: (schema, field) =>
+            field.key === "title"
+              ? { ...schema, [AI_KEYWORD]: { write: false } }
+              : schema,
+        },
+      ),
+      schema: objectSchema({
+        // The backend's side, which the form does not repeat.
+        summary: { type: "string", [AI_KEYWORD]: { write: false } },
+        // Beside a nullable union.
+        notes: {
+          anyOf: [{ type: "string" }, { type: "null" }],
+          [AI_KEYWORD]: { write: false },
+        },
+        // Behind a reference the reader cannot follow.
+        code: { $ref: "#/$defs/missing", [AI_KEYWORD]: { write: false } },
+        // Inside an object, under its dotted key.
+        seo: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            description: { type: "string", [AI_KEYWORD]: { write: false } },
+          },
+        },
+        // Inside the items of a list.
+        blocks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              text: { type: "string", [AI_KEYWORD]: { write: false } },
+            },
+          },
+        },
+      }),
+    });
+
+    for (const key of [
+      "title",
+      "summary",
+      "notes",
+      "code",
+      "seo.description",
+    ]) {
+      expect([key, fieldOf(entity, key)?.unwritable]).toEqual([key, true]);
+    }
+    for (const key of ["body", "seo.title"]) {
+      expect(fieldOf(entity, key)).toBeDefined();
+      expect(fieldOf(entity, key)?.unwritable).toBeUndefined();
+    }
+    const item = fieldOf(entity, "blocks")?.items?.fields.find(
+      (one) => one.key === "text",
+    );
+    expect(item).toBeDefined();
+    expect(item?.unwritable).toBe(true);
+    // Extract may still fill every one of them.
+    expect(entity.skipped.map((one) => one.key)).not.toContain("title");
+
+    // On the object around them, as an exclusion would be: every text of
+    // the object stays out of Write.
+    const aroundObject = buildAiEntity({
+      fields: fieldsToJsonSchema([
+        { key: "seo.title", type: "text" },
+        { key: "seo.description", type: "textarea" },
+      ] as Fields),
+      schema: objectSchema({
+        seo: {
+          type: "object",
+          [AI_KEYWORD]: { write: false },
+          properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+          },
+        },
+      }),
+    });
+    for (const key of ["seo.title", "seo.description"]) {
+      expect([key, fieldOf(aroundObject, key)?.unwritable]).toEqual([
+        key,
+        true,
+      ]);
+    }
+  });
+
   it("hears list: false from a backend description it cannot read otherwise", () => {
     const entity = buildAiEntity({
       fields: fieldsToJsonSchema([

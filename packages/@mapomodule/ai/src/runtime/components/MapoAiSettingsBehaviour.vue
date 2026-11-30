@@ -2,7 +2,7 @@
 /**
  * The admins' part of the AI settings about how the AI works in the whole
  * app: their instructions, the rules of verification, the words that name
- * a secret, each provider's settings, the web search and Scrivi, block by
+ * a secret, each provider's settings, the web search and Write, block by
  * block. Each block saves its own part (`PUT /_mapo/ai/settings`), and the
  * gateway answers the settings again; the gateway checks every change, the
  * page decides nothing.
@@ -115,7 +115,7 @@ onMounted(load);
         :settings="settings"
         :save="save"
       />
-      <!-- Only where the app leaves Scrivi on: the admins never turn it on. -->
+      <!-- Only where the app leaves Write on: the admins never turn it on. -->
       <MapoAiSettingsWrite
         v-if="settings.write?.app === true"
         :settings="settings"

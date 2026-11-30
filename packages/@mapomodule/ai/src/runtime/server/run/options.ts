@@ -201,7 +201,7 @@ export interface MapoAiRunOptions {
    */
   search: boolean | "pages";
   /**
-   * Whether `run` writes a record's texts (`write`, Scrivi): `true`, the
+   * Whether `run` writes a record's texts (`write`, Write): `true`, the
    * default; `false` turns it off. The admins may turn it off, never on.
    */
   write: boolean;

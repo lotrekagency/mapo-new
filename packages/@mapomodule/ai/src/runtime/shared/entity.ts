@@ -154,7 +154,7 @@ export interface AiField {
    */
   unlisted?: boolean;
   /**
-   * A field the AI never writes in `write` (Scrivi): `x-mapo-ai` with
+   * A field the AI never writes in `write` (Write): `x-mapo-ai` with
    * `write: false` on either side. Extract may still fill it.
    */
   unwritable?: boolean;
@@ -769,6 +769,8 @@ interface KeepOutFlags {
   exclude: boolean;
   media: boolean;
   file: boolean;
+  /** `write: false`: what keeps a text out of `write` only. */
+  unwritable: boolean;
 }
 
 const NO_FLAGS: Readonly<KeepOutFlags> = {
@@ -777,6 +779,7 @@ const NO_FLAGS: Readonly<KeepOutFlags> = {
   exclude: false,
   media: false,
   file: false,
+  unwritable: false,
 };
 
 /**
@@ -844,6 +847,7 @@ function flagsOf(
     exclude: views.some((view) => aiOptionsOf(view).exclude === true),
     media: views.some(isMediaView),
     file: views.some(isFileView),
+    unwritable: views.some((view) => aiOptionsOf(view).write === false),
   };
 }
 
@@ -1034,6 +1038,7 @@ function schemaLookup(root: JSONSchema, warnings: AiEntityWarning[]): Lookup {
         inherited.exclude = inherited.exclude || flags.exclude;
         inherited.media = inherited.media || flags.media;
         inherited.file = inherited.file || flags.file;
+        inherited.unwritable = inherited.unwritable || flags.unwritable;
         if (!items.length) return { inherited };
         // A list may have no item: nothing in its items is required.
         isRequired = false;
@@ -1054,6 +1059,7 @@ function schemaLookup(root: JSONSchema, warnings: AiEntityWarning[]): Lookup {
       inherited.exclude = inherited.exclude || flags.exclude;
       inherited.media = inherited.media || flags.media;
       inherited.file = inherited.file || flags.file;
+      inherited.unwritable = inherited.unwritable || flags.unwritable;
       isRequired = isRequired && isRequiredIn(outsideAlternatives, segment);
 
       const isValue = index === segments.length - 1;
@@ -1565,6 +1571,7 @@ function anyFlags(
     exclude: a.exclude || b.exclude,
     media: a.media || b.media,
     file: a.file || b.file,
+    unwritable: a.unwritable || b.unwritable,
   };
 }
 
@@ -1576,7 +1583,11 @@ function withFlags(side: Side, flags: Readonly<KeepOutFlags>): Side {
     readonly: side.readonly || flags.readonly,
     media: side.media || flags.media,
     file: side.file || flags.file,
-    ai: flags.exclude ? { ...side.ai, exclude: true } : side.ai,
+    ai: {
+      ...side.ai,
+      ...(flags.exclude ? { exclude: true } : {}),
+      ...(flags.unwritable ? { write: false } : {}),
+    },
   };
 }
 
@@ -1739,8 +1750,12 @@ function mergeField(
     // A backend that keeps the records away is heard even when Mapo could
     // not read the rest of its description, as an exclusion is.
     unlisted: isRelation && isUnlisted(field, backend) ? true : undefined,
-    // As an exclusion, heard from a backend Mapo could not read whole.
-    unwritable: isUnwritable(field, backend) ? true : undefined,
+    // As an exclusion, heard from a backend Mapo could not read whole, and
+    // from every declaration of a nested value.
+    unwritable:
+      isUnwritable(field, backend) || input.inherited.unwritable
+        ? true
+        : undefined,
     media: kind === "media" ? mediaFieldOf(field) : undefined,
     constraints,
   });

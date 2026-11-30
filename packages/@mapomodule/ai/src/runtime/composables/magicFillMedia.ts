@@ -9,7 +9,7 @@
  * after one confirmation for every upload, into the session's folder, with
  * the operator's session: the gateway never writes to the backend. The
  * session remembers what it uploaded, and offers to delete it on Undo all
- * and when its draft is discarded. A media field Scrivi gave words for is
+ * and when its draft is discarded. A media field Write gave words for is
  * searched in the library with them, and the operator picks the medium:
  * it goes in as the library has it, never uploaded. Not public:
  * `useMapoAiMagicFill()` uses it, and gives its state as `media`.
@@ -135,7 +135,7 @@ export interface MapoAiMagicFillMedium {
 }
 
 /**
- * Where the search of the library is for a media field Scrivi gave words
+ * Where the search of the library is for a media field Write gave words
  * for: `searching`; `found`, its media wait for the operator's pick;
  * `none`, the library has no medium for the words; `failed`, it could not
  * be searched (`reason`); `off`, the app has no media library.
@@ -147,7 +147,7 @@ export type MapoAiMagicFillLibraryState =
   | "failed"
   | "off";
 
-/** The media of the library a media field may take, found by the AI's words (Scrivi). */
+/** The media of the library a media field may take, found by the AI's words (Write). */
 export interface MapoAiMagicFillLibraryPick {
   /** The AI's words, as the library was searched with them. */
   words: string;
@@ -221,7 +221,7 @@ export interface MapoAiMagicFillMedia {
   /** Keeps every medium of the cleaning, and closes it. */
   keepCleanup(): void;
   /**
-   * For a media field Scrivi gave words for, by its value's path: the
+   * For a media field Write gave words for, by its value's path: the
    * library's media the words find, and the one the operator picked.
    */
   libraryOf(path: string): MapoAiMagicFillLibraryPick | undefined;
@@ -307,7 +307,7 @@ interface MediumState {
 /** Media fetched at once, at most (R194). */
 const MAX_CONCURRENT = 3;
 
-/** Media of the library offered for a field Scrivi gave words for, at most. */
+/** Media of the library offered for a field Write gave words for, at most. */
 const MAX_PICKS = 6;
 
 /** The kind of a medium of the library, by its type: an image when it names none. */
@@ -615,7 +615,7 @@ export function createMagicFillMedia(
   }
 
   /**
-   * Searches the library with the AI's words for a media field Scrivi
+   * Searches the library with the AI's words for a media field Write
    * gave them for, once per words: the first media of the field's types,
    * six at most, none picked.
    */

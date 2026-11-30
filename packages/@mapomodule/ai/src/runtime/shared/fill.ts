@@ -580,7 +580,7 @@ export interface MapoAiFillEntry {
    */
   relations?: MapoAiRelationMatch[];
   /**
-   * For a text the AI wrote (`write`, Scrivi): the facts it states, each
+   * For a text the AI wrote (`write`, Write): the facts it states, each
    * with its source, and what the code's checks found. Such a value is
    * never verified: it always waits for the operator.
    */

@@ -9,7 +9,7 @@
  */
 
 import type { AiOmittedField } from "./contract";
-import type { AiFieldOutcome, AiQuoteAt } from "./sanitize";
+import type { AiFieldOutcome, AiQuoteAt, AiWriteChecks } from "./sanitize";
 import type { AiSkipReason } from "./entity";
 import {
   MapoAiFillAnswerError,
@@ -667,7 +667,7 @@ export interface MapoAiToConfirm {
    */
   held?: number;
   /**
-   * For a text the AI wrote (Scrivi): its facts, each with its source, and
+   * For a text the AI wrote (Write): its facts, each with its source, and
    * what the code's checks found. No quote proves a text written, so it is
    * never `not-proven`: its facts say where each comes from.
    */
@@ -701,7 +701,7 @@ export interface MapoAiFillSummary {
    */
   unproven: MapoAiToConfirm[];
   /**
-   * Texts the AI wrote (Scrivi) for empty fields, each with its facts and
+   * Texts the AI wrote (Write) for empty fields, each with its facts and
    * checks (`written`). A text that would replace one waits in
    * `toReplace`, with the same notes.
    */
@@ -837,17 +837,28 @@ export function summarizeMapoAiFill(
  * empty fields the form shows, which take no value away, texts written
  * included. A value that would replace one, or that the AI quoted nothing
  * for, waits for the operator's own tick, and so does a related record
- * found under another name and a text written longer than its field
- * takes; a field the form hides is never ticked, nor written.
+ * found under another name and a text written the checks flag as one to
+ * fix first: longer than its field takes, with numbers or links no source
+ * gives, or with placeholders. A field the form hides is never ticked,
+ * nor written.
  */
 export function mapoAiPreselected(summary: MapoAiFillSummary): string[] {
   return [...summary.toFill, ...summary.written]
     .filter((item) => !item.media)
-    .filter((item) => !item.written?.checks.tooLong)
+    .filter((item) => !isToFix(item.written?.checks))
     .filter((item) => !item.reasons.includes("hidden"))
     .filter((item) => !item.reasons.includes("renamed"))
     .filter((item) => !item.list || mapoAiPreselectedItems(item).length > 0)
     .map((item) => item.path);
+}
+
+/** A text written that the checks say to fix before it goes in: too long, unsourced, with placeholders. */
+function isToFix(checks: AiWriteChecks | undefined): boolean {
+  if (!checks) return false;
+  const isTooLong = checks.tooLong !== undefined;
+  const isUnsourced = (checks.unsourced?.length ?? 0) > 0;
+  const hasPlaceholders = (checks.placeholders?.length ?? 0) > 0;
+  return isTooLong || isUnsourced || hasPlaceholders;
 }
 
 /**

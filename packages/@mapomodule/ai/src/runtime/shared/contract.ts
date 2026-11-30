@@ -183,7 +183,7 @@ export interface AiExtractContract extends AiContractBase {
 }
 
 /**
- * Write the texts of one record: Scrivi. The answer gives each text asked
+ * Write the texts of one record: the Write tab. The answer gives each text asked
  * with the facts it states, each with its source, and for a media field a
  * medium of the source or the words to search the app's library for.
  */
@@ -1536,7 +1536,7 @@ function writeSchema(
 }
 
 /**
- * Compiles the contract that writes the texts of one record (Scrivi): only
+ * Compiles the contract that writes the texts of one record (Write): only
  * the fields `keys` names that `write` may write ({@link isWritableField}),
  * without quotes. A text comes with the facts it states, each with its
  * source; a media field picks a medium of the source, or names the words

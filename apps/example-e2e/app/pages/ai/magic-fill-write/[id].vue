@@ -11,11 +11,11 @@
 // - /ai/magic-fill-write/new, with a title: the Write tab lists Title,
 //   Subtitle, Excerpt and Body, Excerpt and Body ticked;
 // - paste the request and the material, Write: the banner's Written by the
-//   AI lists the excerpt (too long for the backend's 500 characters, so
-//   unticked) and the body (ticked), each fact with its source, and the
-//   checks: a number no source gives, a placeholder, the passage copied
-//   from the material;
-// - Apply selected, then Restore on a field's mark, or Undo all; reload
+//   AI lists the excerpt (too long for the backend's 500 characters) and
+//   the body (a number no source gives, a placeholder, a passage copied
+//   from the material), each fact with its source; both wait unticked,
+//   since the checks say to fix them first;
+// - tick the body, Apply selected, then Restore on its mark, or Undo all; reload
 //   and Restore brings the session back, its facts and checks with it;
 // - What I send to the AI shows the request, the part "Record" and the
 //   fields to write.
@@ -102,13 +102,16 @@ async function copy(label: string, text: string) {
           />
         </li>
         <li>
-          Write: the excerpt waits unticked, longer than the field takes; the
-          body waits ticked, with its facts (from the request and the material,
-          verified; from what the model knows; from a page no search returned;
-          words the material does not have) and the checks (a number no source
-          gives, a placeholder, the passage copied).
+          Write: the excerpt and the body wait unticked, since the checks say to
+          fix them first: the excerpt is longer than the field takes; the body
+          has a number no source gives, a placeholder and a passage copied. The
+          body's facts come from the request and the material (verified), from
+          what the model knows and from a page no search returned (their
+          addresses shown whole, never links).
         </li>
-        <li>Apply selected, then Restore on a mark, or Undo all.</li>
+        <li>
+          Tick the body, Apply selected, then Restore on its mark, or Undo all.
+        </li>
       </ol>
     </UCard>
   </div>

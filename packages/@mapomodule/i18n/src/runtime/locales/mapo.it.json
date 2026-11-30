@@ -350,7 +350,7 @@
           "tooLong": "Ha {chars} caratteri: il campo ne accetta {max}.",
           "placeholders": "Segnaposto da completare: {items}.",
           "copied": "{words} parole di fila copiate da {part}.",
-          "material": "il materiale",
+          "copiedMaterial": "{words} parole di fila copiate dal materiale.",
           "library": "L'AI propone un medium della libreria per “{words}”: sceglilo nel riquadro sopra il form."
         }
       },

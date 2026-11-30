@@ -243,7 +243,7 @@ export interface MapoAiFillCall {
    */
   media?: readonly MapoAiRunMedium[];
   /**
-   * Write the texts of these fields (`run` with `task: "write"`, Scrivi)
+   * Write the texts of these fields (`run` with `task: "write"`, Write)
    * instead of filling the record: `instructions` is then the operator's
    * request, what to write. Every text written waits for the operator,
    * with the facts it states and the code's checks.
@@ -392,7 +392,7 @@ export interface MapoAiFill {
    * What the form has now for a key of the record, whether or not an
    * answer gave it: where its value goes, whether it holds one, whether it
    * shows it. `undefined` for a key the form's fields do not declare.
-   * Magic Fill's Scrivi lists the fields it may write with it.
+   * Magic Fill's Write lists the fields it may write with it.
    */
   formField(key: string): MapoAiFillFormField | undefined;
   /**

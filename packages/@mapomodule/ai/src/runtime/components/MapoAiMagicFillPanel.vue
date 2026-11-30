@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Magic Fill's panel, sliding in from the right. Its tabs, where the app
- * offers Scrivi: Extract, which fills the record from the source, and
- * Scrivi, which writes the texts of the fields the operator ticks from
+ * offers Write: Extract, which fills the record from the source, and
+ * Write, which writes the texts of the fields the operator ticks from
  * their request, with the record's values when asked. Then the material
  * both share: Find first, where the operator's words and the record lead
  * the model to pages on the web, previewed, ticked and made links; the
@@ -88,7 +88,7 @@ const takesFiles = computed(
 );
 const takesLinks = computed(() => status.value?.links === true);
 
-// ─── Extract or Scrivi ───────────────────────────────────────────────────
+// ─── Extract or Write ───────────────────────────────────────────────────
 
 const isWriting = computed(
   () => writeOffered.value && magic.mode.value === "write",
@@ -295,7 +295,7 @@ function problemText(problem: MapoAiMagicFillWriteProblem): string {
     "max" in problem
       ? { max: problem.max, chars: "chars" in problem ? problem.chars : 0 }
       : {};
-  // Scrivi's request goes as the instructions, and has their limit.
+  // Write's request goes as the instructions, and has their limit.
   const isRequest = isWriting.value && problem.kind === "instructions-too-long";
   const kind = isRequest ? "request-too-long" : problem.kind;
   return t(`mapo.ai.magicFill.problems.${kind}`, values);
@@ -415,7 +415,7 @@ function close(): void {
           :content="false"
           class="w-full"
         />
-        <!-- Scrivi: the request, the fields to write, then the material,
+        <!-- Write: the request, the fields to write, then the material,
              the record's values first. -->
         <template v-if="isWriting">
           <UFormField

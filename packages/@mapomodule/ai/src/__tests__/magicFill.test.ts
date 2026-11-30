@@ -826,7 +826,7 @@ describe("mapoAiPreselected", () => {
     expect(mapoAiPreselected(summary)).toEqual(["summary", "excerpt"]);
   });
 
-  it("ticks the texts written for empty fields the form shows, but one longer than its field takes", () => {
+  it("ticks the texts written for empty fields the form shows, but one the checks say to fix first", () => {
     const text = (path: string, extra: Partial<MapoAiToConfirm> = {}) => ({
       key: path,
       path,
@@ -848,6 +848,16 @@ describe("mapoAiPreselected", () => {
         text("summary", {
           written: { facts: [], checks: { tooLong: { chars: 68, max: 60 } } },
         }),
+        text("body", {
+          written: { facts: [], checks: { unsourced: ["40"] } },
+        }),
+        text("intro", {
+          written: { facts: [], checks: { placeholders: ["[Name]"] } },
+        }),
+        // A passage copied is no reason to wait: the text is right.
+        text("credits", {
+          written: { facts: [], checks: { copied: [{ words: 31 }] } },
+        }),
       ],
       unchanged: 0,
       manual: 0,
@@ -855,7 +865,7 @@ describe("mapoAiPreselected", () => {
       notFound: 0,
     };
 
-    expect(mapoAiPreselected(summary)).toEqual(["excerpt"]);
+    expect(mapoAiPreselected(summary)).toEqual(["excerpt", "credits"]);
   });
 });
 

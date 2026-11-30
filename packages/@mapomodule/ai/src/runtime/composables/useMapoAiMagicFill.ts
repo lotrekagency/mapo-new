@@ -334,11 +334,11 @@ export interface MapoAiMagicFillSearch {
 /**
  * The task the panel shows: `extract` fills the record from the source
  * (Estrai); `write` writes the texts of the fields the operator picks,
- * from their request (Scrivi).
+ * from their request (Write).
  */
 export type MapoAiMagicFillMode = "extract" | "write";
 
-/** Why Scrivi cannot run now. */
+/** Why Write cannot run now. */
 export type MapoAiMagicFillWriteProblem =
   | MapoAiMagicFillProblem
   /** The operator's request is empty: it says what to write. */
@@ -346,7 +346,7 @@ export type MapoAiMagicFillWriteProblem =
   /** No field is ticked to write. */
   | { kind: "no-fields" };
 
-/** A field Scrivi may write, as the panel lists it. */
+/** A field the Write tab may write, as the panel lists it. */
 export interface MapoAiMagicFillWriteField {
   /** The field's key, as `run` names it. */
   key: string;
@@ -356,21 +356,21 @@ export interface MapoAiMagicFillWriteField {
   kind: "string" | "text" | "html" | "media";
   /** For a text: the longest the field takes, in characters. */
   maxLength?: number;
-  /** It holds a value now: what Scrivi writes would replace it. */
+  /** It holds a value now: what Write writes would replace it. */
   holds: boolean;
   /** What it holds, as text, when it holds a text. */
   current?: string;
 }
 
 /**
- * Scrivi, in Magic Fill's panel: the model writes the texts of the fields
+ * Write, in Magic Fill's panel: the model writes the texts of the fields
  * the operator ticks, from their request, the record's values and the
  * panel's material, each fact with its source. Every text waits in the
  * banner for the operator.
  */
 export interface MapoAiMagicFillWrite {
   /**
-   * Whether Scrivi is offered: the gateway writes (`status.write`: the app
+   * Whether Write is offered: the gateway writes (`status.write`: the app
    * and the admins leave it on), the page does not turn it off with
    * `definePageMeta({ magicFill: { write: false } })`, and the record can
    * be edited.
@@ -379,7 +379,7 @@ export interface MapoAiMagicFillWrite {
   /** The operator's request: what to write, for whom, in what tone. Never kept in a draft. */
   request: Ref<string>;
   /**
-   * The fields Scrivi may write, in the form's order: the texts of one
+   * The fields Write may write, in the form's order: the texts of one
    * value and the media fields the form shows, never one with
    * `ai: { write: false }`.
    */
@@ -396,14 +396,14 @@ export interface MapoAiMagicFillWrite {
   ticked: ComputedRef<string[]>;
   /** Send the record's values as material ("Record"); on at first. */
   record: Ref<boolean>;
-  /** Why Scrivi cannot run now; none when it can. */
+  /** Why Write cannot run now; none when it can. */
   problems: ComputedRef<MapoAiMagicFillWriteProblem[]>;
   /**
    * Whether the model searches the web as it writes: where Find is
    * offered, the chosen provider searching.
    */
   searches: ComputedRef<boolean>;
-  /** The pages the model's search returned in the last call of Scrivi, for the operator to read as links. */
+  /** The pages the model's search returned in the last call of Write, for the operator to read as links. */
   sources: Readonly<Ref<readonly MapoAiSearchPage[]>>;
   /** Gives the search's pages as links, each read at once, and empties `sources`. */
   addSources(): void;
@@ -418,7 +418,7 @@ export interface MapoAiMagicFillWrite {
 
 /** What `useMapoAiMagicFill()` gives the components of a detail. */
 export interface MapoAiMagicFill {
-  /** The task the panel shows: Extract at first; Extract again when Scrivi is not offered. */
+  /** The task the panel shows: Extract at first; Extract again when Write is not offered. */
   mode: Ref<MapoAiMagicFillMode>;
   /** Whether the panel is open. */
   open: Ref<boolean>;
@@ -552,7 +552,7 @@ export interface MapoAiMagicFill {
   media: MapoAiMagicFillMedia;
   /** Find: the record's pages on the web, for the operator to tick. */
   search: MapoAiMagicFillSearch;
-  /** Scrivi: the texts of the fields the operator picks, written from their request. */
+  /** Write: the texts of the fields the operator picks, written from their request. */
   write: MapoAiMagicFillWrite;
 }
 
@@ -1147,7 +1147,7 @@ function magicFillState<T extends object>(
   }
 
   /**
-   * A call of Extract or of Scrivi: the record's description, the sources
+   * A call of Extract or of Write: the record's description, the sources
    * with their media, then `fill()` with what `asked()` adds, read when
    * the call goes. Closes the panel when an answer or a refusal arrives.
    */
@@ -1380,7 +1380,7 @@ function magicFillState<T extends object>(
     addTicked,
   };
 
-  // ─── Scrivi: the texts written from the operator's request ────────────────
+  // ─── Write: the texts written from the operator's request ────────────────
 
   const mode = shallowRef<MapoAiMagicFillMode>("extract");
   const writeRequest = shallowRef("");
@@ -1396,11 +1396,11 @@ function magicFillState<T extends object>(
     // `definePageMeta({ magicFill: { write: false } })` turns it off here.
     return pageOptionsOf(app)?.write !== false;
   });
-  // A page or an admin that turns Scrivi off leaves the panel on Extract.
+  // A page or an admin that turns Write off leaves the panel on Extract.
   watch(writeOffered, (isOffered) => {
     if (!isOffered) mode.value = "extract";
   });
-  // The fields follow the record's description: read once Scrivi shows.
+  // The fields follow the record's description: read once Write shows.
   watch(
     () => open.value && mode.value === "write",
     (isShowing) => {
@@ -1631,7 +1631,7 @@ function magicFillState<T extends object>(
           : {}),
         signal: own.signal,
       };
-      // Scrivi's preview shows its request, the record and the fields to write.
+      // Write's preview shows its request, the record and the fields to write.
       const isWriting = mode.value === "write" && writeOffered.value;
       const writing = isWriting ? writeCall() : undefined;
       const answer = writing?.write
@@ -1957,7 +1957,7 @@ function itemValueText(
  * read from the route as outside data: `undefined` for `true`, `false` or
  * none.
  */
-/** The kind of a field Scrivi lists; `undefined` for one it never writes. */
+/** The kind of a field Write lists; `undefined` for one it never writes. */
 function writeKindOf(
   kind: string,
 ): MapoAiMagicFillWriteField["kind"] | undefined {

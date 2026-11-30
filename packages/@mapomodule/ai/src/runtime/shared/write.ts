@@ -1,5 +1,5 @@
 /**
- * The browser's half of `write` (Scrivi): the request built from a form,
+ * The browser's half of `write` (Write): the request built from a form,
  * and the answer read as outside data. A text written becomes a value the
  * fill's session already knows how to keep, apply and undo: a value to
  * confirm, never verified, with its facts and the code's checks beside it
@@ -51,8 +51,10 @@ import { mapoAiPlainRecord, readMapoAiSearchPage } from "./search";
 /**
  * The reference a media field's value names when `write` gave words for
  * the app's library instead of a medium of the source: the medium the
- * operator picks in the library takes its place. Never one of a source,
- * which a call numbers from `M1` and names 100 of at most.
+ * operator picks in the library takes its place. No medium Magic Fill
+ * sends has it, since it numbers the media of a call from `M1`, 100 at
+ * most; and only a value with `written.library` is a pick, so a medium of
+ * another client's source under this reference stays the source's.
  */
 export const MAPO_AI_LIBRARY_REF = "M9999";
 
@@ -343,11 +345,11 @@ export function mapoAiWriteCheckLines(
           }),
         ]
       : []),
+    // A passage of a part without a name, as a pasted text: the material.
     ...(checks.copied ?? []).map((one) =>
-      t("mapo.ai.fill.written.copied", {
-        words: one.words,
-        part: one.part ?? t("mapo.ai.fill.written.material"),
-      }),
+      one.part
+        ? t("mapo.ai.fill.written.copied", { words: one.words, part: one.part })
+        : t("mapo.ai.fill.written.copiedMaterial", { words: one.words }),
     ),
   ];
 }

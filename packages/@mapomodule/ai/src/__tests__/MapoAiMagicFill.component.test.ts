@@ -1442,9 +1442,12 @@ describe("Magic Fill's panel and banner: Scrivi", () => {
     expect(text).toContain("mapo.ai.magicFill.write.facts.material");
     expect(text).toContain("mapo.ai.magicFill.write.facts.knowledge");
     expect(text).toContain("mapo.ai.fill.written.unsourced");
-    expect(button("wiki.example/museum")).toBeDefined();
+    // An address the model gave of its own is shown whole, never a link.
+    expect(button("wiki.example/museum")).toBeUndefined();
+    expect(text).toContain("https://wiki.example/museum");
     expect(button("The night")).toBeDefined();
-    expect(checkbox("Excerpt")?.checked).toBe(true);
+    // A text with a number no source gives waits for the operator's tick.
+    expect(checkbox("Excerpt")?.checked).toBe(false);
 
     button("mapo.ai.magicFill.write.addSources")?.click();
     await settle();
@@ -1452,6 +1455,8 @@ describe("Magic Fill's panel and banner: Scrivi", () => {
     expect(button("The night")).toBeUndefined();
     expect(useMapoAiMagicFill(form).links.value[0]?.url).toBe(MUSEUM);
 
+    checkbox("Excerpt")?.click();
+    await settle();
     button(APPLY_SELECTED)?.click();
     await settle();
     expect(form.model.value.excerpt).toBe("An evening at the museum.");

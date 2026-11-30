@@ -350,7 +350,7 @@
           "tooLong": "It has {chars} characters: the field takes {max}.",
           "placeholders": "Placeholders to fill in: {items}.",
           "copied": "{words} words in a row copied from {part}.",
-          "material": "the material",
+          "copiedMaterial": "{words} words in a row copied from the material.",
           "library": "The AI proposes a medium of the library for “{words}”: pick it in the banner above the form."
         }
       },

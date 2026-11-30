@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The admins' switch of Scrivi (writing a record's texts in Magic Fill):
+ * The admins' switch of Write (writing a record's texts in Magic Fill):
  * as the app sets it, or off for everyone. Shown only where the app leaves
  * it on: the admins never turn it on. The gateway checks the change.
  */

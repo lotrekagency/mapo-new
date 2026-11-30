@@ -2067,9 +2067,11 @@ describe("useMapoAiMagicFill — Scrivi", () => {
         written: { library: "planetarium night" },
       },
     ]);
-    // Nothing goes in by itself: the text is ticked, and waits for Apply.
+    // Nothing goes in by itself; a text with a number no source gives
+    // waits for the operator's own tick.
     expect(form.model.value).toEqual({ title: "Night of the planets" });
-    expect(magic.selected.value).toEqual(["excerpt"]);
+    expect(magic.selected.value).toEqual([]);
+    magic.select("excerpt", true);
     magic.applySelected();
     expect(form.model.value).toMatchObject({
       excerpt: "An evening at the museum.",

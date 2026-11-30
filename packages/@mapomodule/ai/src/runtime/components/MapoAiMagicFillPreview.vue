@@ -4,7 +4,7 @@
  * now, as the gateway composes it with `run/preview`, which calls no
  * provider. The model; the rules and instructions the model reads (Mapo's,
  * the app's, the admins', the record); the operator's instructions, or
- * Scrivi's request; the source, by part and length; the fields the AI may
+ * Write's request; the source, by part and length; the fields the AI may
  * fill, or write, and those kept
  * away from it, with why. Never a key. Asked when it is shown with nothing
  * current to show, and again on request: a change to the panel marks it

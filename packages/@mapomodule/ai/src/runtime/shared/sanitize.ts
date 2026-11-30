@@ -1854,7 +1854,7 @@ function writtenText(
 }
 
 /**
- * Reads the answer to a `write` contract (Scrivi): one outcome per field,
+ * Reads the answer to a `write` contract (Write): one outcome per field,
  * by key. A text is `written`, with the facts the answer lists for it, each
  * checked against its source (a quote of the material, a page of the
  * search), and the code's checks: numbers and links without a source, a

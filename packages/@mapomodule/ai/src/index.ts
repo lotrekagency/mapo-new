@@ -262,7 +262,7 @@ export interface MapoAiFieldOptions {
    */
   list?: false;
   /**
-   * `false`: Scrivi (the `write` task) never writes this field, which
+   * `false`: Write (the `write` task) never writes this field, which
    * Extract may still fill from a source. For a text whose words must stay
    * a person's, as a legal notice.
    */
@@ -472,7 +472,7 @@ export interface MapoAiOptions {
    */
   search?: boolean | "pages";
   /**
-   * Writing a record's texts (`run` with `task: "write"`, Scrivi in Magic
+   * Writing a record's texts (`run` with `task: "write"`, Write in Magic
    * Fill): the model writes the texts the operator asks for, from the
    * operator's request, the record's values and the source, each fact it
    * states with its source; nothing goes into the form by itself. On by

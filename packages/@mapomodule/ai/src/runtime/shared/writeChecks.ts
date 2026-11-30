@@ -1,5 +1,5 @@
 /**
- * The checks of a text the AI wrote (`write`, Scrivi): what code can say of
+ * The checks of a text the AI wrote (`write`, Write): what code can say of
  * a written text without proving it true. The numbers and links it states
  * that no source gives, the placeholders it should not hold, the passages
  * it copies from the material. They flag; they never change the text, and
@@ -72,7 +72,7 @@ export function unsourcedIn(
 ): string[] {
   const sourced = facts.filter((fact) => fact.sourced);
   const known = new Set([
-    ...material.texts.flatMap((one) => numbersIn(one)),
+    ...materialNumbers(material.texts),
     ...sourced.flatMap((fact) => numbersIn(fact.fact)),
   ]);
   const found: string[] = [];
@@ -109,8 +109,49 @@ export function placeholdersIn(text: string): string[] {
 }
 
 /**
+ * What the checks read of the material, once per list: an answer checks
+ * every text it writes against the same material, and the parts can be
+ * long. Keyed by the list itself, which the checks never change.
+ */
+const materialNumbersOf = new WeakMap<object, readonly number[]>();
+const partShinglesOf = new WeakMap<object, (Set<string> | undefined)[]>();
+
+/** The numbers the material's texts write, read once per list of texts. */
+function materialNumbers(texts: readonly string[]): readonly number[] {
+  const known = materialNumbersOf.get(texts);
+  if (known) return known;
+  const read = texts.flatMap((one) => numbersIn(one));
+  materialNumbersOf.set(texts, read);
+  return read;
+}
+
+/**
+ * The runs of {@link MAPO_AI_COPIED_WORDS} words of each part, read once
+ * per list of parts; `undefined` for a part shorter than that.
+ */
+function partShingles(
+  parts: MapoAiWriteMaterial["parts"],
+): (Set<string> | undefined)[] {
+  const known = partShinglesOf.get(parts);
+  if (known) return known;
+  const size = MAPO_AI_COPIED_WORDS;
+  const read = parts.map((part) => {
+    const source = wordsOf(part.text);
+    if (source.length < size) return undefined;
+    const shingles = new Set<string>();
+    for (let at = 0; at + size <= source.length; at++) {
+      shingles.add(source.slice(at, at + size).join(" "));
+    }
+    return shingles;
+  });
+  partShinglesOf.set(parts, read);
+  return read;
+}
+
+/**
  * The passages of the text the same as a part of the material, at least
  * {@link MAPO_AI_COPIED_WORDS} words in a row: the longest for each part.
+ * The parts are read once per list, however many texts are checked.
  */
 export function copiedIn(
   text: string,
@@ -120,13 +161,10 @@ export function copiedIn(
   const size = MAPO_AI_COPIED_WORDS;
   if (words.length < size) return [];
   const found: MapoAiCopiedPassage[] = [];
-  for (const part of parts) {
-    const source = wordsOf(part.text);
-    if (source.length < size) continue;
-    const shingles = new Set<string>();
-    for (let at = 0; at + size <= source.length; at++) {
-      shingles.add(source.slice(at, at + size).join(" "));
-    }
+  const shinglesOfParts = partShingles(parts);
+  for (const [index, part] of parts.entries()) {
+    const shingles = shinglesOfParts[index];
+    if (!shingles) continue;
     let longest = 0;
     let run = 0;
     for (let at = 0; at + size <= words.length; at++) {

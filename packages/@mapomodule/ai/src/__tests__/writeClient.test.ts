@@ -433,7 +433,7 @@ describe("mapoAiWriteCheckLines", () => {
       'mapo.ai.fill.written.tooLong {"chars":68,"max":60}',
       'mapo.ai.fill.written.placeholders {"items":"[DATE]"}',
       'mapo.ai.fill.written.copied {"words":31,"part":"museum.example"}',
-      'mapo.ai.fill.written.copied {"words":26,"part":"mapo.ai.fill.written.material {}"}',
+      'mapo.ai.fill.written.copiedMaterial {"words":26}',
     ]);
     expect(mapoAiWriteCheckLines({}, t)).toEqual([]);
   });

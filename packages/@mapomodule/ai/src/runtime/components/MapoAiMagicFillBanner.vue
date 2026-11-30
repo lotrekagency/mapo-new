@@ -6,10 +6,10 @@
  * the form, what the operator kept or changed, what the record already
  * held, what to set by hand, what the gateway discarded and what the AI
  * did not find, with Undo all. Below it, the preview of the values that
- * wait: to fill, written by Scrivi (each fact with its source, and what
+ * wait: to fill, written by Write (each fact with its source, and what
  * the checks found), to replace (before and after), without proof, each
- * with a tick, and Apply for the ticked ones; the pages Scrivi's search
- * returned, with "Add to links"; for a media field Scrivi gave words for,
+ * with a tick, and Apply for the ticked ones; the pages Write's search
+ * returned, with "Add to links"; for a media field Write gave words for,
  * the library's media they find, for the operator to pick one. A value
  * that names media of the
  * source shows each with its thumbnail and what became of it (looked for
@@ -357,7 +357,7 @@ function canTick(item: MapoAiToConfirm): boolean {
   return canApply(item) && !hasNothingToAdd && !hasNoMedium;
 }
 
-// ─── Texts written (Scrivi) ─────────────────────────────────────────────────
+// ─── Texts written (Write) ─────────────────────────────────────────────────
 
 const writeSources = magic.write.sources;
 
@@ -441,9 +441,9 @@ function mediaOfItem(item: MapoAiToConfirm): MapoAiMagicFillMedium[] {
   return isOfSource ? media.of(item.path) : [];
 }
 
-// ─── A medium of the library (Scrivi) ───────────────────────────────────────
+// ─── A medium of the library (Write) ───────────────────────────────────────
 
-/** The library's search for a media field Scrivi gave words for. */
+/** The library's search for a media field Write gave words for. */
 function pickOf(item: MapoAiToConfirm): MapoAiMagicFillLibraryPick | undefined {
   return item.written?.library ? media.libraryOf(item.path) : undefined;
 }
@@ -676,7 +676,7 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
           {{ t(`mapo.ai.magicFill.summary.${count.key}`, { n: count.n }) }}
         </li>
       </ul>
-      <!-- The pages Scrivi's search returned: the operator may read them
+      <!-- The pages Write's search returned: the operator may read them
            as links for the next call. -->
       <div
         v-if="writeSources.length"
@@ -794,8 +794,11 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                   />
                   <span class="min-w-0 break-words">
                     {{ factText(fact) }}
+                    <!-- A link only to a page the search returned: an
+                         address the model gave of its own is shown whole,
+                         to read, never one click away. -->
                     <UButton
-                      v-if="fact.url"
+                      v-if="fact.url && fact.verified"
                       :to="fact.url"
                       target="_blank"
                       size="xs"
@@ -804,6 +807,9 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                       class="p-0 align-baseline"
                       :label="pageName(fact.url)"
                     />
+                    <template v-else-if="fact.url">
+                      <span class="break-all text-muted">{{ fact.url }}</span>
+                    </template>
                   </span>
                 </li>
               </ul>
@@ -824,7 +830,7 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                   <span class="min-w-0 break-words">{{ line }}</span>
                 </li>
               </ul>
-              <!-- A media field Scrivi gave words for: the library's media
+              <!-- A media field Write gave words for: the library's media
                    they find, none picked, for the operator to pick one. -->
               <template v-if="pickOf(item)">
                 <div class="mt-1 space-y-1 ps-6">

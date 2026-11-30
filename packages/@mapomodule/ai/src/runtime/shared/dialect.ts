@@ -24,7 +24,7 @@ export interface AiPropertyOptions {
    * few; the AI writes the name it reads, which is searched afterwards.
    */
   list?: false;
-  /** `false`: the AI never writes this field's text in `write` (Scrivi); it may still fill it from a source. */
+  /** `false`: the AI never writes this field's text in `write` (Write); it may still fill it from a source. */
   write?: false;
 }
 
