@@ -2347,10 +2347,15 @@ export function useMapoAiFill<T extends object>(
 
   /**
    * What a mark says of a text the AI wrote: that it wrote it, how many of
-   * its facts a source verifies, and what the checks found.
+   * its facts a source verifies, and what the checks found; for a medium to
+   * pick in the library, the AI's words.
    */
   function writtenText(written: MapoAiWrittenMeta): string {
     const { facts, checks } = written;
+    // A medium to pick in the library: the AI wrote no text, only its words.
+    if (written.library) {
+      return t("mapo.ai.fill.written.library", { words: written.library });
+    }
     const verified = facts.filter((fact) => fact.verified).length;
     const lead = t("mapo.ai.fill.written.lead", { n: facts.length, verified });
     return [lead, ...mapoAiWriteCheckLines(checks, t)].join(" ");

@@ -9,7 +9,9 @@
  * wait: to fill, written by Scrivi (each fact with its source, and what
  * the checks found), to replace (before and after), without proof, each
  * with a tick, and Apply for the ticked ones; the pages Scrivi's search
- * returned, with "Add to links". A value that names media of the
+ * returned, with "Add to links"; for a media field Scrivi gave words for,
+ * the library's media they find, for the operator to pick one. A value
+ * that names media of the
  * source shows each with its thumbnail and what became of it (looked for
  * in the library, fetched and checked, refused); a list of media ticks
  * each one; the folder of the uploads is above, with the uploads under
@@ -25,9 +27,11 @@ import {
 } from "../composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../composables/useMapoAiMagicFill";
 import type {
+  MapoAiMagicFillLibraryPick,
   MapoAiMagicFillMedium,
   MapoAiMediaLibrary,
 } from "../composables/magicFillMedia";
+import type { MapoAiLibraryMedium } from "../shared/mediaFill";
 import type { MapoAiMediaKind } from "../shared/media";
 import { mapoAiQuotePlace, mapoAiValueText } from "../shared/fill";
 import { mapoAiPageName } from "../shared/search";
@@ -263,7 +267,10 @@ function notesText(item: MapoAiToConfirm, said: MapoAiWaitReason[]): string {
   // No quote proves a medium: the AI picked it among the source's, which
   // the preview says instead.
   const shape = shapeOf(item);
-  const isPick = shape === "one" || shape === "many" || shape === "enhanced";
+  // A medium of the library is the operator's pick, not the AI's.
+  const isPick =
+    !item.written?.library &&
+    (shape === "one" || shape === "many" || shape === "enhanced");
   const picked = isPick ? t("mapo.ai.fill.mediumPicked") : "";
   const told: MapoAiWaitReason[] =
     item.list || isPick ? [...said, "not-proven"] : said;
@@ -339,6 +346,10 @@ function canApply(item: MapoAiToConfirm): boolean {
  * add, and for a medium that cannot go in.
  */
 function canTick(item: MapoAiToConfirm): boolean {
+  // A medium of the library goes in once the operator picked it.
+  if (item.written?.library) {
+    return canApply(item) && pickOf(item)?.chosen !== undefined;
+  }
   const hasNothingToAdd = item.list?.every((one) => one.held) === true;
   const shape = shapeOf(item);
   const isOneMedium = shape === "one" || shape === "enhanced";
@@ -425,7 +436,53 @@ function shapeOf(item: MapoAiToConfirm): string | undefined {
 
 /** The media of a value that is no list of items, with what became of each. */
 function mediaOfItem(item: MapoAiToConfirm): MapoAiMagicFillMedium[] {
-  return item.media && !item.list ? media.of(item.path) : [];
+  // A medium of the library shows among the search's media instead.
+  const isOfSource = item.media && !item.list && !item.written?.library;
+  return isOfSource ? media.of(item.path) : [];
+}
+
+// ─── A medium of the library (Scrivi) ───────────────────────────────────────
+
+/** The library's search for a media field Scrivi gave words for. */
+function pickOf(item: MapoAiToConfirm): MapoAiMagicFillLibraryPick | undefined {
+  return item.written?.library ? media.libraryOf(item.path) : undefined;
+}
+
+function itemTitle(one: MapoAiLibraryMedium): string {
+  return one.title || one.file.split("/").filter(Boolean).at(-1) || "";
+}
+
+function itemKind(one: MapoAiLibraryMedium): MapoAiMediaKind {
+  const family = one.mime_type?.split("/")[0];
+  if (family === "video" || family === "audio") return family;
+  return family === "application" || family === "text" ? "document" : "image";
+}
+
+function isPicked(item: MapoAiToConfirm, one: MapoAiLibraryMedium): boolean {
+  return pickOf(item)?.chosen === one.id;
+}
+
+/** A press on a medium of the search: picks it, or lets it go when picked. */
+function togglePick(item: MapoAiToConfirm, one: MapoAiLibraryMedium): void {
+  media.pick(item.path, isPicked(item, one) ? undefined : one.id);
+}
+
+/** What the search of the library says: under way, what it found, the pick, or why there is none. */
+function pickText(item: MapoAiToConfirm): string {
+  const pick = pickOf(item);
+  if (!pick) return "";
+  const words = mapoAiValueText(pick.words, 80);
+  const chosen = pick.items.find((one) => one.id === pick.chosen);
+  if (chosen) {
+    return t("mapo.ai.magicFill.write.library.chosen", {
+      words,
+      title: mapoAiValueText(itemTitle(chosen), 60),
+    });
+  }
+  return t(`mapo.ai.magicFill.write.library.${pick.state}`, {
+    words,
+    n: pick.items.length,
+  });
 }
 
 const USABLE = new Set(["ready", "in-library", "uploaded"]);
@@ -767,6 +824,50 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                   <span class="min-w-0 break-words">{{ line }}</span>
                 </li>
               </ul>
+              <!-- A media field Scrivi gave words for: the library's media
+                   they find, none picked, for the operator to pick one. -->
+              <template v-if="pickOf(item)">
+                <div class="mt-1 space-y-1 ps-6">
+                  <span class="block text-xs text-muted">{{
+                    pickText(item)
+                  }}</span>
+                  <template v-if="pickOf(item)?.items.length">
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        v-for="one in pickOf(item)?.items"
+                        :key="one.id"
+                        type="button"
+                        class="flex size-14 items-center justify-center overflow-hidden rounded-md bg-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+                        :class="
+                          isPicked(item, one)
+                            ? 'ring-2 ring-primary'
+                            : 'ring-1 ring-default'
+                        "
+                        :aria-pressed="isPicked(item, one)"
+                        :aria-label="
+                          t('mapo.ai.magicFill.write.library.pick', {
+                            title: itemTitle(one),
+                          })
+                        "
+                        :title="itemTitle(one)"
+                        :disabled="!canApply(item)"
+                        @click="togglePick(item, one)"
+                      >
+                        <UAvatar
+                          :src="
+                            itemKind(one) === 'image' ? one.file : undefined
+                          "
+                          :icon="KIND_ICONS[itemKind(one)]"
+                          :ui="{
+                            root: 'size-full rounded-md',
+                            image: 'rounded-md object-cover',
+                          }"
+                        />
+                      </button>
+                    </div>
+                  </template>
+                </div>
+              </template>
               <!-- The media a value names, each with its thumbnail and what
                    became of it; those of a list of media each with a tick. -->
               <ul v-if="mediaOfItem(item).length" class="mt-1 space-y-1 ps-6">

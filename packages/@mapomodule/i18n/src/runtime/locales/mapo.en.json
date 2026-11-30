@@ -350,7 +350,8 @@
           "tooLong": "It has {chars} characters: the field takes {max}.",
           "placeholders": "Placeholders to fill in: {items}.",
           "copied": "{words} words in a row copied from {part}.",
-          "material": "the material"
+          "material": "the material",
+          "library": "The AI proposes a medium of the library for “{words}”: pick it in the banner above the form."
         }
       },
       "errors": {
@@ -653,6 +654,15 @@
             "search": "“{fact}”, from a page of the search",
             "searchNotFound": "“{fact}”: from a page the search did not return, check it",
             "knowledge": "“{fact}”: from what the model knows, check it"
+          },
+          "library": {
+            "searching": "Searching the media library for “{words}”…",
+            "found": "The media library has these for “{words}”: pick one.",
+            "none": "The media library has nothing for “{words}”: choose a medium in the field.",
+            "failed": "The media library could not be searched: look for “{words}” in the field.",
+            "off": "The AI would look for “{words}” in the media library: choose a medium in the field.",
+            "chosen": "Picked for “{words}”: {title}.",
+            "pick": "Pick {title}"
           }
         }
       },

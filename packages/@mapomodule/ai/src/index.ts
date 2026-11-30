@@ -115,6 +115,8 @@ export type {
   MapoAiUploadedMedium,
 } from "./runtime/shared/mediaFill";
 export type {
+  MapoAiMagicFillLibraryPick,
+  MapoAiMagicFillLibraryState,
   MapoAiMagicFillMedia,
   MapoAiMagicFillMedium,
   MapoAiMagicFillMediumStatus,

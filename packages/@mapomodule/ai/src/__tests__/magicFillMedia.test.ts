@@ -187,7 +187,10 @@ function libraryOf(
   const library = {
     canAdd: () => options.canAdd ?? true,
     canDelete: () => options.canDelete ?? true,
-    find: vi.fn(async () => options.found ?? []),
+    find: vi.fn(
+      async (_search: string, _mime?: string | null): Promise<unknown[]> =>
+        options.found ?? [],
+    ),
     upload: vi.fn(
       async (payload: {
         file: File;
@@ -833,5 +836,179 @@ describe("Magic Fill — the marks and the draft", () => {
     expect(first.magic.media.of("cover")).toMatchObject([
       { ref: "M1", status: "ready", source: { url: CUPOLA } },
     ]);
+  });
+});
+
+describe("Magic Fill — a medium of the library for Scrivi", () => {
+  /** Media of the library, as uikit's store gives them. */
+  const NIGHTS = Array.from({ length: 8 }, (_, at) => ({
+    id: 200 + at,
+    file: `https://cdn.example/media/notte-${at}.jpg`,
+    title: `Notte ${at}`,
+    mime_type: "image/jpeg",
+  }));
+
+  function writtenAnswer(fields: Record<string, unknown>) {
+    return { ...answerFor(fields), task: "write" };
+  }
+
+  /** Asks Scrivi for the cover, which the AI gives words for. */
+  async function written(
+    library: MapoAiMediaLibrary | undefined,
+    fields: Record<string, unknown> = {
+      cover: { status: "library", words: "planetario  notte" },
+    },
+    form = detail(),
+  ) {
+    const calls = gateway(
+      {
+        "/_mapo/ai/status": () => ({ ...STATUS, write: true }),
+        "/_mapo/ai/run": () => writtenAnswer(fields),
+      },
+      {},
+    );
+    const magic = mounted(form, library);
+    await useMapoAiStatus().refresh();
+    await flush();
+    magic.write.request.value = "A cover for the evening.";
+    await magic.write.write();
+    await flush();
+    return { magic, calls, form };
+  }
+
+  it("searches the library with the AI's words and the field's types, offers six media, none picked", async () => {
+    const library = libraryOf({ found: NIGHTS });
+    const { magic, form } = await written(library);
+
+    expect(library.find).toHaveBeenCalledWith("planetario notte", "image/*");
+    const pick = magic.media.libraryOf("cover");
+    expect(pick?.state).toBe("found");
+    expect(pick?.items.map((item) => item.id)).toEqual([
+      200, 201, 202, 203, 204, 205,
+    ]);
+    expect(pick?.chosen).toBeUndefined();
+    expect(magic.summary.value?.written).toMatchObject([
+      { key: "cover", written: { library: "planetario notte" } },
+    ]);
+    // Nothing is ticked before the operator picks a medium.
+    expect(magic.isSelected("cover")).toBe(false);
+    // The field's mark says what the AI looks for, and where to pick it.
+    expect(form.annotations.value.cover?.description).toContain(
+      'mapo.ai.fill.written.library {"words":"planetario notte"}',
+    );
+  });
+
+  it("puts the medium the operator picks into the field as the library has it, never uploaded, and Restore takes it away", async () => {
+    const library = libraryOf({ found: NIGHTS });
+    const { magic, form } = await written(library);
+
+    magic.media.pick("cover", 203);
+    expect(magic.isSelected("cover")).toBe(true);
+    magic.applySelected();
+    await flush();
+
+    expect(form.model.value.cover).toEqual(NIGHTS[3]);
+    expect(library.upload).not.toHaveBeenCalled();
+    expect(library.confirm).not.toHaveBeenCalled();
+    magic.fill.restore("cover");
+    expect(form.model.value.cover ?? null).toBeNull();
+  });
+
+  it("lets a pick go, and adds a medium of a gallery after the field's own", async () => {
+    const library = libraryOf({ found: NIGHTS });
+    const form = detail();
+    form.model.value = { gallery: [NIGHTS[7]] };
+    const { magic } = await written(
+      library,
+      { gallery: { status: "library", words: "cupola" } },
+      form,
+    );
+
+    magic.media.pick("gallery", 201);
+    magic.media.pick("gallery", undefined);
+    expect(magic.media.libraryOf("gallery")?.chosen).toBeUndefined();
+    magic.media.pick("gallery", 999);
+    expect(magic.media.libraryOf("gallery")?.chosen).toBeUndefined();
+
+    magic.media.pick("gallery", 201);
+    // The gallery held a medium: the pick would add to it, so it waits for a tick.
+    magic.select("gallery", true);
+    magic.applySelected();
+    await flush();
+
+    expect(form.model.value.gallery).toEqual([NIGHTS[7], NIGHTS[1]]);
+  });
+
+  it("searches each word alone, the longest first, when the words together find nothing", async () => {
+    const library = libraryOf();
+    const titled = (id: number, title: string) => ({
+      id,
+      file: `https://cdn.example/media/${id}.jpg`,
+      title,
+      mime_type: "image/jpeg",
+    });
+    // A library that wants every word in a medium, as DRF's search does.
+    library.find.mockImplementation(async (search: string) =>
+      [titled(1, "Planetario di notte"), titled(2, "Notte bianca")].filter(
+        (item) =>
+          search
+            .toLowerCase()
+            .split(" ")
+            .every((word) => item.title.toLowerCase().includes(word)),
+      ),
+    );
+
+    const { magic } = await written(library, {
+      cover: { status: "library", words: "planetario a notte stelle" },
+    });
+
+    expect(library.find.mock.calls.map(([search]) => search)).toEqual([
+      "planetario a notte stelle",
+      "planetario",
+      "stelle",
+      "notte",
+    ]);
+    expect(
+      magic.media.libraryOf("cover")?.items.map((item) => item.id),
+    ).toEqual([1, 2]);
+  });
+
+  it("says when the library finds nothing, cannot be searched, or the app has none", async () => {
+    const empty = await written(libraryOf({ found: [] }));
+    expect(empty.magic.media.libraryOf("cover")).toMatchObject({
+      state: "none",
+      items: [],
+    });
+
+    const broken = libraryOf();
+    broken.find.mockRejectedValueOnce(new Error("403 Forbidden"));
+    const failed = await written(broken);
+    expect(failed.magic.media.libraryOf("cover")).toMatchObject({
+      state: "failed",
+      reason: "403 Forbidden",
+    });
+
+    const none = await written(undefined);
+    expect(none.magic.media.libraryOf("cover")).toMatchObject({
+      words: "planetario notte",
+      state: "off",
+    });
+  });
+
+  it("keeps the words in the draft, and searches the library again when the session comes back", async () => {
+    const library = libraryOf({ found: NIGHTS });
+    const { magic } = await written(library);
+    const kept = JSON.parse(JSON.stringify(magic.fill.snapshot()));
+
+    const again = detail();
+    const restored = mounted(again, library);
+    restored.fill.resume(kept);
+    await flush();
+
+    expect(restored.fill.fields.value[0]?.written?.library).toBe(
+      "planetario notte",
+    );
+    expect(restored.media.libraryOf("cover")?.state).toBe("found");
+    expect(library.find).toHaveBeenCalledTimes(2);
   });
 });

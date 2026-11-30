@@ -934,7 +934,7 @@ The `checks` change nothing; they tell the operator what to look at:
 | `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXX                       |
 | `copied`       | Passages of 25 words or more the same as a part of the material, `{ words, part }`                 |
 
-**From the browser.** Magic Fill's Write tab sends it ([How-to: Write texts](/howto/magic-fill#write-texts)). A detail extension of the app's calls `useMapoAiFill()` with `write`: the texts come back as values that wait, never verified, each field of the session with its facts and checks (`written`), and Apply, Restore and Undo all work as for any value.
+**From the browser.** Magic Fill's Write tab sends it ([How-to: Write texts](/howto/magic-fill#write-texts)). A detail extension of the app's calls `useMapoAiFill()` with `write`: the texts come back as values that wait, never verified, each field of the session with its facts and checks (`written`), and Apply, Restore and Undo all work as for any value. A media field the AI gave words for the library waits too: its value is the reference `MAPO_AI_LIBRARY_REF` (`M9999`, never one of a source, since a call names 100 media at most), its words are `written.library`, and the medium the operator picks in the library takes the reference's place through `options.media`, as a medium of a source does; Magic Fill does it ([In Magic Fill](#in-magic-fill)).
 
 ```ts
 const ai = useMapoAiFill(detail);
@@ -1069,6 +1069,8 @@ Apply selected, or Apply on a field, asks once, naming the media to upload and t
 - into the session's folder: `mediaFolder` at first, the root without it, or the folder the operator picks with Change.
 
 A medium goes up once in a session, even when several values name it or two addresses give the same bytes. Then the value goes in with the library's media: a media field takes the medium as its field holds one; rich text takes an image, with the library's address and the alternative text, and a link to the file for a video, a sound or a document. A value whose media could not go up keeps waiting, and a medium the checks refused leaves rich text without it.
+
+For a media field Write gave words for, Magic Fill searches the library with them as uikit's media manager does (`findMedia()`), with the field's `mime`, and shows the first six media it finds, none picked. A library that wants every word in a medium, as DRF's search does, may find nothing for them together: each word of three letters or more is then searched alone, the longest first, three at most. The medium the operator picks goes in as the library has it: nothing goes up, nothing is offered for deletion, and Restore takes it out of the field. The draft keeps the words, and the library is searched again after a reload.
 
 Undo all puts the values back, then offers the media the session uploaded that no value of the record uses for deletion: each is ticked, the operator unticks those to keep, and Delete removes the rest. Discarding a draft offers them the same way. A medium the library held before, or one a saved record uses, is never offered; without the permission to delete media, the dialog says that they stay. Restore on a field leaves the library as it is.
 

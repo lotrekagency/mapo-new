@@ -591,6 +591,13 @@ export interface MapoAiFillEntry {
 export interface MapoAiWrittenMeta {
   facts: AiWrittenFact[];
   checks: AiWriteChecks;
+  /**
+   * For a media field the source gave no medium for: the words the AI
+   * gave to search the app's media library for. Its value is
+   * `MAPO_AI_LIBRARY_REF`, which the medium the operator picks takes the
+   * place of.
+   */
+  library?: string;
 }
 
 /** The form an answer is applied to, as the plan reads it. */

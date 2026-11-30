@@ -39,6 +39,7 @@ import type {
 import { isRecord } from "./guards";
 import { readMapoAiRunPreview } from "./magicFill";
 import { mapoAiMediaKindsOf } from "./media";
+import { mapoAiMediaFields } from "./mediaFill";
 import type {
   AiFieldOutcome,
   AiFieldOutcomes,
@@ -46,6 +47,14 @@ import type {
   AiWrittenFact,
 } from "./sanitize";
 import { mapoAiPlainRecord, readMapoAiSearchPage } from "./search";
+
+/**
+ * The reference a media field's value names when `write` gave words for
+ * the app's library instead of a medium of the source: the medium the
+ * operator picks in the library takes its place. Never one of a source,
+ * which a call numbers from `M1` and names 100 of at most.
+ */
+export const MAPO_AI_LIBRARY_REF = "M9999";
 
 /** What a request of `write` asks besides a fill's. */
 export interface MapoAiWriteCall {
@@ -243,8 +252,10 @@ export class MapoAiWriteAnswerError extends Error {
  * Asks the gateway to write the texts of a record, and decides what
  * becomes of each field of its answer, as {@link runMapoAiFill} does: every
  * text written waits for the operator, with its facts and checks in the
- * entry's `written`. Writes nothing. The form is read when the answer
- * arrives.
+ * entry's `written`. A media field the AI gave words for the library waits
+ * too, its value {@link MAPO_AI_LIBRARY_REF} and its words in
+ * `written.library`, for the operator to pick a medium of the library.
+ * Writes nothing. The form is read when the answer arrives.
  *
  * @throws The rejection of `post`, or {@link MapoAiWriteAnswerError} when
  *   the answer cannot be read.
@@ -265,12 +276,32 @@ export async function runMapoAiWrite<T>(
   }
   const lists = { choices: {}, records: {} };
   if (response.status !== "answered") return { response, entries: [], lists };
-  const written = response.task === "write" ? response.written : {};
-  const entries = planMapoAiFill(response.result.fields, input.form).map(
-    (entry) =>
-      Object.hasOwn(written, entry.key)
-        ? { ...entry, written: written[entry.key] as MapoAiWrittenMeta }
-        : entry,
+  const isWrite = response.task === "write";
+  const written: Record<string, MapoAiWrittenMeta> = isWrite
+    ? { ...response.written }
+    : {};
+  const fields: Record<string, AiFieldOutcome> = { ...response.result.fields };
+  const library = isWrite ? response.library : {};
+  for (const place of mapoAiMediaFields(input.fields)) {
+    const words = Object.hasOwn(library, place.path)
+      ? library[place.path]
+      : undefined;
+    const isFree = !!words && !Object.hasOwn(fields, place.path);
+    if (!isFree) continue;
+    defineOwn(fields, place.path, {
+      status: "filled",
+      value:
+        place.shape === "many" ? [MAPO_AI_LIBRARY_REF] : MAPO_AI_LIBRARY_REF,
+      verified: false,
+      quotes: [],
+      media: true,
+    });
+    defineOwn(written, place.path, { facts: [], checks: {}, library: words });
+  }
+  const entries = planMapoAiFill(fields, input.form).map((entry) =>
+    Object.hasOwn(written, entry.key)
+      ? { ...entry, written: written[entry.key] as MapoAiWrittenMeta }
+      : entry,
   );
   return { response, entries, lists };
 }
@@ -330,7 +361,12 @@ export function readMapoAiWrittenMeta(
   value: unknown,
 ): MapoAiWrittenMeta | undefined {
   if (!isRecord(value)) return undefined;
-  return { facts: factsOf(value.facts), checks: checksOf(value.checks) };
+  const library = textOf(value.library, 100);
+  return {
+    facts: factsOf(value.facts),
+    checks: checksOf(value.checks),
+    ...(library ? { library } : {}),
+  };
 }
 
 function isFactSource(value: unknown): value is AiFactSource {

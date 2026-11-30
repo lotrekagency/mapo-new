@@ -9,8 +9,10 @@
  * after one confirmation for every upload, into the session's folder, with
  * the operator's session: the gateway never writes to the backend. The
  * session remembers what it uploaded, and offers to delete it on Undo all
- * and when its draft is discarded. Not public: `useMapoAiMagicFill()` uses
- * it, and gives its state as `media`.
+ * and when its draft is discarded. A media field Scrivi gave words for is
+ * searched in the library with them, and the operator picks the medium:
+ * it goes in as the library has it, never uploaded. Not public:
+ * `useMapoAiMagicFill()` uses it, and gives its state as `media`.
  */
 
 import { computed, onScopeDispose, shallowRef, watch } from "vue";
@@ -38,6 +40,7 @@ import type {
   MapoAiUploadedMedium,
 } from "../shared/mediaFill";
 import type { MapoAiToConfirm } from "../shared/magicFill";
+import { MAPO_AI_LIBRARY_REF } from "../shared/write";
 import type { Translate } from "./translate";
 import type {
   MapoAiFill,
@@ -131,6 +134,32 @@ export interface MapoAiMagicFillMedium {
   again?: boolean;
 }
 
+/**
+ * Where the search of the library is for a media field Scrivi gave words
+ * for: `searching`; `found`, its media wait for the operator's pick;
+ * `none`, the library has no medium for the words; `failed`, it could not
+ * be searched (`reason`); `off`, the app has no media library.
+ */
+export type MapoAiMagicFillLibraryState =
+  | "searching"
+  | "found"
+  | "none"
+  | "failed"
+  | "off";
+
+/** The media of the library a media field may take, found by the AI's words (Scrivi). */
+export interface MapoAiMagicFillLibraryPick {
+  /** The AI's words, as the library was searched with them. */
+  words: string;
+  state: MapoAiMagicFillLibraryState;
+  /** The first media the search found, of the field's types: six at most. */
+  items: MapoAiLibraryMedium[];
+  /** The id of the medium the operator picked; none at first. */
+  chosen?: number;
+  /** For `failed`: what went wrong. */
+  reason?: string;
+}
+
 /** The folder of the library a session uploads into: `null` is the root. */
 export interface MapoAiMediaFolder {
   id: number | null;
@@ -191,6 +220,17 @@ export interface MapoAiMagicFillMedia {
   removeCleanup(): Promise<void>;
   /** Keeps every medium of the cleaning, and closes it. */
   keepCleanup(): void;
+  /**
+   * For a media field Scrivi gave words for, by its value's path: the
+   * library's media the words find, and the one the operator picked.
+   */
+  libraryOf(path: string): MapoAiMagicFillLibraryPick | undefined;
+  /**
+   * Picks a medium among those the library's search found for a field, by
+   * its id, or none: the value goes in with it once applied, as the
+   * library has it.
+   */
+  pick(path: string, id: number | undefined): void;
 }
 
 /** What the media of Magic Fill need from it. */
@@ -205,6 +245,8 @@ export interface MagicFillMediaDependencies {
   onSaved?: (handler: () => void) => () => void;
   /** Whether the form shows the field of a value, by its path. */
   isShown: (path: string) => boolean;
+  /** The media types a media field takes, by its key, as its `mime` says: the library is searched with them. */
+  mimeOf?: (key: string) => string | undefined;
   t: Translate;
 }
 
@@ -265,6 +307,16 @@ interface MediumState {
 /** Media fetched at once, at most (R194). */
 const MAX_CONCURRENT = 3;
 
+/** Media of the library offered for a field Scrivi gave words for, at most. */
+const MAX_PICKS = 6;
+
+/** The kind of a medium of the library, by its type: an image when it names none. */
+function kindOfItem(item: MapoAiLibraryMedium | undefined): MapoAiMediaKind {
+  const family = item?.mime_type?.split("/")[0];
+  if (family === "video" || family === "audio") return family;
+  return family === "application" || family === "text" ? "document" : "image";
+}
+
 /** The MIME filter of the library a kind of medium is searched with. */
 const MIME_OF_KIND: Readonly<Record<MapoAiMediaKind, string>> = {
   image: "image/*",
@@ -322,8 +374,20 @@ export function createMagicFillMedia(
 
   // ─── Where a medium is ────────────────────────────────────────────────────
 
-  const keyOf = (medium: MapoAiSourceMedium) =>
-    medium.local !== undefined ? `local:${medium.local}` : (medium.url ?? "");
+  /** The media standing for a pick in the library, by the path of their value. */
+  const pickMedia = new WeakMap<MapoAiSourceMedium, string>();
+  /** The searches of the library, by the path of their value. */
+  const picks = shallowRef<ReadonlyMap<string, MapoAiMagicFillLibraryPick>>(
+    new Map(),
+  );
+
+  const keyOf = (medium: MapoAiSourceMedium) => {
+    const picked = pickMedia.get(medium);
+    if (picked !== undefined) return `library:${picked}`;
+    return medium.local !== undefined
+      ? `local:${medium.local}`
+      : (medium.url ?? "");
+  };
 
   function fieldAt(path: string): MapoAiFillField | undefined {
     return fill?.fields.value.find((field) => field.path === path);
@@ -331,10 +395,36 @@ export function createMagicFillMedia(
 
   function mediumAt(path: string, ref: string): MapoAiSourceMedium | undefined {
     const field = fieldAt(path);
-    return field ? rounds.get(field.round)?.get(ref) : undefined;
+    if (!field) return undefined;
+    const isPick = ref === MAPO_AI_LIBRARY_REF && !!field.written?.library;
+    return isPick ? pickMedium(path) : rounds.get(field.round)?.get(ref);
+  }
+
+  /** The medium the operator picked in the library for a value, as a medium of its sources. */
+  function pickMedium(path: string): MapoAiSourceMedium | undefined {
+    const pick = picks.value.get(path);
+    if (!pick) return undefined;
+    const chosen = pick.items.find((item) => item.id === pick.chosen);
+    const medium: MapoAiSourceMedium = {
+      ref: MAPO_AI_LIBRARY_REF,
+      kind: kindOfItem(chosen),
+      name: chosen?.title || pick.words,
+      ...(chosen?.alt_text ? { alt: chosen.alt_text } : {}),
+    };
+    pickMedia.set(medium, path);
+    return medium;
   }
 
   function stateOf(medium: MapoAiSourceMedium): MediumState {
+    const path = pickMedia.get(medium);
+    if (path !== undefined) {
+      // A pick is in the library already: usable once the operator chose it.
+      const pick = picks.value.get(path);
+      const chosen = pick?.items.find((item) => item.id === pick.chosen);
+      return chosen
+        ? { status: "in-library", item: chosen, thumbnail: chosen.file }
+        : { status: "searching" };
+    }
     return states.value.get(keyOf(medium)) ?? { status: "searching" };
   }
 
@@ -524,11 +614,65 @@ export function createMagicFillMedia(
     }
   }
 
+  /**
+   * Searches the library with the AI's words for a media field Scrivi
+   * gave them for, once per words: the first media of the field's types,
+   * six at most, none picked.
+   */
+  function ensurePick(field: MapoAiFillField): void {
+    const words = field.written?.library;
+    if (!words) return;
+    const known = picks.value.get(field.path);
+    if (known?.words === words) return;
+    const setPick = (pick: MapoAiMagicFillLibraryPick) => {
+      const next = new Map(picks.value);
+      next.set(field.path, pick);
+      picks.value = next;
+    };
+    if (!library) {
+      setPick({ words, state: "off", items: [] });
+      return;
+    }
+    setPick({ words, state: "searching", items: [] });
+    const mime = deps.mimeOf?.(field.key) ?? null;
+    void searchLibrary(library, words, mime)
+      .then((items) => {
+        if (picks.value.get(field.path)?.words !== words) return;
+        setPick({ words, state: items.length ? "found" : "none", items });
+      })
+      .catch((error: unknown) => {
+        if (picks.value.get(field.path)?.words !== words) return;
+        setPick({
+          words,
+          state: "failed",
+          items: [],
+          reason: messageOf(error),
+        });
+      });
+  }
+
+  function libraryOf(path: string): MapoAiMagicFillLibraryPick | undefined {
+    return fieldAt(path)?.written?.library ? picks.value.get(path) : undefined;
+  }
+
+  function pick(path: string, id: number | undefined): void {
+    const current = picks.value.get(path);
+    if (!current) return;
+    const isListed =
+      id === undefined || current.items.some((item) => item.id === id);
+    if (!isListed) return;
+    const next = new Map(picks.value);
+    const { chosen: _chosen, ...rest } = current;
+    next.set(path, id === undefined ? rest : { ...rest, chosen: id });
+    picks.value = next;
+  }
+
   /** Looks up and fetches the media every value that waits names. */
   function prepareAll(): void {
     for (const field of fill?.fields.value ?? []) {
       const isWaiting = !field.applied && field.review === undefined;
       if (!isWaiting) continue;
+      ensurePick(field);
       const media = fill?.mediaOf(field.path);
       for (const ref of media?.refs ?? []) {
         const medium = rounds.get(field.round)?.get(ref);
@@ -944,6 +1088,7 @@ export function createMagicFillMedia(
     objectUrls.clear();
     states.value = new Map();
     ticks.value = new Map();
+    picks.value = new Map();
     uploads.value = [];
     isFolderChosen = false;
     folder.value = { id: deps.status.value?.mediaFolder ?? null };
@@ -1123,6 +1268,8 @@ export function createMagicFillMedia(
     tickCleanup,
     removeCleanup,
     keepCleanup,
+    libraryOf,
+    pick,
   };
 
   return {
@@ -1140,6 +1287,43 @@ export function createMagicFillMedia(
     unsaved,
     offerCleanup,
   };
+}
+
+/** Words searched one by one when they find nothing together, at most. */
+const MAX_SINGLE_WORDS = 3;
+
+/**
+ * The first media of the library the AI's words find, of the field's
+ * types, six at most. A library that wants every word in a medium (DRF's
+ * search does) may find nothing for them all: each word of three letters
+ * or more is searched alone then, the longest first, three at most.
+ */
+async function searchLibrary(
+  library: MapoAiMediaLibrary,
+  words: string,
+  mime: string | null,
+): Promise<MapoAiLibraryMedium[]> {
+  const read = (found: unknown[]) =>
+    found
+      .map(readMapoAiLibraryMedium)
+      .filter((item): item is MapoAiLibraryMedium => !!item);
+  const whole = read(await library.find(words, mime));
+  if (whole.length) return whole.slice(0, MAX_PICKS);
+  const single = [
+    ...new Set(words.split(/\s+/).filter((word) => word.length >= 3)),
+  ]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_SINGLE_WORDS);
+  if (single.length < 2) return [];
+  const items = new Map<number, MapoAiLibraryMedium>();
+  for (const word of single) {
+    for (const item of read(await library.find(word, mime))) {
+      if (items.size >= MAX_PICKS) break;
+      if (!items.has(item.id)) items.set(item.id, item);
+    }
+    if (items.size >= MAX_PICKS) break;
+  }
+  return [...items.values()];
 }
 
 function messageOf(error: unknown): string {

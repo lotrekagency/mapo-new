@@ -380,6 +380,7 @@ const STUBS: Record<string, Component> = {
   UCollapsible,
   UAlert,
   UIcon: passthrough("UIcon"),
+  UAvatar: passthrough("UAvatar"),
   UTextarea: passthrough("UTextarea"),
   UInput,
   UFileUpload: passthrough("UFileUpload"),
@@ -1454,6 +1455,64 @@ describe("Magic Fill's panel and banner: Scrivi", () => {
     button(APPLY_SELECTED)?.click();
     await settle();
     expect(form.model.value.excerpt).toBe("An evening at the museum.");
+  });
+});
+
+describe("Magic Fill's banner: a medium of the library for Scrivi", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+  ];
+  const NIGHT = {
+    id: 7,
+    file: "https://cdn.example/media/notte.jpg",
+    title: "Notte",
+    mime_type: "image/jpeg",
+  };
+
+  it("say what the library found for the AI's words, tick the cover once the operator picks it, and apply it", async () => {
+    gateway({ ...STATUS, write: true });
+    const library: MapoAiMediaLibrary = {
+      canAdd: () => true,
+      canDelete: () => true,
+      find: vi.fn(async () => [NIGHT]),
+      upload: vi.fn(async () => ({})),
+      remove: vi.fn(async () => []),
+      confirm: vi.fn(async () => true),
+    };
+    const form = detail(FIELDS);
+    const root = mountDetail(form, [], library);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.write.request.value = "A cover.";
+    runs.push({
+      task: "write",
+      status: "answered",
+      result: {
+        readable: true,
+        fields: { cover: { status: "library", words: "planetario notte" } },
+        warnings: [],
+      },
+      provider: { id: "mock", model: "mock" },
+      prompt: 1,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+
+    await magic.write.write();
+    await settle();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.library.found");
+    expect(checkbox("Cover")?.disabled).toBe(true);
+    magic.media.pick("cover", 7);
+    await settle();
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.library.chosen");
+    expect(checkbox("Cover")?.checked).toBe(true);
+    button(APPLY_SELECTED)?.click();
+    await settle();
+    expect(form.model.value.cover).toEqual(NIGHT);
+    expect(library.upload).not.toHaveBeenCalled();
   });
 });
 

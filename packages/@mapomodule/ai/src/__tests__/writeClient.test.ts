@@ -4,6 +4,7 @@ import { MapoAiFillAnswerError } from "../runtime/shared/fill";
 import type { MapoAiFillForm } from "../runtime/shared/fill";
 import { readMapoAiFillSession } from "../runtime/shared/fillSession";
 import {
+  MAPO_AI_LIBRARY_REF,
   MapoAiWriteAnswerError,
   mapoAiWritableFields,
   mapoAiWriteCheckLines,
@@ -273,6 +274,49 @@ describe("runMapoAiWrite", () => {
     });
   });
 
+  it("makes a media field's words for the library a medium that waits for the operator's pick", async () => {
+    const fields: AnyFieldDescriptor[] = [
+      ...EVENT,
+      { key: "gallery", type: "media-m2m", label: "Gallery" },
+    ];
+    const post = vi.fn(async () =>
+      written({
+        cover: { status: "library", words: "planetarium night" },
+        gallery: { status: "library", words: "dome" },
+        missing: { status: "library", words: "no such field" },
+      }),
+    );
+
+    const answer = await runMapoAiWrite(
+      {
+        fields,
+        source: "",
+        instructions: "A cover.",
+        write: { fields: ["cover", "gallery"] },
+        form: form(),
+      },
+      { post },
+    );
+
+    const byKey = Object.fromEntries(
+      answer.entries.map((entry) => [entry.key, entry]),
+    );
+    expect(Object.keys(byKey).sort()).toEqual(["cover", "gallery"]);
+    expect(byKey.cover).toMatchObject({
+      action: "confirm",
+      outcome: {
+        status: "filled",
+        value: MAPO_AI_LIBRARY_REF,
+        verified: false,
+        media: true,
+      },
+      written: { facts: [], checks: {}, library: "planetarium night" },
+    });
+    expect(byKey.gallery?.outcome).toMatchObject({
+      value: [MAPO_AI_LIBRARY_REF],
+    });
+  });
+
   it("rejects an answer it cannot read", async () => {
     const post = vi.fn(async () => ({ task: "write" }));
 
@@ -436,5 +480,8 @@ describe("a text written in a kept session", () => {
       checks: { placeholders: ["[DATE]"] },
     });
     expect(readMapoAiWrittenMeta("not meta")).toBe(undefined);
+    expect(
+      readMapoAiWrittenMeta({ library: "  planetarium\n night ", facts: [] }),
+    ).toEqual({ facts: [], checks: {}, library: "planetarium night" });
   });
 });

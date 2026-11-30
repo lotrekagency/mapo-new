@@ -2059,6 +2059,13 @@ describe("useMapoAiMagicFill — Scrivi", () => {
         reasons: [],
         written: { checks: { unsourced: ["20 euro"] } },
       },
+      // The cover's words wait for a medium of the library, which this
+      // page has none of: never ticked.
+      {
+        key: "cover",
+        media: true,
+        written: { library: "planetarium night" },
+      },
     ]);
     // Nothing goes in by itself: the text is ticked, and waits for Apply.
     expect(form.model.value).toEqual({ title: "Night of the planets" });

@@ -350,7 +350,8 @@
           "tooLong": "Ha {chars} caratteri: il campo ne accetta {max}.",
           "placeholders": "Segnaposto da completare: {items}.",
           "copied": "{words} parole di fila copiate da {part}.",
-          "material": "il materiale"
+          "material": "il materiale",
+          "library": "L'AI propone un medium della libreria per “{words}”: sceglilo nel riquadro sopra il form."
         }
       },
       "errors": {
@@ -653,6 +654,15 @@
             "search": "“{fact}”, da una pagina della ricerca",
             "searchNotFound": "“{fact}”: da una pagina che la ricerca non ha restituito, controllalo",
             "knowledge": "“{fact}”: da quello che il modello sa, controllalo"
+          },
+          "library": {
+            "searching": "Cerco “{words}” nella libreria dei media…",
+            "found": "La libreria dei media ha questi per “{words}”: scegline uno.",
+            "none": "La libreria dei media non ha niente per “{words}”: scegli un medium nel campo.",
+            "failed": "Non si può cercare nella libreria dei media: cerca “{words}” nel campo.",
+            "off": "L'AI cercherebbe “{words}” nella libreria dei media: scegli un medium nel campo.",
+            "chosen": "Scelto per “{words}”: {title}.",
+            "pick": "Scegli {title}"
           }
         }
       },

@@ -767,6 +767,14 @@ function magicFillState<T extends object>(
     model: () => detail.model.value,
     ...(onSaved ? { onSaved: (handler) => onSaved(() => handler()) } : {}),
     isShown: (path) => fill.isShown(path),
+    // The library is searched with a media field's own types.
+    mimeOf: (key) => {
+      const found = descriptorOf(descriptorsOf(detail), key);
+      // The descriptor is the app's: its `attrs` are read as data.
+      const attrs: unknown = found ? Reflect.get(found, "attrs") : undefined;
+      const mime = isRecord(attrs) ? attrs.mime : undefined;
+      return typeof mime === "string" && mime.trim() ? mime : undefined;
+    },
     t,
   });
   // `useMapoAiFill()` reads its options at each call: the getters give it
