@@ -45,7 +45,7 @@ import type { MapoAiMediaKind } from "./media";
  * since the gateway compiles it, but every provider receives one
  * (`request.contract`), an app's own included.
  */
-export const AI_CONTRACT_FORMAT_VERSION = 3;
+export const AI_CONTRACT_FORMAT_VERSION = 4;
 
 /**
  * How a relation field is answered: `choice`, one id among a short list of
@@ -182,8 +182,36 @@ export interface AiExtractContract extends AiContractBase {
   entities: AiContractEntity[];
 }
 
+/**
+ * Write the texts of one record: Scrivi. The answer gives each text asked
+ * with the facts it states, each with its source, and for a media field a
+ * medium of the source or the words to search the app's library for.
+ */
+export interface AiWriteContract extends AiContractBase {
+  task: "write";
+  /** The texts asked, and the media fields the source's media can fill. */
+  entity: AiContractEntity;
+  /**
+   * The media fields asked: each may get the words to search the app's
+   * media library for, when no medium of the source fits.
+   */
+  library: AiContractField[];
+  /** The media of the source the answer may name, when it gives some. */
+  media?: AiContractMedium[];
+}
+
 /** What the AI is asked to return. */
-export type AiContract = AiFillContract | AiExtractContract;
+export type AiContract = AiFillContract | AiExtractContract | AiWriteContract;
+
+/** Where a fact of a written text comes from. */
+export type AiFactSource = "material" | "search" | "knowledge";
+
+/** The sources a fact may name, as the schema lists them. */
+export const AI_FACT_SOURCES: readonly AiFactSource[] = [
+  "material",
+  "search",
+  "knowledge",
+];
 
 /** One entity to compile. */
 export interface AiContractSource {
@@ -336,6 +364,16 @@ const KIND_RULES: Readonly<Record<AiValueKind, string>> = {
 
 /** Kinds whose text is written in the record's language. */
 const PROSE_KINDS = new Set<AiValueKind>(["string", "text", "html"]);
+
+/**
+ * Whether `write` may write a field: a text of one value or a media field,
+ * which the app does not keep from writing (`write: false`).
+ */
+export function isWritableField(field: AiField): boolean {
+  const isText = PROSE_KINDS.has(field.kind) && !field.multiple;
+  const isMedia = field.kind === "media";
+  return (isText || isMedia) && field.unwritable !== true;
+}
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -1410,6 +1448,154 @@ export function compileExtractContract(
     task: "extract",
     ...(options.language ? { language: options.language } : {}),
     entities,
+    schema,
+  };
+}
+
+// ─── Writing ─────────────────────────────────────────────────────────────────
+
+/** Facts a written text may list, the schema says: the sanitizer keeps as many. */
+export const AI_MAX_FACTS_PER_TEXT = 20;
+
+/** The facts a written text states, each with its source. */
+function factsSchema(texts: readonly AiContractField[]): JSONSchema {
+  return {
+    type: "array",
+    description: `Every fact your texts state, at most ${AI_MAX_FACTS_PER_TEXT} for each text: numbers, dates, times, prices, names of people and places, addresses, contacts, quotations. Each with its source.`,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["field", "fact", "source", "quote", "url"],
+      properties: {
+        field: { type: "string", enum: texts.map((field) => field.wire) },
+        fact: {
+          type: "string",
+          description: "The fact, in a few words, as the text states it.",
+        },
+        source: {
+          type: "string",
+          enum: [...AI_FACT_SOURCES],
+          description:
+            "material: the request, the record or the source below; search: a page your web search returned; knowledge: what you know.",
+        },
+        quote: {
+          type: "string",
+          description:
+            "For material: the exact words of the material that state the fact, copied without changes. Otherwise empty.",
+        },
+        url: {
+          type: "string",
+          description:
+            "For search: the address of the page. For knowledge: the address of a source that states it. Otherwise empty.",
+        },
+      },
+    },
+  };
+}
+
+/** The words to search the app's media library for, for a media field. */
+function librarySchema(fields: readonly AiContractField[]): JSONSchema {
+  return {
+    type: "array",
+    description:
+      "For a media field no medium of the source fits: words to search the app's media library for. None for a field that gets a medium of the source.",
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["field", "words"],
+      properties: {
+        field: { type: "string", enum: fields.map((field) => field.wire) },
+        words: {
+          type: "string",
+          description:
+            "Two or three words that name what the image shows, in the language of the record.",
+        },
+      },
+    },
+  };
+}
+
+function writeSchema(
+  entity: AiContractEntity,
+  library: readonly AiContractField[],
+  language: string | undefined,
+  budget: EnumBudget,
+): JSONSchema {
+  const texts = entity.fields.filter((field) => field.kind !== "media");
+  const properties: Record<string, JSONSchema> = {
+    values: valuesSchema(entity.fields, language, budget),
+    ...(texts.length ? { facts: factsSchema(texts) } : {}),
+    ...(library.length ? { library: librarySchema(library) } : {}),
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: Object.keys(properties),
+    properties,
+  };
+}
+
+/**
+ * Compiles the contract that writes the texts of one record (Scrivi): only
+ * the fields `keys` names that `write` may write ({@link isWritableField}),
+ * without quotes. A text comes with the facts it states, each with its
+ * source; a media field picks a medium of the source, or names the words
+ * to search the app's library for (`library`). Build the entity with every
+ * kind of media (`mediaKinds`), or its media fields are left out.
+ *
+ * @param source The record's entity, with the media of the source.
+ * @param keys The fields to write, by key, as the operator ticked them.
+ * @param options `language` for translatable values.
+ * @throws When no field named can be written, or the schema is too large.
+ *
+ * @example
+ * const contract = compileWriteContract({ entity }, ["excerpt", "body"]);
+ */
+export function compileWriteContract(
+  source: AiContractSource,
+  keys: readonly string[],
+  options: CompileContractOptions = {},
+): AiWriteContract {
+  const asked = new Set(keys);
+  const writable = source.entity.fields.filter(
+    (field) => asked.has(field.key) && isWritableField(field),
+  );
+  const named = new Set(writable.map((field) => field.key));
+  const whole = contractEntity({ ...source, evidence: false }, [], 2);
+  const entity: AiContractEntity = {
+    ...whole,
+    evidence: false,
+    fields: whole.fields.filter((field) => named.has(field.key)),
+  };
+  // A media field the source's media cannot fill is still asked, for the
+  // library: it gets a name of its own beside the others.
+  const taken = new Set(entity.fields.map((field) => field.wire));
+  const library = writable
+    .filter((field) => field.kind === "media")
+    .map((field): AiContractField => {
+      const kept = entity.fields.find((one) => one.key === field.key);
+      if (kept) return kept;
+      const { items: _items, ...value } = field;
+      return {
+        ...value,
+        wire: wireName(field.key, taken),
+        choices: [],
+        choicesInSchema: false,
+      };
+    });
+  if (!entity.fields.length && !library.length)
+    throw new Error("The AI may write none of the fields asked.");
+  const schema = fitSchema([entity], (budget) =>
+    writeSchema(entity, library, options.language, budget),
+  );
+  const media = source.media ?? [];
+  return {
+    version: AI_CONTRACT_FORMAT_VERSION,
+    task: "write",
+    ...(options.language ? { language: options.language } : {}),
+    entity,
+    library,
+    ...(media.length ? { media: media.map((medium) => ({ ...medium })) } : {}),
     schema,
   };
 }

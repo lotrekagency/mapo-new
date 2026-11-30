@@ -740,6 +740,7 @@
             "all": "Per ogni compito",
             "fill": "Per compilare un record",
             "extract": "Per estrarre record",
+            "write": "Per scrivere testi",
             "app": "Le regole dell'app: {text}",
             "appNone": "Qui l'app non aggiunge regole.",
             "preview": "Mostra le regole che legge il modello",
@@ -844,7 +845,8 @@
           "tasks": {
             "fill": "Compilare",
             "extract": "Estrarre",
-            "search": "Ricerca"
+            "search": "Ricerca",
+            "write": "Scrivere"
           },
           "outcomes": {
             "answered": "Con risposta",
@@ -876,7 +878,8 @@
             "verification": "verifica",
             "secretWords": "campi segreti",
             "providers": "provider",
-            "search": "ricerca web"
+            "search": "ricerca web",
+            "write": "scrittura dei testi"
           }
         }
       }

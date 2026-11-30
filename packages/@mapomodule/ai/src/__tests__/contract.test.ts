@@ -44,7 +44,7 @@ function fieldOf(
   index = 0,
 ): AiContractField {
   const entity =
-    contract.task === "fill" ? contract.entity : contract.entities[index];
+    contract.task === "extract" ? contract.entities[index] : contract.entity;
   const field = entity?.fields.find((candidate) => candidate.key === key);
   if (!field) throw new Error(`no field ${key}`);
   return field;

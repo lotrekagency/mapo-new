@@ -31,6 +31,8 @@ const MANY_CHARS_PER_TOKEN = 6;
 const MIN_FILL_TOKENS = 4096;
 /** The least an extraction may write: an item for each record of the source. */
 const MIN_EXTRACT_TOKENS = 16_384;
+/** The least texts written may take: an article, with the facts it states. */
+const MIN_WRITE_TOKENS = 16_384;
 /** The least room a model must have left for an answer. */
 export const MIN_ANSWER_ROOM = 1024;
 /**
@@ -101,11 +103,16 @@ export function tokensAtLeast(chars: number): number {
  * @param schemaChars the characters of the answer's schema, as JSON
  */
 export function answerTokens(
-  task: "fill" | "extract" | "search",
+  task: "fill" | "extract" | "search" | "write",
   schemaChars: number,
 ): number {
   // A search proposes a few pages: as little room as a form's values.
-  const least = task === "extract" ? MIN_EXTRACT_TOKENS : MIN_FILL_TOKENS;
+  const least =
+    task === "extract"
+      ? MIN_EXTRACT_TOKENS
+      : task === "write"
+        ? MIN_WRITE_TOKENS
+        : MIN_FILL_TOKENS;
   return Math.max(least, Math.ceil(schemaChars / 2));
 }
 

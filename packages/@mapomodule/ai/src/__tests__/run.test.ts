@@ -386,7 +386,8 @@ describe("POST /_mapo/ai/run — the request", () => {
         const chunk = "x".repeat(64 * 1024);
         let sent = 0;
         const write = (): void => {
-          while (sent < 40) {
+          // Just past the bound: the base, a record's values, the source's.
+          while (sent < 52) {
             sent++;
             if (!request.write(chunk)) {
               request.once("drain", write);

@@ -19,7 +19,7 @@ const READERS_ON = {
 const RUN_DEFAULTS = {
   providers: {},
   default: { models: {} },
-  instructions: { all: "", fill: "", extract: "" },
+  instructions: { all: "", fill: "", extract: "", write: "" },
   secretWords: [],
   verification: { ...DEFAULT_VERIFICATION_RULES },
   readers: READERS_ON,
@@ -49,6 +49,7 @@ const RUN_DEFAULTS = {
   prices: { currency: "USD", providers: {} },
   mediaFolder: null,
   search: false,
+  write: true,
 };
 
 /** What the mocked `@nuxt/kit` collects from the module's setup. */

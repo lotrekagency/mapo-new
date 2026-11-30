@@ -153,6 +153,11 @@ export interface AiField {
    * name it reads, which is searched afterwards.
    */
   unlisted?: boolean;
+  /**
+   * A field the AI never writes in `write` (Scrivi): `x-mapo-ai` with
+   * `write: false` on either side. Extract may still fill it.
+   */
+  unwritable?: boolean;
   /** Limits the value must respect; for a `list`, the number of its items. */
   constraints: AiConstraints;
   /** What each item of a `list` holds. */
@@ -475,7 +480,7 @@ function isMediaView(view: PropertyView): boolean {
  * `x-mapo-ai` belongs to the property: the hint comes from the property and
  * the schemas on the way to its value, never from one of its choices. An
  * exclusion anywhere keeps the whole field out, and so does `list: false`
- * keep its records from the AI.
+ * keep its records from the AI, and `write: false` its text from `write`.
  */
 function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   const hint = view.path.map(readAiOptions).find((option) => option.hint)?.hint;
@@ -485,10 +490,14 @@ function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   const isUnlisted = view.variants.some(
     (schema) => readAiOptions(schema).list === false,
   );
+  const isUnwritable = view.variants.some(
+    (schema) => readAiOptions(schema).write === false,
+  );
   return {
     ...(hint ? { hint } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
+    ...(isUnwritable ? { write: false } : {}),
   };
 }
 
@@ -1730,6 +1739,8 @@ function mergeField(
     // A backend that keeps the records away is heard even when Mapo could
     // not read the rest of its description, as an exclusion is.
     unlisted: isRelation && isUnlisted(field, backend) ? true : undefined,
+    // As an exclusion, heard from a backend Mapo could not read whole.
+    unwritable: isUnwritable(field, backend) ? true : undefined,
     media: kind === "media" ? mediaFieldOf(field) : undefined,
     constraints,
   });
@@ -1744,6 +1755,10 @@ function mediaFieldOf(field: Side): AiMediaField {
 /** Either side says `list: false` of the field. */
 function isUnlisted(field: Side, backend: Side | undefined): boolean {
   return field.ai.list === false || backend?.ai.list === false;
+}
+
+function isUnwritable(field: Side, backend: Side | undefined): boolean {
+  return field.ai.write === false || backend?.ai.write === false;
 }
 
 // ─── Nested values ───────────────────────────────────────────────────────────

@@ -15,7 +15,11 @@
  * Its answers go through the sanitizer like any model's.
  */
 
-import type { AiContractEntity, AiContractField } from "../../shared/contract";
+import type {
+  AiContractEntity,
+  AiContractField,
+  AiWriteContract,
+} from "../../shared/contract";
 import type { MapoAiUsage } from "../../shared/gateway";
 import { searchFoundOf, searchResultOf } from "./search";
 import { MapoAiProviderError } from "./types";
@@ -146,9 +150,9 @@ async function runMock(
   request: MapoAiProviderRequest,
 ): Promise<MapoAiProviderAnswer> {
   // A search's input holds the record and the words the operator searches
-  // for: a mark in either chooses.
+  // for, and a text's the operator's request: a mark in any chooses.
   const text =
-    request.task === "search"
+    request.task === "search" || request.task === "write"
       ? request.prompt.input
       : request.parts.map((part) => part.text).join("\n\n");
   const marks = marksIn(text);
@@ -372,6 +376,7 @@ function rulesAnswer(request: MapoAiProviderRequest, text: string): unknown {
   const { contract } = request;
   if (contract.task === "fill")
     return entityAnswer(contract.entity, lines).answer;
+  if (contract.task === "write") return writeAnswer(contract, lines);
   const items = contract.entities.flatMap((entity) => {
     const { answer, filled } = entityAnswer(entity, lines);
     const type = entity.type ?? "";
@@ -402,6 +407,53 @@ function entityAnswer(
     ...(entity.evidence ? { evidence } : {}),
   };
   return { answer, filled };
+}
+
+/**
+ * The texts the rules write: each line "Label: value" whose label names a
+ * text asked writes it, stating its value as a fact of the material, the
+ * line its quote. A media field takes a medium of the source the line
+ * names, else the line's words to search the library for.
+ */
+function writeAnswer(
+  contract: AiWriteContract,
+  lines: readonly LabeledLine[],
+): unknown {
+  const lineOf = (field: AiContractField) =>
+    lines.find((one) => namesOf(field).has(one.label));
+  const facts: unknown[] = [];
+  const media = new Set<string>();
+  const values = contract.entity.fields.map((field): [string, unknown] => {
+    const line = lineOf(field);
+    if (field.kind === "media") {
+      const value = line ? valueFor(field, line.value) : undefined;
+      if (value === undefined) return [field.wire, emptyValue(field)];
+      media.add(field.wire);
+      return [field.wire, value];
+    }
+    if (!line) return [field.wire, ""];
+    facts.push({
+      field: field.wire,
+      fact: line.value,
+      source: "material",
+      quote: line.line,
+      url: "",
+    });
+    return [field.wire, line.value];
+  });
+  const library = contract.library.flatMap((field) => {
+    const line = lineOf(field);
+    const isFree = !!line && !media.has(field.wire);
+    return isFree ? [{ field: field.wire, words: line.value }] : [];
+  });
+  const hasTexts = contract.entity.fields.some(
+    (field) => field.kind !== "media",
+  );
+  return {
+    values: Object.fromEntries(values),
+    ...(hasTexts ? { facts } : {}),
+    ...(contract.library.length ? { library } : {}),
+  };
 }
 
 /**

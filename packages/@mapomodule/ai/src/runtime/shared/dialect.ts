@@ -7,7 +7,7 @@
 import { isRecord } from "./guards";
 
 /**
- * Carries a property's AI options, `{ hint?, exclude?, list? }`. A field
+ * Carries a property's AI options, `{ hint?, exclude?, list?, write? }`. A field
  * schema can hold it, and so can a backend schema that wants to guide or
  * stop the AI. A form's field gives it with `ai` on its descriptor.
  */
@@ -24,12 +24,14 @@ export interface AiPropertyOptions {
    * few; the AI writes the name it reads, which is searched afterwards.
    */
   list?: false;
+  /** `false`: the AI never writes this field's text in `write` (Scrivi); it may still fill it from a source. */
+  write?: false;
 }
 
 /**
  * Reads {@link AI_KEYWORD} from a property schema. Anything that is not a
- * non-empty hint, `exclude: true` or `list: false` is ignored: the schema
- * may come from a backend.
+ * non-empty hint, `exclude: true`, `list: false` or `write: false` is
+ * ignored: the schema may come from a backend.
  */
 export function readAiOptions(property: unknown): AiPropertyOptions {
   if (!isRecord(property)) return {};
@@ -46,9 +48,11 @@ export function aiOptionsFrom(options: unknown): AiPropertyOptions {
   const hint = typeof options.hint === "string" ? options.hint.trim() : "";
   const isExcluded = options.exclude === true;
   const isUnlisted = options.list === false;
+  const isUnwritable = options.write === false;
   return {
     ...(hint ? { hint } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
+    ...(isUnwritable ? { write: false } : {}),
   };
 }

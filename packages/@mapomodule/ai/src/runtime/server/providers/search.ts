@@ -5,6 +5,7 @@
  * each once, the texts cut). Pure.
  */
 
+import { mapoAiPageKey } from "../../shared/pages";
 import { isRecord } from "../../shared/guards";
 import type {
   MapoAiProvider,
@@ -109,27 +110,9 @@ export function searchFoundOf(read: {
   return { queries, results: [...byPage.values()], searches };
 }
 
-/**
- * An address as the key of its page: without its `#…`, nor the `utm_…`
- * parameters that say where a visit came from, which a provider may add
- * (OpenAI's citations carry `utm_source=openai`); so a page the search
- * returned, cited or named by the model with them is one page. The other
- * parameters are written again as a form writes them, in their order.
- */
+/** An address as the key of its page: {@link mapoAiPageKey}. */
 export function pageKeyOf(url: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    const hash = url.indexOf("#");
-    return hash >= 0 ? url.slice(0, hash) : url;
-  }
-  parsed.hash = "";
-  const kept = [...parsed.searchParams].filter(
-    ([name]) => !name.toLowerCase().startsWith("utm_"),
-  );
-  parsed.search = new URLSearchParams(kept).toString();
-  return parsed.href;
+  return mapoAiPageKey(url);
 }
 
 /** An `http:` or `https:` address, as the URL parser writes it; `undefined` otherwise. */

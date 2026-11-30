@@ -407,6 +407,7 @@ describe("the admins' settings of how the AI works", () => {
       all: "Write dates in Italian.",
       fill: "",
       extract: "",
+      write: "",
     });
     expect(change.record.providers).toEqual({
       acme: { models: ["acme-9"] },
@@ -472,7 +473,12 @@ describe("the admins' settings of how the AI works", () => {
   it("applies the record over the app's options, within what the app allows", () => {
     const record = {
       ...emptyAdminSettings(),
-      instructions: { all: "Write dates in Italian.", fill: "", extract: "" },
+      instructions: {
+        all: "Write dates in Italian.",
+        fill: "",
+        extract: "",
+        write: "",
+      },
       verification: { soleNumber: false },
       secretWords: ["iban", "vault"],
       providers: {
@@ -531,6 +537,53 @@ describe("the admins' settings of how the AI works", () => {
     expect(settingsAnswer(app, back.record, []).search).toEqual({
       app: false,
       value: false,
+    });
+  });
+
+  it("lets the admins turn writing texts off and back to the app's, never on", () => {
+    const off = withSettingsInput(
+      emptyAdminSettings(),
+      readSettingsInput({ write: false, instructions: { write: " Warm. " } }),
+      app,
+      { at, by },
+    );
+
+    expect(off.blocks).toEqual(["instructions", "write"]);
+    expect(off.record.write).toBe(false);
+    expect(off.record.instructions.write).toBe("Warm.");
+    expect(withAdminSettings(app, off.record).write).toBe(false);
+    expect(settingsAnswer(app, off.record, []).write).toEqual({
+      app: true,
+      admin: false,
+      value: false,
+    });
+    const back = withSettingsInput(
+      off.record,
+      readSettingsInput({ write: true }),
+      app,
+      { at, by },
+    );
+    expect(back.record).not.toHaveProperty("write");
+    expect(withAdminSettings(app, back.record).write).toBe(true);
+    // `true` never turns on what the app turns off.
+    const closed = { ...app, write: false };
+    expect(withAdminSettings(closed, back.record).write).toBe(false);
+  });
+
+  it("opens a record saved before writing texts existed, with no instructions for it", () => {
+    const record = readAdminSettingsRecord({
+      v: 1,
+      instructions: { all: "A", fill: "", extract: "" },
+      verification: {},
+      secretWords: [],
+      providers: {},
+    });
+
+    expect(record?.instructions).toEqual({
+      all: "A",
+      fill: "",
+      extract: "",
+      write: "",
     });
   });
 

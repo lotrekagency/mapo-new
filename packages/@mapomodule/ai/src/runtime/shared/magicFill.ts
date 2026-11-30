@@ -115,6 +115,7 @@ export function readMapoAiStatus(value: unknown): MapoAiStatus | undefined {
   if (isFolder) status.mediaFolder = folder;
   const search = value.search;
   if (search === "all" || search === "pages") status.search = search;
+  if (value.write === true) status.write = true;
   return status;
 }
 

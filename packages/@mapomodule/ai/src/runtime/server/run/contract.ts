@@ -12,6 +12,7 @@ import { createError, isError } from "h3";
 import {
   compileExtractContract,
   compileFillContract,
+  compileWriteContract,
 } from "../../shared/contract";
 import type { AiContract, AiContractSource } from "../../shared/contract";
 import { buildAiEntity } from "../../shared/entity";
@@ -20,6 +21,8 @@ import type {
   MapoAiRunMedium,
   MapoAiRunRequest,
 } from "../../shared/gateway";
+import { mapoAiMediaKindsOf } from "../../shared/media";
+import type { MapoAiMediaKind } from "../../shared/media";
 import { capped } from "./request";
 
 /** A request's contract, with what it was compiled from. */
@@ -63,6 +66,23 @@ export function compiledOf(
       const contract = compileFillContract(source, languageOf(request));
       return { contract, sources: [source] };
     }
+    if (request.task === "write") {
+      // Every kind of media: a media field asked may get the words to
+      // search the library for, whatever media the source gives.
+      const source = sourceOf(
+        request.entity,
+        words,
+        request.media ?? [],
+        mapoAiMediaKindsOf(undefined),
+      );
+      const fields = request.write.fields;
+      const contract = compileWriteContract(
+        source,
+        fields,
+        languageOf(request),
+      );
+      return { contract, sources: [source] };
+    }
     const sources = request.entities
       .map((entity) => sourceOf(entity, words, []))
       .filter((source) => source.entity.fields.length > 0);
@@ -95,8 +115,11 @@ function sourceOf(
   entity: MapoAiRunEntity,
   secretWords: readonly string[],
   media: readonly MapoAiRunMedium[],
+  kinds?: readonly MapoAiMediaKind[],
 ): AiContractSource {
-  const mediaKinds = [...new Set(media.map((medium) => medium.kind))];
+  const mediaKinds = kinds
+    ? [...kinds]
+    : [...new Set(media.map((medium) => medium.kind))];
   const model = buildAiEntity(
     {
       ...(entity.schema ? { schema: entity.schema } : {}),

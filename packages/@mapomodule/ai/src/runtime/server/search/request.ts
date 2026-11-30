@@ -14,10 +14,12 @@ import {
 } from "../../shared/gateway";
 import type { MapoAiLimits, MapoAiSearchRequest } from "../../shared/gateway";
 import { readJsonBody } from "../body";
-import { ENTITY, RUN_BODY_BASE_BYTES, capped } from "../run/request";
-
-/** Bytes the record's values may take in a body: a form's, rich text included. */
-export const RECORD_BODY_BYTES = 512 * 1024;
+import {
+  ENTITY,
+  RECORD_BODY_BYTES,
+  RUN_BODY_BASE_BYTES,
+  capped,
+} from "../run/request";
 
 const SEARCH_REQUEST = z.strictObject({
   entity: ENTITY,

@@ -154,12 +154,17 @@ export interface MapoAiRunOptions {
   /** What a request that names no provider or model gets, as the app wrote it. */
   default: { provider?: string; models: { fill?: string; extract?: string } };
   /** The app's rules, for every task and for each. */
-  instructions: { all: string; fill: string; extract: string };
+  instructions: { all: string; fill: string; extract: string; write: string };
   /**
    * The AI's admins' instructions, for every task and for each: never in
    * the config; a request reads them from the AI settings.
    */
-  adminInstructions?: { all: string; fill: string; extract: string };
+  adminInstructions?: {
+    all: string;
+    fill: string;
+    extract: string;
+    write: string;
+  };
   /**
    * The words that name a secret besides Mapo's, the app's
    * (`mapo.ai.secretWords`); a request adds the admins'.
@@ -195,6 +200,11 @@ export interface MapoAiRunOptions {
    * for it. The admins may turn it off (`false`), never on.
    */
   search: boolean | "pages";
+  /**
+   * Whether `run` writes a record's texts (`write`, Scrivi): `true`, the
+   * default; `false` turns it off. The admins may turn it off, never on.
+   */
+  write: boolean;
 }
 
 /** How `read/link` reads a page, from `mapo.ai.web`, read and complete. */
@@ -310,7 +320,21 @@ export function readRunOptions(
     prices: pricesOf(options.prices, warn),
     mediaFolder: mediaFolderOf(options.mediaFolder, warn),
     search: searchOf(options.search, warn),
+    write: writeOf(options.write, warn),
   };
+}
+
+/**
+ * `mapo.ai.write`: `true`, the default, or `false`, the texts `"true"` and
+ * `"false"` too, as the environment writes them (`NUXT_MAPO_AI_WRITE`).
+ * Anything else turns it off: a value that cannot be read never spends.
+ */
+function writeOf(value: unknown, warn: (message: string) => void): boolean {
+  if (value === undefined || value === null) return true;
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  warn("mapo.ai.write is not true or false, so writing texts is off.");
+  return false;
 }
 
 /**
@@ -696,15 +720,15 @@ function instructionsOf(
   value: unknown,
   warn: (message: string) => void,
 ): MapoAiRunOptions["instructions"] {
-  const instructions = { all: "", fill: "", extract: "" };
+  const instructions = { all: "", fill: "", extract: "", write: "" };
   if (value === undefined || value === null) return instructions;
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.instructions is not { all?, fill?, extract? }, so the app adds no rule to the prompts.",
+      "mapo.ai.instructions is not { all?, fill?, extract?, write? }, so the app adds no rule to the prompts.",
     );
     return instructions;
   }
-  const keys = ["all", ...TASKS] as const;
+  const keys = ["all", ...TASKS, "write"] as const;
   unknownKeys(value, keys, "mapo.ai.instructions", warn);
   for (const key of keys) {
     const text = value[key];

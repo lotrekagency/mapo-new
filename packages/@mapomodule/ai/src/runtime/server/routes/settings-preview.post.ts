@@ -9,12 +9,13 @@ import { MAX_ADMIN_INSTRUCTIONS, SETTINGS_BODY_BYTES } from "../settings/admin";
 
 const INSTRUCTION = z.string().max(MAX_ADMIN_INSTRUCTIONS).optional();
 const INPUT = z.strictObject({
-  task: z.enum(["fill", "extract"]),
+  task: z.enum(["fill", "extract", "write"]),
   instructions: z
     .strictObject({
       all: INSTRUCTION,
       fill: INSTRUCTION,
       extract: INSTRUCTION,
+      write: INSTRUCTION.optional(),
     })
     .optional(),
 });
@@ -46,6 +47,7 @@ export default defineEventHandler(
           all: instructions.all ?? "",
           fill: instructions.fill ?? "",
           extract: instructions.extract ?? "",
+          write: instructions.write ?? "",
         }
       : (await mapoAiAdminSettings(event)).instructions;
     return previewMapoAiRules(

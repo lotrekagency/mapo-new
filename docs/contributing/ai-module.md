@@ -708,6 +708,27 @@ A page counts only when the provider's search returned it (`MapoAiProviderSearch
 - The local models do not search.
 - The answer's JSON is read from the text: neither provider documents its structured outputs with its search, and a probe with real keys will say whether they go together.
 
+## Writing texts
+
+`run` with `task: "write"` (Scrivi) is the one task whose answer is not in the source: the model writes in its own words, from the operator's request, the record's values and the source. What keeps it honest is not a quote of the whole value, which no text has, but the facts inside it: the answer lists every fact a text states with its source, and code checks what it can.
+
+### Why facts with their sources
+
+A written text has no quote that proves it. Its facts do: a number, a date, a price, a name, a link. The answer lists each one with where it comes from: the material (with the exact words, verified as a quote is, the operator's request included as the part "Request"), a page the call's web search returned (verified by its address among the pages the provider's data returned), or what the model knows (with the address of a source it names, never verified). The operator decided the model may use what it knows, as long as it says where it comes from. Beside the facts, the code reads the text itself: the numbers and links no fact with a source and no part of the material gives (`unsourced`), a length past the field's most (kept: a text 12 characters too long is the operator's to shorten, not a reason to throw the call away), placeholders, and passages of 25 words or more the same as the material (`copied`). Every check flags and none changes the text; every written value waits for the operator.
+
+### The material, and what leaves the server
+
+The record goes only as the part "Record" that `searchRecordOf()` builds on the server from the entity model, as Find tells it: the fields the AI may see, simple values, cut. It goes before the `mapo-ai:source` hooks, so the app's barrier sees it, and "What I send to the AI" lists it. The request is required: it says what to write, so an app that takes no instructions (`maxInstructionsChars: 0`) has no `write`.
+
+### Searching while writing
+
+Where the search is on and the provider searches, a call of `write` may search, with Find's cap and kept-out hosts (`writeSearchOf()`). The pages come back as `sources`, without the model's judgement: the facts taken from them are verified only by their address, since Mapo never read the pages. The operator can read them as links and write again, and then the facts are quoted from the material.
+
+### Strengths and weaknesses
+
+- **Strengths**: one route, one envelope, one audit with the other tasks; a contract in the same portable subset; facts checked where code can check them; nothing applied by itself.
+- **Weaknesses**: a fact written in words ("the oldest theatre of the city") passes every check; a fact the model says it knows is its word; a model that lists no facts writes a text whose numbers the `unsourced` check still catches, but not its claims. The evaluation set has no case of writing yet.
+
 ## Finding a source's media
 
 `read` and `read/link` give, with a source's text, the media it refers to: what its reader found (a page's images, videos and sounds) and the addresses of its text that point to a medium. They are found, never fetched: a reading calls no other address. `media` fetches one later, for its ticket, and `media/check` takes a file of the operator's; both check and clean it before the browser gets it.

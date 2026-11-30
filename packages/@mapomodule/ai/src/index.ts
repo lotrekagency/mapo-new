@@ -15,6 +15,8 @@ export type {
   MapoAiDefaults,
   MapoAiExtractRequest,
   MapoAiFillRequest,
+  MapoAiWriteOptions,
+  MapoAiWriteRequest,
   MapoAiKeyAssignment,
   MapoAiKeyAssignmentInput,
   MapoAiKeyLevel,
@@ -212,7 +214,12 @@ export type {
   AiQuoteAt,
   AiValue,
   AiVerificationRules,
+  AiWriteChecks,
+  AiWriteOutcome,
+  AiWriteResult,
+  AiWrittenFact,
 } from "./runtime/shared/sanitize";
+export type { AiFactSource, AiWriteContract } from "./runtime/shared/contract";
 
 /**
  * How the AI treats a field of a form: `ai` on its descriptor, once
@@ -244,6 +251,12 @@ export interface MapoAiFieldOptions {
    * reach the provider, as people listed by their email.
    */
   list?: false;
+  /**
+   * `false`: Scrivi (the `write` task) never writes this field, which
+   * Extract may still fill from a source. For a text whose words must stay
+   * a person's, as a legal notice.
+   */
+  write?: false;
 }
 
 declare module "@mapomodule/form/types" {
@@ -318,7 +331,12 @@ export interface MapoAiOptions {
    * @default {}
    * @example { all: "Prices are in euros." }
    */
-  instructions?: { all?: string; fill?: string; extract?: string };
+  instructions?: {
+    all?: string;
+    fill?: string;
+    extract?: string;
+    write?: string;
+  };
   /**
    * Words that name a secret besides Mapo's (`password`, `token`, `api key`,
    * `credentials`…): a field whose key, or a key around it, holds one as
@@ -443,6 +461,18 @@ export interface MapoAiOptions {
    * @example "pages"
    */
   search?: boolean | "pages";
+  /**
+   * Writing a record's texts (`run` with `task: "write"`, Scrivi in Magic
+   * Fill): the model writes the texts the operator asks for, from the
+   * operator's request, the record's values and the source, each fact it
+   * states with its source; nothing goes into the form by itself. On by
+   * default; `false` turns it off. The AI's admins may turn it off for
+   * everyone. It is off when the app takes no instructions
+   * (`limits.maxInstructionsChars: 0`). `NUXT_MAPO_AI_WRITE` changes it at
+   * runtime.
+   * @default true
+   */
+  write?: boolean;
   /**
    * The AI settings page, which the module adds when the app has no page on
    * its path: each user picks their provider and model, sees the key in

@@ -740,6 +740,7 @@
             "all": "For every task",
             "fill": "To fill a record",
             "extract": "To extract records",
+            "write": "To write texts",
             "app": "The app's rules: {text}",
             "appNone": "The app adds no rule here.",
             "preview": "Show the rules the model reads",
@@ -844,7 +845,8 @@
           "tasks": {
             "fill": "Fill",
             "extract": "Extract",
-            "search": "Search"
+            "search": "Search",
+            "write": "Write"
           },
           "outcomes": {
             "answered": "Answered",
@@ -876,7 +878,8 @@
             "verification": "verification",
             "secretWords": "secret fields",
             "providers": "providers",
-            "search": "web search"
+            "search": "web search",
+            "write": "writing texts"
           }
         }
       }

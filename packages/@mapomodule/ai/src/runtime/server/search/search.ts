@@ -16,12 +16,12 @@
  * Its dependencies are passed in, and `nitro.ts` wires them to the server.
  */
 
+import { keptOutDomains, searchModeOf, withSearches } from "./mode";
 import type { JSONSchema } from "@mapomodule/utils";
 import { createError } from "h3";
 import { MAPO_AI_MAX_SITE } from "../../shared/gateway";
 import type {
   MapoAiRefusalReason,
-  MapoAiSearchMode,
   MapoAiSearchPage,
   MapoAiSearchRequest,
   MapoAiSearchResponse,
@@ -30,12 +30,10 @@ import type {
 import { isRecord } from "../../shared/guards";
 import { requireModelPermission } from "../auth/nitro";
 import type { MapoAiSession } from "../auth/nitro";
-import { linksAreOn } from "../links/link";
 import { hostPatternOf, linkRulesOf, refusalOf } from "../links/rules";
 import type { MapoAiLinkRules } from "../links/rules";
 import { composeMapoAiSearchPrompt } from "../prompts/compose";
 import {
-  MAX_SEARCH_DOMAINS,
   pageKeyOf,
   providerSearches,
   searchResultOf,
@@ -51,7 +49,6 @@ import type { MapoAiAuditOutcome, MapoAiAuditRecord } from "../run/audit";
 import { compiledOf } from "../run/contract";
 import type { RateLimiter } from "../run/limiter";
 import { DEFAULT_LIMITS } from "../run/options";
-import type { MapoAiRunOptions } from "../run/options";
 import { chooseProvider } from "../run/policy";
 import type { MapoAiPolicy } from "../run/policy";
 import {
@@ -122,24 +119,6 @@ export function searchAnswerSchema(maxPages: number): JSONSchema {
 const MAX_WHY = 300;
 /** What the record says when it holds no value yet: the search starts from the hint. */
 const NO_VALUES = "(The record holds no value yet.)";
-
-/**
- * Where the search is on, from the options with the admins' settings:
- * `undefined` when the app or the admins leave it off, links are off (the
- * pages could not be read), or the limits allow no search.
- */
-export function searchModeOf(
-  options: MapoAiRunOptions,
-): MapoAiSearchMode | undefined {
-  if (options.search === false) return undefined;
-  if (!linksAreOn(options)) return undefined;
-  const { searchesPerCall, findsPerUserPerMinute, pagesPerFind } =
-    options.limits;
-  const isCapped =
-    searchesPerCall <= 0 || findsPerUserPerMinute <= 0 || pagesPerFind <= 0;
-  if (isCapped) return undefined;
-  return options.search === "pages" ? "pages" : "all";
-}
 
 /**
  * Finds the pages of a record for the user of `session`.
@@ -417,38 +396,6 @@ export function siteOf(
   return pattern.host;
 }
 
-/**
- * The hosts the app keeps out, as a provider's search takes them: host
- * names, a pattern of subdomains as its domain (which also keeps the
- * domain out), never one with a port, an address or `*`; the pages of any
- * other are dropped all the same when they come back.
- */
-export function keptOutDomains(rules: MapoAiLinkRules): string[] {
-  const domains = new Set<string>();
-  for (const pattern of rules.deny) {
-    const isName =
-      pattern.host !== "*" &&
-      pattern.port === undefined &&
-      pattern.host.includes(".") &&
-      !pattern.host.startsWith("[") &&
-      !/^[\d.]+$/.test(pattern.host);
-    if (isName) domains.add(pattern.host);
-    if (domains.size >= MAX_SEARCH_DOMAINS) break;
-  }
-  return [...domains];
-}
-
-/** The usage with the searches the provider's search counted, when the usage has fewer. */
-function withSearches(
-  usage: MapoAiUsage,
-  found: MapoAiProviderSearchFound | undefined,
-): MapoAiUsage {
-  const counted = found?.searches ?? 0;
-  return counted > (usage.searches ?? 0)
-    ? { ...usage, searches: counted }
-    : usage;
-}
-
 /** Whether a host is the site's, or one of its subdomains. */
 function isHostOnSite(host: string, site: string): boolean {
   const name = host.replace(/\.+$/, "").toLowerCase();
@@ -470,3 +417,5 @@ function refuse(
 ): never {
   throw createError({ statusCode, statusMessage, data: { reason } });
 }
+
+export { keptOutDomains, searchModeOf } from "./mode";

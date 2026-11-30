@@ -184,7 +184,10 @@ export function chooseProvider(
   const isDefaultProvider = id === defaults.provider;
   const model =
     requested?.model ??
-    (isDefaultProvider ? defaults.models[task] : usable.models[0]);
+    // Writing texts takes the model that fills a record, unless one is asked.
+    (isDefaultProvider
+      ? defaults.models[task === "write" ? "fill" : task]
+      : usable.models[0]);
   if (model === undefined || !usable.models.includes(model)) {
     throw createError({
       statusCode: 403,

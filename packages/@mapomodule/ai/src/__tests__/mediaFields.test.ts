@@ -251,7 +251,7 @@ describe("compileFillContract — media", () => {
     expectPortable(contract.schema);
 
     expect(contract.version).toBe(AI_CONTRACT_FORMAT_VERSION);
-    expect(AI_CONTRACT_FORMAT_VERSION).toBe(3);
+    expect(AI_CONTRACT_FORMAT_VERSION).toBe(4);
     expect(contract.media).toEqual(MEDIA);
     const cover = propertyOf(contract, "cover");
     expect(cover).toMatchObject({ type: "string", enum: ["", "M1", "M3"] });

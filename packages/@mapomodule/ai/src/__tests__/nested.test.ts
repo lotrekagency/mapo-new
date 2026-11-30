@@ -939,7 +939,7 @@ describe("compileFillContract — lists", () => {
     expectPortable(contract.schema);
 
     expect(contract.version).toBe(AI_CONTRACT_FORMAT_VERSION);
-    expect(AI_CONTRACT_FORMAT_VERSION).toBe(3);
+    expect(AI_CONTRACT_FORMAT_VERSION).toBe(4);
     const speakers = valueSchemaOf(contract, "speakers");
     expect(speakers.type).toBe("array");
     expect(speakers.description).toContain(

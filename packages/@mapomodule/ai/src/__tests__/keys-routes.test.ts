@@ -1157,7 +1157,9 @@ describe("the routes of the AI settings — how the AI works", () => {
       all: "",
       fill: "",
       extract: "",
+      write: "",
     });
+    expect(answer.write).toEqual({ app: true, value: true });
     expect(answer.verification.admin).toEqual({});
     expect(answer.secretWords.mapo).toContain("credentials");
     expect(answer.secretWords.admin).toEqual([]);

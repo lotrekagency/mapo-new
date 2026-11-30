@@ -13,6 +13,7 @@ import type {
   AiExtractResult,
   AiFillResult,
   AiVerificationRules,
+  AiWriteResult,
 } from "./sanitize";
 
 /**
@@ -114,6 +115,15 @@ export interface MapoAiStatus {
    * that search say so with their own `search`. For a user the app lets in.
    */
   search?: MapoAiSearchMode;
+  /**
+   * Whether `run` writes a record's texts (`task: "write"`, Scrivi in
+   * Magic Fill). Absent when it is off: the app turns it off
+   * (`mapo.ai.write: false`), the admins turn it off, or the app takes no
+   * instructions from the operator (`limits.maxInstructionsChars: 0`),
+   * since the request of a text is the operator's. For a user the app
+   * lets in.
+   */
+  write?: true;
 }
 
 /** Where Magic Fill offers the web search: on every page, or on those that ask. */
@@ -328,11 +338,12 @@ export interface MapoAiTokenInput {
 
 // ─── settings ────────────────────────────────────────────────────────────────
 
-/** Instructions by task: for every task, for filling a record, for extracting records; `""` for none. */
+/** Instructions by task: for every task, for filling a record, for extracting records, for writing texts; `""` for none. */
 export interface MapoAiTaskInstructions {
   all: string;
   fill: string;
   extract: string;
+  write: string;
 }
 
 /**
@@ -378,6 +389,12 @@ export interface MapoAiSettingsAnswer {
     admin?: boolean;
     value: boolean | "pages";
   };
+  /**
+   * Writing texts (`write`, Scrivi): as the app sets it (`mapo.ai.write`),
+   * the admins' choice (`false` turns it off for everyone), and what
+   * applies. The admins never turn on what the app turns off.
+   */
+  write: { app: boolean; admin?: boolean; value: boolean };
   /** The last change of the admins, when they made one. */
   updated?: { at: string; by: { id: string; username?: string } };
 }
@@ -418,6 +435,8 @@ export interface MapoAiSettingsInput {
   providers?: Record<string, MapoAiProviderSettingsInput>;
   /** `false` turns the web search off for everyone; `true` leaves it as the app sets it. */
   search?: boolean;
+  /** `false` turns writing texts off for everyone; `true` leaves it as the app sets it. */
+  write?: boolean;
 }
 
 /** The admins' settings of one provider, in {@link MapoAiSettingsInput}. */
@@ -436,7 +455,7 @@ export interface MapoAiProviderSettingsInput {
 
 /** Body of `POST /_mapo/ai/settings/preview`. */
 export interface MapoAiPreviewInput {
-  task: "fill" | "extract";
+  task: "fill" | "extract" | "write";
   /** Instructions not saved yet, to see them in place; left out, the saved ones. */
   instructions?: Partial<MapoAiTaskInstructions>;
 }
@@ -502,7 +521,7 @@ export interface MapoAiUsageCall {
   /** When it started, as an ISO date and time. */
   at: string;
   user: { id: string; username?: string };
-  task: "fill" | "extract" | "search";
+  task: "fill" | "extract" | "search" | "write";
   /** The entities, by label, else type, model or endpoint. */
   entities: string[];
   /** The provider and the model that answered. */
@@ -576,6 +595,7 @@ export interface MapoAiAction {
     | "secretWords"
     | "providers"
     | "search"
+    | "write"
   )[];
   /** For saved settings: the providers whose settings were replaced. */
   providers?: string[];
@@ -615,7 +635,8 @@ export type MapoAiRefusalReason =
   | "model-off"
   | "no-key"
   | "search-off"
-  | "no-search";
+  | "no-search"
+  | "write-off";
 
 /** The limits of `run` and `read`, from `mapo.ai.limits`. */
 export interface MapoAiLimits {
@@ -797,8 +818,45 @@ export interface MapoAiExtractRequest extends MapoAiRunCommon {
   entities: MapoAiRunEntity[];
 }
 
+/** What `run` writes, and with what, in a request of `task: "write"`. */
+export interface MapoAiWriteOptions {
+  /** The fields to write, by key: texts, and media fields to find a medium for. */
+  fields: string[];
+  /**
+   * The record's values, by the form's keys, as the form holds them: the
+   * gateway sends the model those of the fields the AI may see, as a part
+   * of the material named "Record", which the `mapo-ai:source` hooks see.
+   * Left out, the record stays home.
+   */
+  record?: Record<string, unknown>;
+  /**
+   * Let the model search the web in the call, where the search is on and
+   * its provider searches: the pages its search returns come back as
+   * `sources`. Left out, it does not search.
+   */
+  search?: boolean;
+}
+
+/**
+ * `run` with `task: "write"`: write the texts of one record (Scrivi). The
+ * operator's request (`instructions`) is required: it says what to write.
+ * The source may be empty, the record and the request being the material.
+ */
+export interface MapoAiWriteRequest extends MapoAiRunCommon {
+  task: "write";
+  entity: MapoAiRunEntity;
+  write: MapoAiWriteOptions;
+  /** The media of the source, as for `fill`: a media field picks among them. */
+  media?: MapoAiRunMedium[];
+  /** The record exists already: the permission asked is `change_`, else `add_`. */
+  existing?: boolean;
+}
+
 /** The body of `POST /_mapo/ai/run`. */
-export type MapoAiRunRequest = MapoAiFillRequest | MapoAiExtractRequest;
+export type MapoAiRunRequest =
+  | MapoAiFillRequest
+  | MapoAiExtractRequest
+  | MapoAiWriteRequest;
 
 /** The tokens a call used, as the provider counts them. */
 export interface MapoAiUsage {
@@ -852,7 +910,18 @@ export type MapoAiRunResponse =
       result: AiExtractResult;
     })
   | (MapoAiRunAnswerBase & {
-      task: "fill" | "extract";
+      task: "write";
+      status: "answered";
+      result: AiWriteResult;
+      /**
+       * The pages the model's web search returned in the call, when it
+       * searched: readable as links, none the app keeps out. The facts a
+       * text takes from them are the model's word until they are read.
+       */
+      sources?: MapoAiSearchPage[];
+    })
+  | (MapoAiRunAnswerBase & {
+      task: "fill" | "extract" | "write";
       status: "refused";
       /** What the model said instead of answering. */
       refusal: string;
@@ -895,7 +964,7 @@ export interface MapoAiPreviewEntity {
  * included, and calls no provider, counts no call and audits nothing.
  */
 export interface MapoAiRunPreviewResponse {
-  task: "fill" | "extract";
+  task: "fill" | "extract" | "write";
   /** The provider and model `run` would call. */
   provider: { id: string; model: string };
   /** The version of Mapo's base rules. */

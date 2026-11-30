@@ -18,6 +18,7 @@ import type { H3Event } from "h3";
 import type { AiContract } from "../../shared/contract";
 import type {
   MapoAiPreviewEntity,
+  MapoAiRefusalReason,
   MapoAiRunEntity,
   MapoAiRunMedium,
   MapoAiRunPreviewResponse,
@@ -31,18 +32,36 @@ import { withMediaMarksCut, withoutMediaMarks } from "../../shared/media";
 import {
   sanitizeExtractAnswer,
   sanitizeFillAnswer,
+  sanitizeWriteAnswer,
 } from "../../shared/sanitize";
 import { requireModelPermission } from "../auth/nitro";
 import { partsOf } from "../readers/read";
 import type { MapoAiSession } from "../auth/nitro";
 import type { MapoAiModelAction, MapoAiUser } from "../auth/user";
-import { composeMapoAiPrompt, operatorLayer } from "../prompts/compose";
+import { linkRulesOf } from "../links/rules";
+import {
+  composeMapoAiPrompt,
+  operatorLayer,
+  requestLayer,
+} from "../prompts/compose";
 import type { MapoAiPrompt } from "../prompts/compose";
-import { searchFoundOf, searchResultOf } from "../providers/search";
+import {
+  providerSearches,
+  searchFoundOf,
+  searchResultOf,
+} from "../providers/search";
+import {
+  keptOutDomains,
+  readablePages,
+  searchModeOf,
+  withSearches,
+} from "../search/mode";
+import { searchRecordOf } from "../search/record";
 import { MapoAiProviderError } from "../providers/types";
 import type {
   MapoAiProviderFailure,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
   MapoAiProviderSearchFound,
 } from "../providers/types";
 import type { PurposeStore } from "../storage/sealed";
@@ -56,6 +75,7 @@ import { compiledOf } from "./contract";
 import { MAX_PARTS } from "./request";
 import type { CompiledRequest } from "./contract";
 import type { LimitOutcome, RateLimiter } from "./limiter";
+import type { MapoAiRunOptions } from "./options";
 import { chooseProvider } from "./policy";
 import type { MapoAiPolicy, UsableProvider } from "./policy";
 
@@ -253,6 +273,7 @@ export async function runMapoAi(
   const { usable, model, described } = prepared;
   const { contract } = prepared.compiled;
   const prompt = promptOf(prepared, request, options);
+  const search = writeSearchOf(request, usable, options);
   const provider = { id: usable.provider.id, model };
   // Where the key comes from, for the audit: the level, never the key.
   const keyLevel = usable.key
@@ -307,6 +328,7 @@ export async function runMapoAi(
         parts: structuredClone(prepared.parts),
         schema: asked.schema,
         contract: asked,
+        ...(search ? { search } : {}),
         ...(usable.apiKey !== undefined ? { apiKey: usable.apiKey } : {}),
       },
       run.signal,
@@ -342,14 +364,32 @@ export async function runMapoAi(
   // The model that answered: another than the one asked when the provider
   // retried the call on it, at that model's prices.
   const by = answer.model ? { id: provider.id, model: answer.model } : provider;
+  // The searches the provider counted, when its usage says fewer.
+  const usage = withSearches(answer.usage, answer.search);
   // The call is made and paid for: it is audited before its answer is read.
-  await audit(answer.status, answer.usage, undefined, by);
-  const base = { provider: by, prompt: prompt.version, usage: answer.usage };
+  await audit(answer.status, usage, undefined, by);
+  const base = { provider: by, prompt: prompt.version, usage };
   if (answer.status === "refused") {
     return {
       task: request.task,
       status: "refused",
       refusal: answer.refusal,
+      ...base,
+    };
+  }
+  if (contract.task === "write") {
+    const rules = linkRulesOf(options.web);
+    const sources = search ? readablePages(answer.search, rules) : [];
+    const result = sanitizeWriteAnswer(contract, answer.output, {
+      ...searchedOf(prepared.parts, options),
+      ...(request.instructions ? { request: request.instructions } : {}),
+      searched: sources.map((page) => page.url),
+    });
+    return {
+      task: "write",
+      status: "answered",
+      result,
+      ...(sources.length ? { sources } : {}),
       ...base,
     };
   }
@@ -360,6 +400,55 @@ export async function runMapoAi(
     deps.policy,
   );
   return { ...response, ...base };
+}
+
+/**
+ * The web search a call of `write` makes: only when the request asks for
+ * it, the search is on and the provider searches, with the cap and the
+ * hosts the app keeps out, as Find has them. Otherwise none, and the call
+ * writes without searching.
+ */
+function writeSearchOf(
+  request: MapoAiRunRequest,
+  usable: UsableProvider,
+  options: MapoAiRunOptions,
+): MapoAiProviderSearch | undefined {
+  const isAsked = request.task === "write" && request.write.search === true;
+  const isOn = !!searchModeOf(options) && providerSearches(usable.provider);
+  if (!isAsked || !isOn) return undefined;
+  return {
+    maxSearches: options.limits.searchesPerCall,
+    blockedDomains: keptOutDomains(linkRulesOf(options.web)),
+  };
+}
+
+/**
+ * Whether `write` may run: the app and the admins leave it on, and the
+ * app takes the operator's instructions, which say what to write.
+ */
+export function writeIsOn(options: MapoAiRunOptions): boolean {
+  return options.write !== false && options.limits.maxInstructionsChars > 0;
+}
+
+/** The material as the verification searches it: the parts without media's marks. */
+function searchedOf(
+  parts: readonly MapoAiSourcePart[],
+  options: MapoAiRunOptions,
+): {
+  source: string;
+  parts: { name?: string; text: string }[];
+  rules: MapoAiRunOptions["verification"];
+} {
+  // A medium's mark is no text a person reads: no quote is found in it.
+  const searched = parts.map((part) => ({
+    ...(part.name ? { name: part.name } : {}),
+    text: withoutMediaMarks(withMediaMarksCut(part.text)),
+  }));
+  return {
+    source: searched.map((part) => part.text).join("\n\n"),
+    parts: searched,
+    rules: options.verification,
+  };
 }
 
 /**
@@ -385,7 +474,10 @@ export async function previewMapoAiRun(
     preview: true,
   });
   const prompt = promptOf(prepared, request, deps.policy.options);
-  const operator = operatorLayer(request.instructions);
+  const operator =
+    request.task === "write"
+      ? requestLayer(request.instructions)
+      : operatorLayer(request.instructions);
   return {
     task: request.task,
     provider: { id: prepared.usable.provider.id, model: prepared.model },
@@ -403,7 +495,7 @@ export async function previewMapoAiRun(
 
 /** The media of the source, as the model reads them, when the contract names some. */
 function mediaPreview(contract: AiContract): { media?: MapoAiRunMedium[] } {
-  const media = contract.task === "fill" ? (contract.media ?? []) : [];
+  const media = contract.task === "extract" ? [] : (contract.media ?? []);
   return media.length ? { media: media.map((medium) => ({ ...medium })) } : {};
 }
 
@@ -430,6 +522,13 @@ async function prepareRun(
   how: { peek: () => LimitOutcome; preview: boolean },
 ): Promise<PreparedRun> {
   const { options } = deps.policy;
+  if (request.task === "write" && !writeIsOn(options)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Writing texts is off",
+      data: { reason: "write-off" satisfies MapoAiRefusalReason },
+    });
+  }
   const { usable, model } = chooseProvider(
     deps.policy,
     request.task,
@@ -441,7 +540,7 @@ async function prepareRun(
   refuseOverLimit(how.peek());
   const compiled = compiledOf(request, { secretWords: options.secretWords });
   const entities =
-    request.task === "fill" ? [request.entity] : request.entities;
+    request.task === "extract" ? request.entities : [request.entity];
   const described = entities.map(describedEntity);
   const hookRules = await deps.promptRules({
     user: session.user,
@@ -450,13 +549,35 @@ async function prepareRun(
     entities: described,
     preview: how.preview,
   });
+  const record = recordPartOf(request, compiled);
   const parts = await touchedUpSource(
     session,
-    { task: request.task, parts: request.parts },
+    {
+      task: request.task,
+      parts: record ? [record, ...request.parts] : request.parts,
+      // A text may be written from the request and the record alone.
+      mayBeEmpty: request.task === "write",
+    },
     deps,
     how.preview,
   );
   return { usable, model, compiled, described, hookRules, parts };
+}
+
+/**
+ * The record of a request of `write` as a part of the material, "Record":
+ * the simple values of the fields the AI may see, as a search tells them,
+ * when the request sends the record and it holds some.
+ */
+function recordPartOf(
+  request: MapoAiRunRequest,
+  compiled: CompiledRequest,
+): MapoAiSourcePart | undefined {
+  if (request.task !== "write" || !request.write.record) return undefined;
+  const entity = compiled.sources[0]?.entity;
+  if (!entity) return undefined;
+  const { text } = searchRecordOf(entity, request.write.record);
+  return text ? { kind: "text", name: "Record", text } : undefined;
 }
 
 /**
@@ -472,6 +593,8 @@ export async function touchedUpSource(
   request: {
     task: MapoAiSourceContext["task"];
     parts: readonly MapoAiSourcePart[];
+    /** `write`: the request may be the whole material. */
+    mayBeEmpty?: boolean;
   },
   deps: Pick<RunDependencies, "policy" | "touchUpSource">,
   preview: boolean,
@@ -497,7 +620,7 @@ export async function touchedUpSource(
       statusMessage: "The app's checks of the source failed",
     });
   }
-  if (!parts.length) {
+  if (!parts.length && !request.mayBeEmpty) {
     throw createError({
       statusCode: 400,
       statusMessage: "The app's checks of the source left no text",
@@ -543,17 +666,25 @@ function previewEntities({
   sources,
 }: CompiledRequest): MapoAiPreviewEntity[] {
   const entities =
-    contract.task === "fill" ? [contract.entity] : contract.entities;
+    contract.task === "extract" ? contract.entities : [contract.entity];
+  // The media fields `write` searches the library for are asked too.
+  const library =
+    contract.task === "write"
+      ? contract.library.filter(
+          (asked) =>
+            !contract.entity.fields.some((one) => one.key === asked.key),
+        )
+      : [];
   return entities.map((entity) => {
     const source =
-      contract.task === "fill"
-        ? sources[0]
-        : sources.find((one) => one.type === entity.type);
+      contract.task === "extract"
+        ? sources.find((one) => one.type === entity.type)
+        : sources[0];
     const left = source?.entity.skipped ?? [];
     return {
       ...(entity.type !== undefined ? { type: entity.type } : {}),
       ...(entity.label !== undefined ? { label: entity.label } : {}),
-      fields: entity.fields.map(({ key, label }) => ({
+      fields: [...entity.fields, ...library].map(({ key, label }) => ({
         key,
         ...(label !== undefined ? { label } : {}),
       })),
@@ -581,7 +712,7 @@ export function refuseOverLimit(outcome: LimitOutcome): void {
 
 /** The answer read against the contract, with the app's verification rules. */
 function answered(
-  contract: AiContract,
+  contract: Exclude<AiContract, { task: "write" }>,
   output: unknown,
   parts: readonly MapoAiSourcePart[],
   policy: MapoAiPolicy,
@@ -596,18 +727,8 @@ function answered(
       status: "answered";
       result: ReturnType<typeof sanitizeExtractAnswer>;
     } {
-  // A medium's mark is no text a person reads: no quote is found in it,
-  // whatever the length of its alternative text.
-  const searched = parts.map((part) => ({
-    ...(part.name ? { name: part.name } : {}),
-    text: withoutMediaMarks(withMediaMarksCut(part.text)),
-  }));
-  const options = {
-    source: searched.map((part) => part.text).join("\n\n"),
-    // A quote found says its part and the page of a PDF.
-    parts: searched,
-    rules: policy.options.verification,
-  };
+  // A quote found says its part and the page of a PDF.
+  const options = searchedOf(parts, policy.options);
   return contract.task === "fill"
     ? {
         task: "fill",
@@ -625,7 +746,7 @@ function answered(
 function permissionsOf(
   request: MapoAiRunRequest,
 ): { entity: MapoAiRunEntity; action: MapoAiModelAction }[] {
-  if (request.task === "fill") {
+  if (request.task !== "extract") {
     const action = request.existing === true ? "change" : "add";
     return [{ entity: request.entity, action }];
   }

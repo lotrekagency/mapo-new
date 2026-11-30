@@ -34,9 +34,16 @@ import type {
   AiContractField,
   AiContractItems,
   AiExtractContract,
+  AiFactSource,
   AiFillContract,
+  AiWriteContract,
 } from "./contract";
-import { AI_TEMPLATE_PROPERTY, quotableFields } from "./contract";
+import {
+  AI_FACT_SOURCES,
+  AI_MAX_FACTS_PER_TEXT,
+  AI_TEMPLATE_PROPERTY,
+  quotableFields,
+} from "./contract";
 import {
   holds,
   isCalendarDate,
@@ -73,6 +80,18 @@ import {
   patternSteps,
 } from "./patterns";
 import type { PatternCost } from "./patterns";
+import { mapoAiPageKey } from "./pages";
+import {
+  copiedIn,
+  placeholdersIn,
+  plainLinksIn,
+  unsourcedIn,
+} from "./writeChecks";
+import type {
+  MapoAiCheckedFact,
+  MapoAiCopiedPassage,
+  MapoAiWriteMaterial,
+} from "./writeChecks";
 
 // ─── The result ──────────────────────────────────────────────────────────────
 
@@ -250,6 +269,71 @@ export type AiAnswerWarning =
 
 /** Each field the contract asks for, by field key. */
 export type AiFieldOutcomes = Record<string, AiFieldOutcome>;
+
+/** A fact a written text states, with its source, as Mapo read it. */
+export interface AiWrittenFact {
+  /** The fact, as the answer states it, on one line. */
+  fact: string;
+  source: AiFactSource;
+  /** For `material`: the words of the material, as the answer copies them. */
+  quote?: string;
+  /** For `search` and `knowledge`: the address the answer gives, a web address. */
+  url?: string;
+  /**
+   * `material`: its quote is found in the material; `search`: its address
+   * is a page the call's web search returned. What the model says it
+   * knows is never verified: its address is the model's word.
+   */
+  verified: boolean;
+  /** For a quote found: where it stands. */
+  at?: AiQuoteAt;
+}
+
+/** What the code finds in a written text, for the operator: it changes nothing. */
+export interface AiWriteChecks {
+  /** Numbers and links of the text that neither the material nor a fact with a source gives. */
+  unsourced?: string[];
+  /** The text is longer than its field takes: its length and the field's most. */
+  tooLong?: { chars: number; max: number };
+  /** Placeholders the text writes, such as "[name]" or "Lorem ipsum". */
+  placeholders?: string[];
+  /** Passages the same as the material, the longest for each part. */
+  copied?: MapoAiCopiedPassage[];
+}
+
+/**
+ * What became of the answer for one field of `write`: a text written,
+ * which always waits for the operator; for a media field, a medium of the
+ * source (`filled`, with `media`) or the words to search the app's
+ * library for (`library`); or empty, or discarded.
+ */
+export type AiWriteOutcome =
+  | AiFieldOutcome
+  | {
+      status: "written";
+      /** The text for the form: rich text as HTML, a medium as its placeholder. */
+      value: string;
+      /** The facts the answer says the text states, each with its source. */
+      facts: AiWrittenFact[];
+      checks: AiWriteChecks;
+      /** Rich text with a medium's placeholder, which waits for the upload. */
+      media?: true;
+    }
+  | {
+      status: "library";
+      /** The words to search the app's media library for. */
+      words: string;
+    };
+
+/** A sanitized `write` answer. */
+export interface AiWriteResult {
+  /** The answer had the shape asked; otherwise every field is empty. */
+  readable: boolean;
+  /** Each field the contract asks for, by field key. */
+  fields: Record<string, AiWriteOutcome>;
+  /** What the answer had that could not be used. */
+  warnings: AiAnswerWarning[];
+}
 
 /** A sanitized `fill` answer. */
 export interface AiFillResult {
@@ -1583,4 +1667,293 @@ export function sanitizeExtractAnswer(
     }),
   );
   return { readable: true, items: extracted, warnings: reading.warnings };
+}
+
+// ─── Writing ─────────────────────────────────────────────────────────────────
+
+/** Options of {@link sanitizeWriteAnswer}, besides those of the other tasks. */
+export interface SanitizeWriteOptions extends SanitizeOptions {
+  /** The operator's request: material too, for the checks. */
+  request?: string;
+  /** The addresses of the pages the call's web search returned. */
+  searched?: readonly string[];
+}
+
+/** Characters of a fact kept. */
+const MAX_FACT = 300;
+/** Characters of a fact's quote kept. */
+const MAX_FACT_QUOTE = 1000;
+/** Characters of the words to search the library for. */
+const MAX_LIBRARY_WORDS = 100;
+
+function isFactSource(value: unknown): value is AiFactSource {
+  return AI_FACT_SOURCES.some((source) => source === value);
+}
+
+/** The facts the answer lists, by the wire of their text, each read and checked. */
+function factsOf(
+  texts: readonly AiContractField[],
+  raw: unknown,
+  reading: Reading,
+  searched: ReadonlySet<string>,
+): Map<string, AiWrittenFact[]> {
+  const byWire = new Map<string, AiWrittenFact[]>();
+  if (!texts.length) return byWire;
+  if (!Array.isArray(raw)) {
+    reading.warnings.push({ kind: "unexpected-shape", path: "$.facts" });
+    return byWire;
+  }
+  const wires = new Set(texts.map((asked) => asked.wire));
+  const oneWord = reading.rules.oneWordQuotes;
+  raw.forEach((entry: unknown, index) => {
+    const at = `$.facts[${index}]`;
+    const name = isRecord(entry) ? entry.field : undefined;
+    const said = isRecord(entry) ? entry.fact : undefined;
+    const source = isRecord(entry) ? entry.source : undefined;
+    const isEntry =
+      typeof name === "string" &&
+      typeof said === "string" &&
+      isFactSource(source);
+    if (!isEntry) {
+      reading.warnings.push({ kind: "unexpected-shape", path: at });
+      return;
+    }
+    const wire = name.trim();
+    if (!wires.has(wire)) {
+      reading.warnings.push({ kind: "unknown-field", path: at, field: name });
+      return;
+    }
+    const facts = byWire.get(wire) ?? [];
+    const fact = singleLine(withoutControls(said)).slice(0, MAX_FACT);
+    if (!fact || facts.length >= AI_MAX_FACTS_PER_TEXT) return;
+    const rawQuote = isRecord(entry) ? entry.quote : undefined;
+    const rawUrl = isRecord(entry) ? entry.url : undefined;
+    const quote =
+      source === "material" && typeof rawQuote === "string"
+        ? withoutControls(rawQuote).trim().slice(0, MAX_FACT_QUOTE)
+        : "";
+    const url =
+      source !== "material" && typeof rawUrl === "string" ? rawUrl.trim() : "";
+    const address = url && isWebUrl(url) ? url : "";
+    const isQuoteFound =
+      !!quote &&
+      !!reading.readings &&
+      isQuoted(reading.readings, quote, oneWord);
+    const isSearched =
+      source === "search" && !!address && searched.has(mapoAiPageKey(address));
+    const place =
+      isQuoteFound && reading.parts
+        ? quoteAt(reading.parts, quote, oneWord)
+        : undefined;
+    facts.push({
+      fact,
+      source,
+      ...(quote ? { quote } : {}),
+      ...(address ? { url: address } : {}),
+      verified: isQuoteFound || isSearched,
+      ...(place ? { at: place } : {}),
+    });
+    byWire.set(wire, facts);
+  });
+  return byWire;
+}
+
+/** The words to search the library for, by the wire of their media field. */
+function libraryOf(
+  fields: readonly AiContractField[],
+  raw: unknown,
+  reading: Reading,
+): Map<string, string> {
+  const byWire = new Map<string, string>();
+  if (!fields.length) return byWire;
+  if (!Array.isArray(raw)) {
+    reading.warnings.push({ kind: "unexpected-shape", path: "$.library" });
+    return byWire;
+  }
+  const wires = new Set(fields.map((asked) => asked.wire));
+  raw.forEach((entry: unknown, index) => {
+    const at = `$.library[${index}]`;
+    const name = isRecord(entry) ? entry.field : undefined;
+    const words = isRecord(entry) ? entry.words : undefined;
+    if (typeof name !== "string" || typeof words !== "string") {
+      reading.warnings.push({ kind: "unexpected-shape", path: at });
+      return;
+    }
+    const wire = name.trim();
+    if (!wires.has(wire)) {
+      reading.warnings.push({ kind: "unknown-field", path: at, field: name });
+      return;
+    }
+    const kept = withoutControls(words)
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, MAX_LIBRARY_WORDS);
+    if (kept && !byWire.has(wire)) byWire.set(wire, kept);
+  });
+  return byWire;
+}
+
+/**
+ * One written text: converted as its kind writes it, kept even past its
+ * most length, which the checks report, and discarded only for what the
+ * operator could not fix by editing it (a format, a pattern).
+ */
+function writtenText(
+  asked: AiContractField,
+  raw: unknown,
+  facts: readonly AiWrittenFact[],
+  material: MapoAiWriteMaterial,
+  reading: Reading,
+): AiWriteOutcome {
+  const discard = (reason: AiDiscardReason): AiWriteOutcome => ({
+    status: "discarded",
+    reason,
+    proposed: raw,
+    quotes: [],
+  });
+  if (typeof raw !== "string") return discard("format");
+  const one = convert(asked, raw);
+  if (one.kind === "empty") return { status: "empty" };
+  if (one.kind === "error") return discard(one.reason);
+  const { maxLength, ...others } = asked.constraints;
+  const broken = brokenLimit(
+    { ...asked, constraints: others },
+    one.value,
+    reading,
+  );
+  if (broken && broken !== "unchecked") return discard(broken);
+  const value = String(one.value);
+  const isRich = asked.kind === "html";
+  // The words a person reads, and the addresses the text links to.
+  const rich = isRich ? withMediaMarksCut(withoutControls(raw)) : "";
+  const read = isRich ? markdownToText(rich) : value;
+  const links = isRich ? markdownLinks(rich) : plainLinksIn(value);
+  const chars = lengthOf(isRich ? withMediaPlaceholders(value) : value);
+  const checked: MapoAiCheckedFact[] = facts.map((fact) => ({
+    fact: fact.fact,
+    ...(fact.url ? { url: fact.url } : {}),
+    sourced: fact.verified || !!fact.url,
+  }));
+  const unsourced = unsourcedIn(read, links, checked, material);
+  const placeholders = placeholdersIn(read);
+  const copied = copiedIn(read, material.parts);
+  const isTooLong = maxLength !== undefined && chars > maxLength;
+  const checks: AiWriteChecks = {
+    ...(unsourced.length ? { unsourced } : {}),
+    ...(isTooLong ? { tooLong: { chars, max: maxLength } } : {}),
+    ...(placeholders.length ? { placeholders } : {}),
+    ...(copied.length ? { copied } : {}),
+  };
+  return {
+    status: "written",
+    value,
+    facts: [...facts],
+    checks,
+    ...(namesMedia(asked, value) ? { media: true as const } : {}),
+  };
+}
+
+/**
+ * Reads the answer to a `write` contract (Scrivi): one outcome per field,
+ * by key. A text is `written`, with the facts the answer lists for it, each
+ * checked against its source (a quote of the material, a page of the
+ * search), and the code's checks: numbers and links without a source, a
+ * length past the field's most, placeholders, passages copied from the
+ * material. Nothing a check finds changes the text: it waits for the
+ * operator. A media field gets a medium of the source, or the words to
+ * search the app's library for.
+ *
+ * @param contract The contract the answer was asked with.
+ * @param answer The answer, parsed from JSON: outside data, of any shape.
+ * @param options `source` and `parts`, the material the quotes are searched
+ *   in; `request`, the operator's; `searched`, the pages the call's search
+ *   returned; `rules`, the verification rules.
+ * @returns Plain JSON: the gateway sends it to the browser.
+ */
+export function sanitizeWriteAnswer(
+  contract: AiWriteContract,
+  answer: unknown,
+  options: SanitizeWriteOptions = {},
+): AiWriteResult {
+  // The request is material too: a fact may quote it, as "Request".
+  const request = options.request?.trim();
+  const parts = options.parts ?? [];
+  const searchable = request
+    ? [{ name: "Request", text: request }, ...parts]
+    : parts;
+  const reading = readingOf({
+    ...options,
+    ...(options.source !== undefined
+      ? {
+          source: searchable.map((part) => part.text).join("\n\n"),
+          parts: searchable,
+        }
+      : {}),
+  });
+  const isObject = isRecord(answer);
+  const values =
+    isObject && isRecord(answer.values) ? answer.values : undefined;
+  const texts = contract.entity.fields.filter(
+    (asked) => asked.kind !== "media",
+  );
+  const known = [
+    "values",
+    ...(texts.length ? ["facts"] : []),
+    ...(contract.library.length ? ["library"] : []),
+  ];
+  if (isObject) unknownProperties(answer, known, "$", reading);
+  else reading.warnings.push({ kind: "unexpected-shape", path: "$" });
+  if (isObject && !values)
+    reading.warnings.push({ kind: "unexpected-shape", path: "$.values" });
+  if (values) {
+    unknownProperties(
+      values,
+      contract.entity.fields.map((asked) => asked.wire),
+      "$.values",
+      reading,
+    );
+  }
+  const searched = new Set((options.searched ?? []).map(mapoAiPageKey));
+  const facts = factsOf(
+    texts,
+    isObject ? answer.facts : undefined,
+    reading,
+    searched,
+  );
+  const words = libraryOf(
+    contract.library,
+    isObject ? answer.library : undefined,
+    reading,
+  );
+  // A passage copied from the operator's own request is no copy.
+  const material: MapoAiWriteMaterial = {
+    texts: searchable.map((part) => part.text),
+    parts,
+  };
+
+  const fields: Record<string, AiWriteOutcome> = {};
+  for (const asked of contract.entity.fields) {
+    const at = `$.values.${asked.wire}`;
+    const isGiven = !!values && Object.hasOwn(values, asked.wire);
+    if (values && !isGiven)
+      reading.warnings.push({ kind: "unexpected-shape", path: at });
+    const raw = isGiven ? values[asked.wire] : undefined;
+    if (raw === undefined) {
+      fields[asked.key] = { status: "empty" };
+    } else if (asked.kind === "media") {
+      // A medium of the source, which no quote proves: it waits too.
+      fields[asked.key] = field(asked, raw, [], at, undefined, reading);
+    } else {
+      const own = facts.get(asked.wire) ?? [];
+      fields[asked.key] = writtenText(asked, raw, own, material, reading);
+    }
+  }
+  for (const asked of contract.library) {
+    if (fields[asked.key]?.status === "filled") continue;
+    const found = words.get(asked.wire);
+    fields[asked.key] = found
+      ? { status: "library", words: found }
+      : (fields[asked.key] ?? { status: "empty" });
+  }
+  return { readable: !!values, fields, warnings: reading.warnings };
 }

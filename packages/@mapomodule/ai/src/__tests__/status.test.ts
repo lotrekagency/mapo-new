@@ -240,6 +240,7 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
+      write: true,
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
@@ -291,6 +292,24 @@ describe("GET /_mapo/ai/status", () => {
     ).toBeUndefined();
   });
 
+  it("says that run writes texts unless the app turns it off or takes no instructions", async () => {
+    const write = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, secret: SECRET, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return body.write;
+    };
+
+    expect(await write({})).toBe(true);
+    expect(await write({ write: false })).toBeUndefined();
+    expect(
+      await write({ limits: { maxInstructionsChars: 0 } }),
+    ).toBeUndefined();
+  });
+
   it("lists the providers the app enables, with their models and the defaults", async () => {
     runtime.config.mapoAi = {
       secret: SECRET,
@@ -324,6 +343,7 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
+      write: true,
     });
   });
 
@@ -383,6 +403,7 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
+      write: true,
     });
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });

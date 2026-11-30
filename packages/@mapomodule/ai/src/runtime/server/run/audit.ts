@@ -51,7 +51,7 @@ export interface MapoAiAuditRecord {
   /** Who made it. */
   user: { id: string; username?: string };
   /** `search` for a call that found a record's pages on the web. */
-  task: "fill" | "extract" | "search";
+  task: "fill" | "extract" | "search" | "write";
   /** The entities, as the request described them: names and endpoints, never their schemas. */
   entities: {
     type?: string;
@@ -87,7 +87,7 @@ const AUDIT_RECORD = z.strictObject({
   v: z.literal(AUDIT_RECORD_VERSION),
   at: z.string().max(40),
   user: z.strictObject({ id: TEXT, username: TEXT.optional() }),
-  task: z.enum(["fill", "extract", "search"]),
+  task: z.enum(["fill", "extract", "search", "write"]),
   entities: z
     .array(
       z.strictObject({
@@ -199,6 +199,7 @@ export interface MapoAiKeyActionRecord {
     | "secretWords"
     | "providers"
     | "search"
+    | "write"
   )[];
   /** For saved settings: the providers whose settings the change replaced. */
   providers?: string[];
@@ -240,9 +241,10 @@ const KEY_ACTION_RECORD = z.strictObject({
         "secretWords",
         "providers",
         "search",
+        "write",
       ]),
     )
-    .max(5)
+    .max(6)
     .optional(),
   providers: z.array(TEXT).max(100).optional(),
   loosened: z.array(TEXT).max(20).optional(),
