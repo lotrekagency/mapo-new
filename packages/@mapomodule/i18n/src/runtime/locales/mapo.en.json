@@ -343,6 +343,14 @@
           "step": "{value} is not one of the values this field allows.",
           "pattern": "“{value}” does not have the format this field asks for.",
           "too-many-values": "The AI proposes more values than this field allows."
+        },
+        "written": {
+          "lead": "Written by the AI. Facts: {n}, verified by a source: {verified}.",
+          "unsourced": "Numbers or links no source gives: {items}.",
+          "tooLong": "It has {chars} characters: the field takes {max}.",
+          "placeholders": "Placeholders to fill in: {items}.",
+          "copied": "{words} words in a row copied from {part}.",
+          "material": "the material"
         }
       },
       "errors": {
@@ -367,7 +375,8 @@
         "timeout": "The AI took too long to answer.",
         "network": "The server could not be reached.",
         "badAnswer": "The server's answer could not be read.",
-        "failed": "The AI could not fill the form."
+        "failed": "The AI could not fill the form.",
+        "writeOff": "Writing texts is off here."
       },
       "magicFill": {
         "action": "Fill with AI",
@@ -481,7 +490,9 @@
             "conflict": "the form and the backend disagree",
             "too-deep": "nested too deep"
           },
-          "media": "Media of the source"
+          "media": "Media of the source",
+          "request": "Your request",
+          "fieldsToWrite": "Fields to write"
         },
         "model": "Provider and model",
         "sentTo": "What you send goes to {provider}.",
@@ -496,7 +507,10 @@
           "too-long": "The text and the files have {chars} characters: the AI takes {max}.",
           "too-many-parts": "Too many parts: the AI takes {max}.",
           "instructions-too-long": "The instructions have {chars} characters: the AI takes {max}.",
-          "no-instructions": "This app takes no instructions: clear them."
+          "no-instructions": "This app takes no instructions: clear them.",
+          "no-request": "Write what the AI should write.",
+          "no-fields": "Tick a field to write.",
+          "request-too-long": "The request has {chars} characters: the AI takes {max}."
         },
         "phases": {
           "describing": "Reading what the record holds…",
@@ -544,7 +558,9 @@
           "undoAll": "Undo all",
           "again": "Fill with AI",
           "refused": "The AI declined: {refusal}",
-          "unreadable": "The AI's answer could not be read: nothing was filled."
+          "unreadable": "The AI's answer could not be read: nothing was filled.",
+          "writtenTitle": "Written by the AI",
+          "writtenHint": "Texts for empty fields: read each one with its facts and their sources, then apply the ticked ones."
         },
         "media": {
           "kinds": {
@@ -607,6 +623,36 @@
             "remove": "Delete {n}",
             "ok": "OK",
             "failed": "{n} not deleted"
+          }
+        },
+        "write": {
+          "tab": "Write",
+          "intro": "The AI writes the texts you tick from your request, the record's values and the material. Every text waits for you, each fact with its source.",
+          "request": "What should the AI write?",
+          "requestPlaceholder": "An article of three paragraphs about the evening, for families, in a plain tone. The summary in two lines.",
+          "fields": "Fields to write",
+          "noFields": "This record has no text or media field the AI may write.",
+          "empty": "empty",
+          "holds": "holds “{value}”: the text written takes its place",
+          "holdsValue": "holds a value: the text written takes its place",
+          "upTo": "up to {max} characters",
+          "mediaEmpty": "empty: a medium of the material, or words to look for in the library",
+          "mediaHolds": "holds a medium: the one found takes its place",
+          "material": "Material",
+          "record": "The record's values",
+          "recordHint": "The values of the fields the AI may see go as material, the secret ones left out.",
+          "searches": "The model also searches the web as it writes: the pages its search returns are listed with the texts.",
+          "run": "Write",
+          "sources": "Pages of the search:",
+          "addSources": "Add to links",
+          "factsLabel": "Facts and their sources",
+          "facts": {
+            "material": "“{fact}”, from the material",
+            "materialIn": "“{fact}”, from the material, in {where}",
+            "materialNotFound": "“{fact}”: its quote is not in the material, check it",
+            "search": "“{fact}”, from a page of the search",
+            "searchNotFound": "“{fact}”: from a page the search did not return, check it",
+            "knowledge": "“{fact}”: from what the model knows, check it"
           }
         }
       },
@@ -812,6 +858,12 @@
             "app": "As the app: {value}",
             "all": "on in every Fill with AI",
             "pages": "on in the pages that ask for it",
+            "off": "Off for everyone"
+          },
+          "write": {
+            "title": "Writing texts",
+            "help": "Write in Fill with AI: the model writes a record's texts from the operator's request, the record's values and the material, each fact with its source. The app turns it on; you can turn it off for everyone.",
+            "app": "As the app: on",
             "off": "Off for everyone"
           }
         },

@@ -318,8 +318,62 @@ const UCollapsible: Component = {
   },
 };
 
+/** Each `UTabs` mounted: its items' values, the one chosen, and a choice as a person makes it. */
+interface TabsStub {
+  readonly values: string[];
+  readonly value: string;
+  select(value: string): void;
+}
+const tabs: TabsStub[] = [];
+
+/** As Nuxt UI's without content: the items' labels, one chosen. */
+const UTabs: Component = {
+  name: "UTabs",
+  props: { modelValue: [String, Number], items: Array },
+  emits: ["update:modelValue"],
+  setup(
+    props: {
+      modelValue?: string | number;
+      items?: Array<{ label?: string; value?: string }>;
+    },
+    { emit }: SetupContext<["update:modelValue"]>,
+  ) {
+    const stub: TabsStub = {
+      get values() {
+        return (props.items ?? []).map((item) => String(item.value));
+      },
+      get value() {
+        return String(props.modelValue ?? "");
+      },
+      select(value) {
+        emit("update:modelValue", value);
+      },
+    };
+    tabs.push(stub);
+    onUnmounted(() => tabs.splice(tabs.indexOf(stub), 1));
+    return () =>
+      h(
+        "div",
+        null,
+        (props.items ?? []).map((item) => item.label ?? ""),
+      );
+  },
+};
+
+/** As Nuxt UI's: its label, its control, its help. */
+const UFormField: Component = {
+  name: "UFormField",
+  props: { label: String, help: String },
+  setup(props: { label?: string; help?: string }, { slots }: SetupContext) {
+    return () =>
+      h("div", null, [props.label ?? "", slots.default?.(), props.help ?? ""]);
+  },
+};
+
 const STUBS: Record<string, Component> = {
   UButton,
+  UTabs,
+  UFormField,
   UCheckbox,
   USlideover,
   UModal,
@@ -475,6 +529,7 @@ const checkbox = (label: string) =>
 const APPLY_SELECTED = "mapo.ai.magicFill.summary.applySelected";
 
 beforeEach(() => {
+  tabs.splice(0);
   inputs.splice(0);
   buttons.splice(0);
   checkboxes.splice(0);
@@ -1282,6 +1337,123 @@ describe("Magic Fill's panel: Find", () => {
     ).toHaveLength(1);
     expect(checkboxes).toEqual([]);
     expect(textOf(root)).toContain("news.example/autumn");
+  });
+});
+
+describe("Magic Fill's panel and banner: Scrivi", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "excerpt", type: "textarea", label: "Excerpt" },
+  ];
+  const WRITING = { ...STATUS, links: true, write: true };
+  const WRITE = "mapo.ai.magicFill.write.run";
+  const MUSEUM = "https://museum.example/night";
+  const WRITTEN = {
+    task: "write",
+    status: "answered",
+    result: {
+      readable: true,
+      fields: {
+        excerpt: {
+          status: "written",
+          value: "An evening at the museum.",
+          facts: [
+            {
+              fact: "On 2 October.",
+              source: "material",
+              quote: "2 October",
+              verified: true,
+            },
+            {
+              fact: "Opened in 1998.",
+              source: "knowledge",
+              url: "https://wiki.example/museum",
+              verified: false,
+            },
+          ],
+          checks: { unsourced: ["20 euro"] },
+        },
+      },
+      warnings: [],
+    },
+    sources: [{ url: MUSEUM, title: "The night" }],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 1, outputTokens: 1 },
+  };
+
+  async function opened(status: Record<string, unknown>) {
+    gateway(status, {}, { "/_mapo/ai/read/link": { status: "off" } });
+    const form = detail(FIELDS);
+    const root = mountDetail(form);
+    await useMapoAiStatus().refresh();
+    await settle();
+    button("mapo.ai.magicFill.action")?.click();
+    await settle();
+    return { form, root };
+  }
+
+  it("offer the tabs only where status says the gateway writes", async () => {
+    await opened(STATUS);
+    expect(tabs).toEqual([]);
+
+    app?.unmount();
+    await opened(WRITING);
+    expect(tabs[0]?.values).toEqual(["extract", "write"]);
+    expect(tabs[0]?.value).toBe("extract");
+  });
+
+  it("show the request, the fields to write, ticked as they start, and the record, without Extract's instructions", async () => {
+    const { form, root } = await opened(WRITING);
+
+    tabs[0]?.select("write");
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.request");
+    expect(checkbox("Title")?.checked).toBe(false);
+    expect(checkbox("Excerpt")?.checked).toBe(true);
+    expect(checkbox("mapo.ai.magicFill.write.record")?.checked).toBe(true);
+    expect(
+      collapsibles.some(
+        (one) => one.label === "mapo.ai.magicFill.instructions",
+      ),
+    ).toBe(false);
+    // Scrivi waits for a request, never for a source.
+    expect(button(WRITE)?.disabled).toBe(true);
+    useMapoAiMagicFill(form).write.request.value = "A summary for families.";
+    await settle();
+    expect(button(WRITE)?.disabled).toBe(false);
+  });
+
+  it("list each text written with its facts, their sources and the checks, and the search's pages to add as links", async () => {
+    const { form, root } = await opened(WRITING);
+    tabs[0]?.select("write");
+    useMapoAiMagicFill(form).write.request.value = "A summary.";
+    await settle();
+    runs.push(WRITTEN);
+
+    button(WRITE)?.click();
+    await settle();
+    await settle();
+
+    const text = textOf(root);
+    expect(text).toContain("mapo.ai.magicFill.summary.writtenTitle");
+    expect(text).toContain("mapo.ai.magicFill.write.facts.material");
+    expect(text).toContain("mapo.ai.magicFill.write.facts.knowledge");
+    expect(text).toContain("mapo.ai.fill.written.unsourced");
+    expect(button("wiki.example/museum")).toBeDefined();
+    expect(button("The night")).toBeDefined();
+    expect(checkbox("Excerpt")?.checked).toBe(true);
+
+    button("mapo.ai.magicFill.write.addSources")?.click();
+    await settle();
+    expect(textOf(root)).not.toContain("mapo.ai.magicFill.write.sources");
+    expect(button("The night")).toBeUndefined();
+    expect(useMapoAiMagicFill(form).links.value[0]?.url).toBe(MUSEUM);
+
+    button(APPLY_SELECTED)?.click();
+    await settle();
+    expect(form.model.value.excerpt).toBe("An evening at the museum.");
   });
 });
 

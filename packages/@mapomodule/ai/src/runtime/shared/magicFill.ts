@@ -31,6 +31,7 @@ import type {
   MapoAiFillEntry,
   MapoAiFillInput,
   MapoAiFillReview,
+  MapoAiWrittenMeta,
 } from "./fill";
 import {
   MAPO_AI_GATEWAY_PATH,
@@ -441,7 +442,7 @@ export function readMapoAiRunPreview(
 ): MapoAiRunPreviewResponse | undefined {
   if (!isRecord(value)) return undefined;
   const { task, prompt, instructions } = value;
-  const isTask = task === "fill" || task === "extract";
+  const isTask = task === "fill" || task === "extract" || task === "write";
   const provider = isRecord(value.provider) ? value.provider : {};
   const id = textOf(provider.id);
   const model = textOf(provider.model);
@@ -665,6 +666,12 @@ export interface MapoAiToConfirm {
    * The preview says so.
    */
   held?: number;
+  /**
+   * For a text the AI wrote (Scrivi): its facts, each with its source, and
+   * what the code's checks found. No quote proves a text written, so it is
+   * never `not-proven`: its facts say where each comes from.
+   */
+  written?: MapoAiWrittenMeta;
 }
 
 /** What became of the answers of a session, as the operator reads it. */
@@ -693,6 +700,12 @@ export interface MapoAiFillSummary {
    * their fields, listed apart until the operator applies one.
    */
   unproven: MapoAiToConfirm[];
+  /**
+   * Texts the AI wrote (Scrivi) for empty fields, each with its facts and
+   * checks (`written`). A text that would replace one waits in
+   * `toReplace`, with the same notes.
+   */
+  written: MapoAiToConfirm[];
   /** Values a field already held as its own: nothing to write, nor to review. */
   unchanged: number;
   /** Values the operator sets by hand: related records, fields that convert their values. */
@@ -712,8 +725,9 @@ export interface MapoAiFillSummary {
  * changed value is theirs. Only a value the AI gave counts as changed: a
  * discarded one the operator then wrote over stays discarded. A value that
  * waits goes to one group of the preview: `toReplace` when the field holds
- * a value it would replace (never a list of items), else `unproven` when
- * the AI quoted nothing for it, else `toFill`. With `evidence: false`, the
+ * a value it would replace (never a list of items), else `written` for a
+ * text the AI wrote, else `unproven` when the AI quoted nothing for it,
+ * else `toFill`. With `evidence: false`, the
  * page asked for no quotes: no value is `unproven`. A list of related
  * records names in `adds` the records it would add (`recordsToAdd()` of
  * `useMapoAiFill()`), and counts in `held` those its field holds already
@@ -737,6 +751,7 @@ export function summarizeMapoAiFill(
     toFill: [],
     toReplace: [],
     unproven: [],
+    written: [],
     unchanged: 0,
     manual: 0,
     discarded: 0,
@@ -767,12 +782,13 @@ export function summarizeMapoAiFill(
       const isToPick = own.some(
         (one) => effectiveMatch(one).status !== "found" && !one.ignored,
       );
+      const isWritten = field.written !== undefined;
       const waiting: MapoAiToConfirm = {
         key: field.key,
         path: field.path,
         value: proposalOf(outcome, relations) ?? outcome.value,
         reasons: [
-          ...(outcome.verified ? [] : ["not-proven" as const]),
+          ...(outcome.verified || isWritten ? [] : ["not-proven" as const]),
           ...(field.replaces ? ["replaces" as const] : []),
           ...(field.shown ? [] : ["hidden" as const]),
           ...(isRenamed ? ["renamed" as const] : []),
@@ -799,6 +815,7 @@ export function summarizeMapoAiFill(
         ...(isRecordList(outcome) && field.adds ? { adds: field.adds } : {}),
         ...(isRecordList(outcome) && field.held ? { held: field.held } : {}),
         ...(holdsMapoAiMedia(outcome) ? { media: true as const } : {}),
+        ...(field.written ? { written: field.written } : {}),
       };
       // Without quotes asked, a value without any is no proposal without
       // proof: it waits to fill, as any value no quote proves.
@@ -807,6 +824,7 @@ export function summarizeMapoAiFill(
         !holdsMapoAiMedia(outcome) &&
         isUnprovenValue(outcome);
       if (field.replaces) summary.toReplace.push(waiting);
+      else if (isWritten) summary.written.push(waiting);
       else if (isUnproven) summary.unproven.push(waiting);
       else summary.toFill.push(waiting);
     }
@@ -816,14 +834,16 @@ export function summarizeMapoAiFill(
 
 /**
  * The paths of the values the preview ticks as it lists them: those for
- * empty fields the form shows, which take no value away. A value that
- * would replace one, or that the AI quoted nothing for, waits for the
- * operator's own tick, and so does a related record found under another
- * name; a field the form hides is never ticked, nor written.
+ * empty fields the form shows, which take no value away, texts written
+ * included. A value that would replace one, or that the AI quoted nothing
+ * for, waits for the operator's own tick, and so does a related record
+ * found under another name and a text written longer than its field
+ * takes; a field the form hides is never ticked, nor written.
  */
 export function mapoAiPreselected(summary: MapoAiFillSummary): string[] {
-  return summary.toFill
+  return [...summary.toFill, ...summary.written]
     .filter((item) => !item.media)
+    .filter((item) => !item.written?.checks.tooLong)
     .filter((item) => !item.reasons.includes("hidden"))
     .filter((item) => !item.reasons.includes("renamed"))
     .filter((item) => !item.list || mapoAiPreselectedItems(item).length > 0)

@@ -134,6 +134,12 @@ interface MapoAiMagicFillPageOptions {
    * app leaves it off.
    */
   search?: boolean;
+  /**
+   * Scrivi, the texts written from the operator's request: \`false\`
+   * turns it off on this page. Nothing turns it on where the app or the
+   * admins leave it off.
+   */
+  write?: boolean;
 }
 declare module "#app" {
   interface PageMeta {

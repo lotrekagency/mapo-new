@@ -148,7 +148,10 @@ export type {
   MapoAiFillEntry,
   MapoAiFillResponse,
   MapoAiFillReview,
+  MapoAiWrittenMeta,
+  MapoAiWrittenResponse,
 } from "./runtime/shared/fill";
+export type { MapoAiWriteCall, MapoAiWriteInput } from "./runtime/shared/write";
 export type {
   MapoAiReadDependencies,
   MapoAiReadOptions,
@@ -186,6 +189,10 @@ export type {
   MapoAiMagicFillPhase,
   MapoAiMagicFillPreview,
   MapoAiMagicFillProblem,
+  MapoAiMagicFillMode,
+  MapoAiMagicFillWrite,
+  MapoAiMagicFillWriteField,
+  MapoAiMagicFillWriteProblem,
 } from "./runtime/composables/useMapoAiMagicFill";
 export type {
   MapoAiFill,
@@ -193,6 +200,7 @@ export type {
   MapoAiFillCall,
   MapoAiFillError,
   MapoAiFillField,
+  MapoAiFillFormField,
   MapoAiFillMedia,
   MapoAiFillMediaOptions,
   MapoAiFillMediumResolved,

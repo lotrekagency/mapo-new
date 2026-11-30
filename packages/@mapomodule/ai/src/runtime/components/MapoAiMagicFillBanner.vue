@@ -6,8 +6,10 @@
  * the form, what the operator kept or changed, what the record already
  * held, what to set by hand, what the gateway discarded and what the AI
  * did not find, with Undo all. Below it, the preview of the values that
- * wait: to fill, to replace (before and after), without proof, each with
- * a tick, and Apply for the ticked ones. A value that names media of the
+ * wait: to fill, written by Scrivi (each fact with its source, and what
+ * the checks found), to replace (before and after), without proof, each
+ * with a tick, and Apply for the ticked ones; the pages Scrivi's search
+ * returned, with "Add to links". A value that names media of the
  * source shows each with its thumbnail and what became of it (looked for
  * in the library, fetched and checked, refused); a list of media ticks
  * each one; the folder of the uploads is above, with the uploads under
@@ -28,6 +30,9 @@ import type {
 } from "../composables/magicFillMedia";
 import type { MapoAiMediaKind } from "../shared/media";
 import { mapoAiQuotePlace, mapoAiValueText } from "../shared/fill";
+import { mapoAiPageName } from "../shared/search";
+import { mapoAiWriteCheckLines } from "../shared/write";
+import type { AiWrittenFact } from "../shared/sanitize";
 import { effectiveMatch, isExactMatch } from "../shared/relations";
 import type {
   MapoAiProposedItem,
@@ -128,7 +133,7 @@ const isNothingNew = computed(() => {
 });
 /** A group of the preview, and the reasons its title already says. */
 interface PreviewGroup {
-  key: "toFill" | "toReplace" | "unproven";
+  key: "toFill" | "written" | "toReplace" | "unproven";
   items: MapoAiToConfirm[];
   said: MapoAiWaitReason[];
 }
@@ -139,6 +144,7 @@ const groups = computed<PreviewGroup[]>(() => {
   if (!found) return [];
   const all: PreviewGroup[] = [
     { key: "toFill", items: found.toFill, said: [] },
+    { key: "written", items: found.written, said: [] },
     { key: "toReplace", items: found.toReplace, said: ["replaces"] },
     { key: "unproven", items: found.unproven, said: ["not-proven"] },
   ];
@@ -148,7 +154,10 @@ const counts = computed(() => {
   const found = summary.value;
   if (!found) return [];
   const waiting =
-    found.toFill.length + found.toReplace.length + found.unproven.length;
+    found.toFill.length +
+    found.written.length +
+    found.toReplace.length +
+    found.unproven.length;
   return [
     { key: "applied", n: found.applied },
     { key: "kept", n: found.kept },
@@ -335,6 +344,42 @@ function canTick(item: MapoAiToConfirm): boolean {
   const isOneMedium = shape === "one" || shape === "enhanced";
   const hasNoMedium = isOneMedium && !mediaOfItem(item).some(canUseMedium);
   return canApply(item) && !hasNothingToAdd && !hasNoMedium;
+}
+
+// ─── Texts written (Scrivi) ─────────────────────────────────────────────────
+
+const writeSources = magic.write.sources;
+
+/** A fact of a text written, with its source, as the preview says it. */
+function factText(fact: AiWrittenFact): string {
+  const words = mapoAiValueText(fact.fact, 160);
+  if (fact.source === "material") {
+    if (!fact.verified) {
+      return t("mapo.ai.magicFill.write.facts.materialNotFound", {
+        fact: words,
+      });
+    }
+    const where = mapoAiQuotePlace(fact.at, t);
+    return where
+      ? t("mapo.ai.magicFill.write.facts.materialIn", { fact: words, where })
+      : t("mapo.ai.magicFill.write.facts.material", { fact: words });
+  }
+  if (fact.source === "search") {
+    return fact.verified
+      ? t("mapo.ai.magicFill.write.facts.search", { fact: words })
+      : t("mapo.ai.magicFill.write.facts.searchNotFound", { fact: words });
+  }
+  return t("mapo.ai.magicFill.write.facts.knowledge", { fact: words });
+}
+
+/** What the checks found in a text written, one line each. */
+function checkLines(item: MapoAiToConfirm): string[] {
+  return item.written ? mapoAiWriteCheckLines(item.written.checks, t) : [];
+}
+
+/** A page's host and path, as a fact's link and the search's sources name it. */
+function pageName(url: string): string {
+  return mapoAiPageName(url);
 }
 
 /** A tick of a value's checkbox: for a list, every item it may add. */
@@ -574,6 +619,34 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
           {{ t(`mapo.ai.magicFill.summary.${count.key}`, { n: count.n }) }}
         </li>
       </ul>
+      <!-- The pages Scrivi's search returned: the operator may read them
+           as links for the next call. -->
+      <div
+        v-if="writeSources.length"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+      >
+        <span class="text-muted">{{
+          t("mapo.ai.magicFill.write.sources")
+        }}</span>
+        <UButton
+          v-for="page in writeSources"
+          :key="page.url"
+          :to="page.url"
+          target="_blank"
+          size="xs"
+          color="neutral"
+          variant="link"
+          class="max-w-60 truncate p-0"
+          :label="page.title ?? pageName(page.url)"
+        />
+        <UButton
+          size="xs"
+          variant="link"
+          icon="i-lucide-link"
+          :label="t('mapo.ai.magicFill.write.addSources')"
+          @click="magic.write.addSources()"
+        />
+      </div>
       <!-- The preview: the values that wait, by group, each with a tick.
            Apply writes the ticked ones; the others keep waiting. -->
       <div v-if="groups.length" class="space-y-3 border-t border-default pt-3">
@@ -644,6 +717,56 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                   </span>
                 </template>
               </UCheckbox>
+              <!-- A text written: each fact with its source, then what the
+                   checks found. -->
+              <ul
+                v-if="item.written?.facts.length"
+                class="mt-1 space-y-0.5 ps-6 text-xs"
+                :aria-label="t('mapo.ai.magicFill.write.factsLabel')"
+              >
+                <li
+                  v-for="(fact, at) in item.written.facts"
+                  :key="at"
+                  class="flex items-start gap-1.5"
+                >
+                  <UIcon
+                    :name="fact.verified ? 'i-lucide-check' : 'i-lucide-info'"
+                    class="mt-0.5 size-3.5 shrink-0"
+                    :class="fact.verified ? 'text-success' : 'text-muted'"
+                    aria-hidden="true"
+                  />
+                  <span class="min-w-0 break-words">
+                    {{ factText(fact) }}
+                    <UButton
+                      v-if="fact.url"
+                      :to="fact.url"
+                      target="_blank"
+                      size="xs"
+                      color="neutral"
+                      variant="link"
+                      class="p-0 align-baseline"
+                      :label="pageName(fact.url)"
+                    />
+                  </span>
+                </li>
+              </ul>
+              <ul
+                v-if="checkLines(item).length"
+                class="mt-1 space-y-0.5 ps-6 text-xs text-warning"
+              >
+                <li
+                  v-for="line in checkLines(item)"
+                  :key="line"
+                  class="flex items-start gap-1.5"
+                >
+                  <UIcon
+                    name="i-lucide-triangle-alert"
+                    class="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span class="min-w-0 break-words">{{ line }}</span>
+                </li>
+              </ul>
               <!-- The media a value names, each with its thumbnail and what
                    became of it; those of a list of media each with a tick. -->
               <ul v-if="mediaOfItem(item).length" class="mt-1 space-y-1 ps-6">

@@ -3,8 +3,9 @@
  * "What I send to the AI", in Magic Fill's panel: what a call would send
  * now, as the gateway composes it with `run/preview`, which calls no
  * provider. The model; the rules and instructions the model reads (Mapo's,
- * the app's, the admins', the record); the operator's instructions; the
- * source, by part and length; the fields the AI may fill and those kept
+ * the app's, the admins', the record); the operator's instructions, or
+ * Scrivi's request; the source, by part and length; the fields the AI may
+ * fill, or write, and those kept
  * away from it, with why. Never a key. Asked when it is shown with nothing
  * current to show, and again on request: a change to the panel marks it
  * stale and asks nothing by itself, so opening it again or typing spends
@@ -119,7 +120,11 @@ function reasonText(reason: string): string {
       </div>
       <div v-if="answer.operator">
         <dt class="font-medium">
-          {{ t("mapo.ai.magicFill.preview.operator") }}
+          {{
+            answer.task === "write"
+              ? t("mapo.ai.magicFill.preview.request")
+              : t("mapo.ai.magicFill.preview.operator")
+          }}
         </dt>
         <dd>
           <pre
@@ -147,7 +152,11 @@ function reasonText(reason: string): string {
       <template v-for="(entity, index) in answer.entities" :key="index">
         <div>
           <dt class="font-medium">
-            {{ t("mapo.ai.magicFill.preview.fields") }}
+            {{
+              answer.task === "write"
+                ? t("mapo.ai.magicFill.preview.fieldsToWrite")
+                : t("mapo.ai.magicFill.preview.fields")
+            }}
           </dt>
           <dd>
             {{

@@ -343,6 +343,14 @@
           "step": "{value} non è tra i valori che il campo accetta.",
           "pattern": "“{value}” non ha il formato che il campo chiede.",
           "too-many-values": "L'AI propone più valori di quanti il campo ne accetti."
+        },
+        "written": {
+          "lead": "Scritto dall'AI. Fatti: {n}, verificati da una fonte: {verified}.",
+          "unsourced": "Numeri o link che nessuna fonte dà: {items}.",
+          "tooLong": "Ha {chars} caratteri: il campo ne accetta {max}.",
+          "placeholders": "Segnaposto da completare: {items}.",
+          "copied": "{words} parole di fila copiate da {part}.",
+          "material": "il materiale"
         }
       },
       "errors": {
@@ -367,7 +375,8 @@
         "timeout": "L'AI ci ha messo troppo a rispondere.",
         "network": "Il server non si raggiunge.",
         "badAnswer": "La risposta del server non si è potuta leggere.",
-        "failed": "L'AI non è riuscita a compilare il form."
+        "failed": "L'AI non è riuscita a compilare il form.",
+        "writeOff": "Qui la scrittura dei testi è spenta."
       },
       "magicFill": {
         "action": "Compila con AI",
@@ -481,7 +490,9 @@
             "conflict": "form e backend non concordano",
             "too-deep": "annidato troppo in profondità"
           },
-          "media": "Media della sorgente"
+          "media": "Media della sorgente",
+          "request": "La tua richiesta",
+          "fieldsToWrite": "Campi da scrivere"
         },
         "model": "Provider e modello",
         "sentTo": "Quello che invii va a {provider}.",
@@ -496,7 +507,10 @@
           "too-long": "Testo e file hanno {chars} caratteri: l'AI ne accetta {max}.",
           "too-many-parts": "Troppe parti: l'AI ne accetta {max}.",
           "instructions-too-long": "Le istruzioni hanno {chars} caratteri: l'AI ne accetta {max}.",
-          "no-instructions": "Questa app non accetta istruzioni: cancellale."
+          "no-instructions": "Questa app non accetta istruzioni: cancellale.",
+          "no-request": "Scrivi cosa deve scrivere l'AI.",
+          "no-fields": "Spunta un campo da scrivere.",
+          "request-too-long": "La richiesta ha {chars} caratteri: l'AI ne accetta {max}."
         },
         "phases": {
           "describing": "Leggo cosa contiene il record…",
@@ -544,7 +558,9 @@
           "undoAll": "Annulla tutto",
           "again": "Compila con AI",
           "refused": "L'AI ha rifiutato: {refusal}",
-          "unreadable": "La risposta dell'AI non si è potuta leggere: non è stato compilato nulla."
+          "unreadable": "La risposta dell'AI non si è potuta leggere: non è stato compilato nulla.",
+          "writtenTitle": "Scritti dall'AI",
+          "writtenHint": "Testi per campi vuoti: leggi ciascuno con i suoi fatti e le loro fonti, poi applica quelli spuntati."
         },
         "media": {
           "kinds": {
@@ -607,6 +623,36 @@
             "remove": "Elimina {n}",
             "ok": "Ok",
             "failed": "{n} non eliminati"
+          }
+        },
+        "write": {
+          "tab": "Scrivi",
+          "intro": "L'AI scrive i testi che spunti dalla tua richiesta, dai valori del record e dal materiale. Ogni testo ti aspetta, ogni fatto con la sua fonte.",
+          "request": "Cosa deve scrivere l'AI?",
+          "requestPlaceholder": "Un articolo di tre paragrafi sulla serata, per famiglie, con un tono semplice. Il sommario in due righe.",
+          "fields": "Campi da scrivere",
+          "noFields": "Questo record non ha testi né campi media che l'AI possa scrivere.",
+          "empty": "vuoto",
+          "holds": "contiene “{value}”: il testo scritto prende il suo posto",
+          "holdsValue": "ha un valore: il testo scritto prende il suo posto",
+          "upTo": "fino a {max} caratteri",
+          "mediaEmpty": "vuoto: un medium del materiale, o le parole per cercarlo nella libreria",
+          "mediaHolds": "ha un medium: quello trovato prende il suo posto",
+          "material": "Materiale",
+          "record": "I valori del record",
+          "recordHint": "I valori dei campi che l'AI può vedere vanno come materiale, quelli segreti esclusi.",
+          "searches": "Il modello cerca anche sul web mentre scrive: le pagine che la ricerca restituisce sono elencate con i testi.",
+          "run": "Scrivi",
+          "sources": "Pagine della ricerca:",
+          "addSources": "Aggiungi ai link",
+          "factsLabel": "I fatti e le loro fonti",
+          "facts": {
+            "material": "“{fact}”, dal materiale",
+            "materialIn": "“{fact}”, dal materiale, in {where}",
+            "materialNotFound": "“{fact}”: la citazione non è nel materiale, controllalo",
+            "search": "“{fact}”, da una pagina della ricerca",
+            "searchNotFound": "“{fact}”: da una pagina che la ricerca non ha restituito, controllalo",
+            "knowledge": "“{fact}”: da quello che il modello sa, controllalo"
           }
         }
       },
@@ -812,6 +858,12 @@
             "app": "Come l'app: {value}",
             "all": "accesa in ogni Compila con AI",
             "pages": "accesa nelle pagine che la chiedono",
+            "off": "Spenta per tutti"
+          },
+          "write": {
+            "title": "Scrittura dei testi",
+            "help": "Scrivi in Compila con AI: il modello scrive i testi di un record dalla richiesta dell'operatore, dai valori del record e dal materiale, ogni fatto con la sua fonte. La accende l'app; voi potete spegnerla per tutti.",
+            "app": "Come l'app: accesa",
             "off": "Spenta per tutti"
           }
         },

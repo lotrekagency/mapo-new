@@ -126,6 +126,16 @@ export function mapoAiSearchRequest<T>(
   return request;
 }
 
+/**
+ * The plain values of a form's record, as `search` and `write` send them:
+ * texts cut, numbers, booleans, objects of them; a list stays out. Not
+ * public: `write.ts` sends the record this way too.
+ */
+export function mapoAiPlainRecord(value: unknown): Record<string, unknown> {
+  const plain = plainRecord(value, 0);
+  return isRecord(plain) ? plain : {};
+}
+
 /** The plain values of a form's record, as {@link mapoAiSearchRequest} sends them. */
 function plainRecord(value: unknown, depth: number): unknown {
   if (typeof value === "string") return value.slice(0, MAX_RECORD_TEXT);
@@ -217,6 +227,17 @@ export function mapoAiPageName(url: string): string {
   } catch {
     return url.slice(0, 200);
   }
+}
+
+/**
+ * A page a search returned, read as outside data: a web address, its
+ * texts cut; `undefined` when it is none. Not public: the answer of
+ * `write` lists its pages this way too.
+ */
+export function readMapoAiSearchPage(
+  value: unknown,
+): MapoAiSearchPage | undefined {
+  return pageOf(value);
 }
 
 function pageOf(value: unknown): MapoAiSearchPage | undefined {

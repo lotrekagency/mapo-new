@@ -25,6 +25,7 @@ import {
 } from "../runtime/shared/magicFill";
 import type {
   MapoAiFillSummary,
+  MapoAiToConfirm,
   MapoAiWaitReason,
 } from "../runtime/shared/magicFill";
 import type { AiFieldOutcome } from "../runtime/shared/sanitize";
@@ -426,6 +427,47 @@ describe("summarizeMapoAiFill", () => {
     quotes: quoted ? [{ quote: value, where: "", found: verified }] : [],
   });
 
+  it("lists a text written for an empty field apart, with its facts and checks, and one that would replace a value among the replacements", () => {
+    const meta = {
+      facts: [
+        { fact: "On 2 October.", source: "material" as const, verified: true },
+      ],
+      checks: { unsourced: ["20 euro"] },
+    };
+    const text = (value: string) => filled(value, false, false);
+
+    const summary = summarizeMapoAiFill([
+      entry("excerpt", "confirm", text("A summary."), { written: meta }),
+      entry("title", "confirm", text("The night"), {
+        written: { facts: [], checks: {} },
+        replaces: true,
+        current: "Night",
+      }),
+    ]);
+
+    expect(summary.written).toEqual([
+      {
+        key: "excerpt",
+        path: "excerpt",
+        value: "A summary.",
+        reasons: [],
+        written: meta,
+      },
+    ]);
+    // No quote proves a text written: its facts say where it comes from.
+    expect(summary.unproven).toEqual([]);
+    expect(summary.toReplace).toEqual([
+      {
+        key: "title",
+        path: "title",
+        value: "The night",
+        reasons: ["replaces"],
+        current: "Night",
+        written: { facts: [], checks: {} },
+      },
+    ]);
+  });
+
   it("counts what went in, what waits, what to set by hand, what was discarded and what was not found", () => {
     const summary = summarizeMapoAiFill([
       entry("title", "apply", filled("About us", true), { applied: true }),
@@ -470,6 +512,7 @@ describe("summarizeMapoAiFill", () => {
         },
       ],
       unproven: [],
+      written: [],
       unchanged: 0,
       manual: 1,
       discarded: 1,
@@ -610,6 +653,7 @@ describe("summarizeMapoAiFill", () => {
       toFill: [],
       toReplace: [],
       unproven: [],
+      written: [],
     });
   });
 
@@ -639,6 +683,7 @@ describe("summarizeMapoAiFill", () => {
       toFill: [],
       toReplace: [],
       unproven: [],
+      written: [],
     });
   });
 
@@ -739,6 +784,7 @@ describe("mapoAiPreselectedItems", () => {
       toFill: [list(verified)],
       toReplace: [],
       unproven: [],
+      written: [],
       unchanged: 0,
       manual: 0,
       discarded: 0,
@@ -770,6 +816,7 @@ describe("mapoAiPreselected", () => {
       ],
       toReplace: [value("title", ["replaces"])],
       unproven: [value("slug", ["not-proven"])],
+      written: [],
       unchanged: 0,
       manual: 0,
       discarded: 0,
@@ -777,6 +824,38 @@ describe("mapoAiPreselected", () => {
     };
 
     expect(mapoAiPreselected(summary)).toEqual(["summary", "excerpt"]);
+  });
+
+  it("ticks the texts written for empty fields the form shows, but one longer than its field takes", () => {
+    const text = (path: string, extra: Partial<MapoAiToConfirm> = {}) => ({
+      key: path,
+      path,
+      value: path,
+      reasons: [] as MapoAiWaitReason[],
+      written: { facts: [], checks: {} },
+      ...extra,
+    });
+    const summary: MapoAiFillSummary = {
+      applied: 0,
+      kept: 0,
+      edited: 0,
+      toFill: [],
+      toReplace: [text("title", { reasons: ["replaces"] })],
+      unproven: [],
+      written: [
+        text("excerpt"),
+        text("notes", { reasons: ["hidden"] }),
+        text("summary", {
+          written: { facts: [], checks: { tooLong: { chars: 68, max: 60 } } },
+        }),
+      ],
+      unchanged: 0,
+      manual: 0,
+      discarded: 0,
+      notFound: 0,
+    };
+
+    expect(mapoAiPreselected(summary)).toEqual(["excerpt"]);
   });
 });
 

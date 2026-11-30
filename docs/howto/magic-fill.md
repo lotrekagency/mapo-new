@@ -5,7 +5,7 @@ Goal: let operators fill a record of a detail page from a text or from files wit
 Time: about ten minutes with the mock, which answers without a key or a cost.
 
 ::: tip What you get
-On every `MapoDetail`, a **Fill with AI** button and a banner above the form. The AI reads the source and fills the empty fields of the record. A value goes in by itself only when a quote of the source proves it and its field is empty; every other value waits for the operator, marked on its field and listed in the banner. Nothing is saved until the operator saves.
+On every `MapoDetail`, a **Fill with AI** button and a banner above the form. The AI reads the source and fills the empty fields of the record. A value goes in by itself only when a quote of the source proves it and its field is empty; every other value waits for the operator, marked on its field and listed in the banner. With **Write**, the AI writes the texts the operator asks for, each fact with its source, and every text waits for them. Nothing is saved until the operator saves.
 :::
 
 Magic Fill is part of `@mapomodule/ai`, which is experimental. The gateway, the providers, the keys and the AI settings it relies on are described in [AI-assisted entry](/modules/ai).
@@ -55,6 +55,19 @@ The panel slides in from the right, and closing it neither stops nor loses a cal
 
 Extract reads the record's description first (the detail's `OPTIONS`), then asks the model; the panel closes when the answer arrives. The banner shows the time it takes, and after twenty seconds says that a model can take minutes. Cancel closes the request, and the gateway stops the provider's call. Errors and refusals show in the banner, and an error in the panel too, which stays open.
 
+### Write texts
+
+Where the app lets the AI write ([Write a record's texts](/modules/ai#write-a-records-texts)), the panel has two tabs at the top: **Extract**, the panel above, and **Write**, where the AI writes the texts of the record in its own words. Write keeps the same material, Find first, then the text, the files and the pages, and adds:
+
+- **What should the AI write?**: the request, required, such as "three short paragraphs for families; the summary in two lines". It goes to the model as the operator's instructions, which stay Extract's.
+- **Fields to write**: the texts of one value (a line, a long text, rich text) and the media fields the form shows, each with what it holds and its limit; never a field with `ai: { write: false }`. The empty long texts and the empty media fields are ticked from the start; a short text, or a field that holds a value, waits for the operator's tick, since what the AI writes would take its place.
+- **The record's values**, ticked: the values of the fields the AI may see go as material, the secret ones left out. "What I send to the AI" lists them as the part "Record".
+- Where Find is offered, the model also searches the web as it writes.
+
+Write, at the bottom, is off until the request is written and a field ticked; the material may be empty. The answer joins the session as an extraction's does: each text waits in the banner's **Written by the AI**, ticked when its field is empty, with its facts one by one and where each comes from (the material, and where in it; a page of the search; what the model knows, with the address it names), and what the checks found: numbers or links no source gives, a text longer than its field takes (left unticked, to shorten), placeholders, passages copied from the material. The pages the search returned are listed with **Add to links**, which reads them as links, so a second Write quotes them. On its field, the mark says that the AI wrote the text and how many of its facts a source verifies. Apply, Restore, Undo all and the draft work as for any value.
+
+No check proves a sentence true: read each text before you apply it. Mapo does not mark in the record that the AI wrote a text; an app that must tell its readers keeps it in a field of its own.
+
 ### Review the values
 
 After an answer, each field the AI gave a value for carries a mark next to its label. The mark opens a popover with the value, the words of the source that prove it (two at most, each with where Mapo found them: the file or the web page, and the page of a PDF) and what the operator can do:
@@ -77,9 +90,10 @@ Keep makes a value the operator's, and so does a change in its field: its mark g
 
 ### The preview
 
-Below the summary, the banner lists the values that wait for the operator, in three groups, each value with a tick:
+Below the summary, the banner lists the values that wait for the operator, in groups, each value with a tick:
 
 - **To fill**: values for empty fields that a quote of the source does not prove, or for a field the form hides. Ticked from the start, but a hidden field cannot be ticked: the operator would not see its value go in. A related record shows by its name; one found under another name than the AI's waits unticked, with both names ([Related records](/modules/ai#related-records)), and the records still to pick are named too.
+- **Written by the AI**: the texts Write wrote for empty fields, each with its facts and their sources and what the checks found ([Write texts](#write-texts)). Ticked from the start, but one longer than its field takes.
 - **To replace**: values that would take the place of what their field holds, shown before and after, with the words of the source that prove them or a note that none does. Never ticked from the start: a value of the record changes only when the operator ticks it. A value that goes into every language, as a `synci18n` field's, shows before it each other language's value it would replace.
 - **Proposals without proof**: values the AI gave for empty fields without quoting the source at all, which mark no field. Never ticked from the start.
 
@@ -143,6 +157,8 @@ const fields: FieldDescriptor<Article>[] = [
 | A page         | `definePageMeta({ magicFill: false })`                                 |
 | A `MapoDetail` | The `extensions` prop, listing the keys it shows: not Magic Fill's two |
 
+Write is on wherever Magic Fill is: `write: false` in `mapo.ai` turns it off in the whole app, `definePageMeta({ magicFill: { write: false } })` on a page, and the AI's admins can turn it off for everyone from the AI settings. An app that takes no instructions from the operator (`limits.maxInstructionsChars: 0`) has no Write either.
+
 Find is off unless the app turns it on: `search: true` in `mapo.ai` offers it in every panel, and a page leaves it out with `definePageMeta({ magicFill: { search: false } })`; `search: "pages"` offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`: the meta says where the panel offers Find, and is no gate, since the gateway answers a search from any page. The AI's admins can turn it off for everyone from the AI settings, and links off turn it off too.
 
 Links have a switch of their own: `readers: { link: false }` in `mapo.ai`, or `NUXT_MAPO_AI_READERS_LINK=false` in the server's environment, and the panel shows no field for them ([Turn links off](/modules/ai#turn-links-off)). So do the media: `readers: { media: false }`, and Magic Fill proposes none ([Turn the media off](/modules/ai#turn-the-media-off)).
@@ -181,6 +197,7 @@ The banner says what happened in words the operator can act on, from the `mapo.a
 | The web search is off here                                      | The app or the admins turned the search off since the page asked                | Ask an administrator                                  |
 | This model does not search the web                              | The chosen model has no web search                                              | Choose another one                                    |
 | Nothing to search for                                           | No words to search for, no value of the record Find tells, no instructions      | Write what to search for, or the title                |
+| Writing texts is off here                                       | The app or the admins turned Write off since the page asked                     | Use Extract, or ask an administrator                  |
 
 When the gateway refuses because of a key or a model, Magic Fill asks again what the user may call, so the panel offers the models they have now. A file that cannot be read says why on its own line in the panel: a format the gateway does not read, a file larger than the server takes, or a text longer than the AI takes; for a PDF, a scan without text, a password, too many pages or a reading that took too long. A PDF read in part says how many pages without text it left out.
 
@@ -203,6 +220,6 @@ When the gateway refuses because of a key or a model, Magic Fill asks again what
 
 ## 8. Customize it
 
-The components are registered by name, so an app replaces one with a file of the same name in `app/mapooverride/` ([MapoOverride](/uikit/mapoverride)): `MapoAiMagicFillAction`, `MapoAiMagicFillBanner`, `MapoAiMagicFillPanel`, `MapoAiMagicFillPreview` and `MapoAiMagicFillCleanup` (the dialog that offers the session's media for deletion), each with the prop `detail`, the detail's context; the button and the banner also take `library`, the media library the plugin builds. A part of your own says which part it is with `useMapoAiMagicFill(detail, { part: "action" })` (or `banner`, `panel`), so the others know it is there: beside a button of your own that says so, the banner shows no button of its own. Their state is `useMapoAiMagicFill(detail)`, auto-imported: one state per detail, which the parts share, with the source, the files, the instructions, the model, where the call is, `extract()`, `cancel()`, `undoAll()`, `loadPreview()`, `nextToCheck()`, the summary, the media (`media`) and Find (`search`: `offered`, `query`, `site`, `state`, `answer`, `ticked`, `previews`, `find()`, `tick()`, `preview()`, `addTicked()`). `useMapoAiStatus()` gives what `status` answers, read once per app and asked again on every detail page. Labels come from the `mapo.ai.magicFill.*` messages of `@mapomodule/i18n`, in English and Italian.
+The components are registered by name, so an app replaces one with a file of the same name in `app/mapooverride/` ([MapoOverride](/uikit/mapoverride)): `MapoAiMagicFillAction`, `MapoAiMagicFillBanner`, `MapoAiMagicFillPanel`, `MapoAiMagicFillPreview` and `MapoAiMagicFillCleanup` (the dialog that offers the session's media for deletion), each with the prop `detail`, the detail's context; the button and the banner also take `library`, the media library the plugin builds. A part of your own says which part it is with `useMapoAiMagicFill(detail, { part: "action" })` (or `banner`, `panel`), so the others know it is there: beside a button of your own that says so, the banner shows no button of its own. Their state is `useMapoAiMagicFill(detail)`, auto-imported: one state per detail, which the parts share, with the source, the files, the instructions, the model, where the call is, `extract()`, `cancel()`, `undoAll()`, `loadPreview()`, `nextToCheck()`, the summary, the media (`media`), Find (`search`: `offered`, `query`, `site`, `state`, `answer`, `ticked`, `previews`, `find()`, `tick()`, `preview()`, `addTicked()`), the panel's tab (`mode`: `extract` or `write`) and Write (`write`: `offered`, `request`, `fields`, `isTicked()`, `tick()`, `ticked`, `record`, `problems`, `searches`, `sources`, `addSources()`, `write()`). `useMapoAiStatus()` gives what `status` answers, read once per app and asked again on every detail page. Labels come from the `mapo.ai.magicFill.*` messages of `@mapomodule/i18n`, in English and Italian.
 
 Underneath, Magic Fill runs [`useMapoAiFill()`](/modules/ai#fill-a-detail-form), which a detail extension of your own can use alone.

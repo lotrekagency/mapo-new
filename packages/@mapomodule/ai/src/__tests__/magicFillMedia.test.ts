@@ -688,7 +688,7 @@ describe("Magic Fill — the cleaning", () => {
       format: number;
       media: { rounds: Record<string, unknown[]>; uploaded: unknown[] };
     };
-    expect(kept.format).toBe(3);
+    expect(kept.format).toBe(4);
     expect(kept.media.rounds["1"]).toHaveLength(3);
     expect(kept.media.rounds["1"]?.[0]).toMatchObject({
       ref: "M1",

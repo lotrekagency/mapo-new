@@ -49,7 +49,10 @@ import type {
   MapoAiFillResponse,
   MapoAiFillReview,
   MapoAiModelWrite,
+  MapoAiWrittenMeta,
 } from "../shared/fill";
+import { mapoAiWriteCheckLines, runMapoAiWrite } from "../shared/write";
+import type { MapoAiWriteCall } from "../shared/write";
 import type {
   MapoAiRefusalReason,
   MapoAiRunMedium,
@@ -239,6 +242,13 @@ export interface MapoAiFillCall {
    * among them, and rich text keeps their places.
    */
   media?: readonly MapoAiRunMedium[];
+  /**
+   * Write the texts of these fields (`run` with `task: "write"`, Scrivi)
+   * instead of filling the record: `instructions` is then the operator's
+   * request, what to write. Every text written waits for the operator,
+   * with the facts it states and the code's checks.
+   */
+  write?: MapoAiWriteCall;
 }
 
 /** A field of the session, and what became of the AI's value. */
@@ -276,6 +286,16 @@ export interface MapoAiFillReplaced {
    * `value` and from the AI's. The write replaces those too.
    */
   languages?: Record<string, unknown>;
+}
+
+/** What the form has now for a key of the record: see `MapoAiFill.formField()`. */
+export interface MapoAiFillFormField {
+  /** The path of its value in the model: in the language the form edits, for a translatable field. */
+  path: string;
+  /** It holds a value, at its path or in any language a `synci18n` write reaches. */
+  holds: boolean;
+  /** The form shows it now. */
+  shown: boolean;
 }
 
 /** Why the last `fill()` got no answer. */
@@ -368,6 +388,13 @@ export interface MapoAiFill {
    * `apply()` writes only into a field the operator sees.
    */
   isShown(path: string): boolean;
+  /**
+   * What the form has now for a key of the record, whether or not an
+   * answer gave it: where its value goes, whether it holds one, whether it
+   * shows it. `undefined` for a key the form's fields do not declare.
+   * Magic Fill's Scrivi lists the fields it may write with it.
+   */
+  formField(key: string): MapoAiFillFormField | undefined;
   /**
    * What a value of the session would replace, by its path: what the field
    * holds there, and, for a value written into every language, each other
@@ -537,6 +564,7 @@ const REFUSAL_MESSAGES: ReadonlyMap<MapoAiRefusalReason, string> = new Map([
   ["model-off", "modelOff"],
   ["search-off", "searchOff"],
   ["no-search", "noSearch"],
+  ["write-off", "writeOff"],
 ]);
 
 /** Messages that can say how long to wait, as `<message>In`. */
@@ -649,32 +677,41 @@ export function useMapoAiFill<T extends object>(
         }
         return located.get(key);
       };
-      const answer = await runMapoAiFill(
-        {
-          fields: descriptors,
-          schema,
-          source,
-          existing: target.isNew ? !target.isNew.value : false,
-          language,
-          instructions: call.instructions,
-          provider: call.provider,
-          entity: options.entity,
-          ...(call.media?.length ? { media: call.media } : {}),
-          form: {
-            pathOf: (key) => locate(key)?.path,
-            read: (path) => readModelValue(target.model.value, path),
-            pathsOf: (key) => {
-              const found = locate(key);
-              return found ? writePaths(found) : [];
-            },
-            isShown: (key) => isShown(locate(key)),
-            canTake: (key) => canTake(locate(key)),
-            holds: (key, value) => holdsSame(locate(key), value),
+      const run = call.write
+        ? (input: Parameters<typeof runMapoAiFill<T>>[0]) =>
+            runMapoAiWrite(
+              {
+                ...input,
+                write: call.write as MapoAiWriteCall,
+                record: target.model.value,
+              },
+              { post },
+            )
+        : (input: Parameters<typeof runMapoAiFill<T>>[0]) =>
+            runMapoAiFill(input, { post, get });
+      const answer = await run({
+        fields: descriptors,
+        schema,
+        source,
+        existing: target.isNew ? !target.isNew.value : false,
+        language,
+        instructions: call.instructions,
+        provider: call.provider,
+        entity: options.entity,
+        ...(call.media?.length ? { media: call.media } : {}),
+        form: {
+          pathOf: (key) => locate(key)?.path,
+          read: (path) => readModelValue(target.model.value, path),
+          pathsOf: (key) => {
+            const found = locate(key);
+            return found ? writePaths(found) : [];
           },
-          signal: own.signal,
+          isShown: (key) => isShown(locate(key)),
+          canTake: (key) => canTake(locate(key)),
+          holds: (key, value) => holdsSame(locate(key), value),
         },
-        { post, get },
-      );
+        signal: own.signal,
+      });
       if (controller !== own) return;
       for (const [path, records] of Object.entries(answer.lists.records)) {
         listed.set(path, records);
@@ -1562,6 +1599,26 @@ export function useMapoAiFill<T extends object>(
     return held.length;
   }
 
+  function formField(key: string): MapoAiFillFormField | undefined {
+    const descriptors = [
+      ...target.fields.value,
+      ...(target.sidebarFields?.value ?? []),
+    ];
+    const declared = declaredKeys(fieldsToJsonSchema(descriptors));
+    const language = target.currentLang?.value ?? "";
+    const located = keyTarget(descriptors, key, language, declared);
+    if (!located) return undefined;
+    const model = target.model.value;
+    const paths = [located.path, ...writePaths(located)];
+    return {
+      path: located.path,
+      holds: paths.some(
+        (path) => !isEmptyFormValue(readModelValue(model, path)),
+      ),
+      shown: isShown(located),
+    };
+  }
+
   /** The form shows a field of the answer now: its predicates on the model as it is. */
   function shownNow(path: string): boolean {
     const field = fieldAt(path);
@@ -1725,6 +1782,7 @@ export function useMapoAiFill<T extends object>(
       round: field.round,
       ...(wasHeld !== undefined ? { held: wasHeld } : {}),
       ...(field.relations ? { relations: field.relations } : {}),
+      ...(field.written ? { written: field.written } : {}),
       writes: kept,
     };
   }
@@ -1776,6 +1834,7 @@ export function useMapoAiFill<T extends object>(
         undoable: saved.undoable && kept.length > 0,
         round: saved.round,
         ...(saved.relations ? { relations: saved.relations } : {}),
+        ...(saved.written ? { written: saved.written } : {}),
       });
     }
     fields.value = taken;
@@ -2015,6 +2074,8 @@ export function useMapoAiFill<T extends object>(
         field.review === undefined &&
         (field.applied ||
           !isUnprovenValue(field.outcome) ||
+          // A text the AI wrote has no quote: its facts say where it comes from.
+          field.written !== undefined ||
           holdsMapoAiMedia(field.outcome) ||
           isWithoutProofs() ||
           relationLines(field).length > 0),
@@ -2231,7 +2292,7 @@ export function useMapoAiFill<T extends object>(
     // A value that names records shows those found, by their names.
     const proposed = proposalOf(outcome, field.relations);
     const value = shown(field, proposed ?? outcome.value);
-    const proof = proofOf(outcome);
+    const proof = field.written ? writtenText(field.written) : proofOf(outcome);
     const relationNotes = relationLines(field);
     if (field.action === "manual" && !field.applied) {
       // Records looked for and not found: what was found of each, and what
@@ -2282,6 +2343,17 @@ export function useMapoAiFill<T extends object>(
       ? replacementOf(field, value)
       : t("mapo.ai.fill.proposes", { value });
     return [proposal, ...relationNotes, proof, ...notes].join(" ");
+  }
+
+  /**
+   * What a mark says of a text the AI wrote: that it wrote it, how many of
+   * its facts a source verifies, and what the checks found.
+   */
+  function writtenText(written: MapoAiWrittenMeta): string {
+    const { facts, checks } = written;
+    const verified = facts.filter((fact) => fact.verified).length;
+    const lead = t("mapo.ai.fill.written.lead", { n: facts.length, verified });
+    return [lead, ...mapoAiWriteCheckLines(checks, t)].join(" ");
   }
 
   /**
@@ -2614,6 +2686,7 @@ export function useMapoAiFill<T extends object>(
     close,
     cancel,
     isShown: shownNow,
+    formField,
     replaced,
     textOf,
     recordsToAdd,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effectScope, ref } from "vue";
-import type { EffectScope } from "vue";
+import type { EffectScope, Ref } from "vue";
 import type {
   AnyFieldDescriptor,
   FieldAnnotations,
@@ -1373,7 +1373,7 @@ describe("useMapoAiMagicFill — the page's draft", () => {
 
     expect(page.touch).toHaveBeenCalled();
     expect(part?.save()).toMatchObject({
-      format: 3,
+      format: 4,
       rounds: 1,
       answers: [{ provider: { id: "ollama", model: "gemma4:12b" } }],
     });
@@ -1896,5 +1896,273 @@ describe("useMapoAiMagicFill — Find", () => {
     const request = calls.find((one) => one.path === "/_mapo/ai/search");
     expect((request?.options.signal as AbortSignal).aborted).toBe(true);
     expect(magic.search.state.value).toBe("idle");
+  });
+});
+
+describe("useMapoAiMagicFill — Scrivi", () => {
+  const WRITING = {
+    ...STATUS,
+    links: true,
+    write: true,
+    limits: { ...STATUS.limits, maxInstructionsChars: 200 },
+  };
+  /** An event: texts of every kind, a cover, tags, a notice the AI never writes, and a hidden note. */
+  const EVENT: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "excerpt", type: "textarea", label: "Excerpt" },
+    { key: "body", type: "editor", label: "Body" },
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+    { key: "tags", type: "combobox", label: "Tags", attrs: { multiple: true } },
+    { key: "notice", type: "textarea", label: "Notice", ai: { write: false } },
+    { key: "note", type: "textarea", label: "Note", visible: () => false },
+  ];
+  const MUSEUM = "https://museum.example/night";
+
+  function writtenAnswer(extra: Record<string, unknown> = {}) {
+    return {
+      task: "write",
+      status: "answered",
+      result: {
+        readable: true,
+        fields: {
+          excerpt: {
+            status: "written",
+            value: "An evening at the museum.",
+            facts: [
+              {
+                fact: "On 2 October.",
+                source: "material",
+                quote: "2 October",
+                verified: true,
+              },
+            ],
+            checks: { unsourced: ["20 euro"] },
+          },
+          cover: { status: "library", words: "planetarium night" },
+        },
+        warnings: [],
+      },
+      provider: { id: "ollama", model: "gemma4:12b" },
+      prompt: 1,
+      usage: { inputTokens: 10, outputTokens: 5 },
+      ...extra,
+    };
+  }
+
+  async function writing(
+    status: Record<string, unknown> = WRITING,
+    options: {
+      routes?: Record<string, Route>;
+      magicFill?: Record<string, unknown>;
+      model?: Record<string, unknown>;
+      readonly?: Ref<boolean>;
+    } = {},
+  ) {
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/run": () => writtenAnswer(),
+      "/_mapo/ai/read/link": () => ({ status: "off" }),
+      ...options.routes,
+    });
+    if (options.magicFill) {
+      nuxt.app.$router = {
+        currentRoute: ref({ meta: { magicFill: options.magicFill } }),
+      };
+    }
+    const form = detail({
+      fields: computed(() => EVENT),
+      model: ref<Record<string, unknown>>(options.model ?? {}),
+      ...(options.readonly ? { readonly: options.readonly } : {}),
+    });
+    const { magic } = mounted(form);
+    await useMapoAiStatus().refresh();
+    await flush();
+    return { calls, form, magic };
+  }
+
+  it("is offered where the gateway writes, unless the page turns it off or the record cannot be edited", async () => {
+    expect((await writing()).magic.write.offered.value).toBe(true);
+    const { write: _write, ...off } = WRITING;
+    expect((await writing(off)).magic.write.offered.value).toBe(false);
+    const onPage = await writing(WRITING, { magicFill: { write: false } });
+    expect(onPage.magic.write.offered.value).toBe(false);
+
+    const locked = ref(false);
+    const { magic } = await writing(WRITING, { readonly: locked });
+    locked.value = true;
+    expect(magic.write.offered.value).toBe(false);
+  });
+
+  it("lists the texts and media fields the form shows, ticking the empty long texts and the empty media fields", async () => {
+    const { magic } = await writing(WRITING, {
+      model: { body: "<p>Already written.</p>" },
+    });
+
+    expect(magic.write.fields.value).toEqual([
+      { key: "title", label: "Title", kind: "string", holds: false },
+      { key: "excerpt", label: "Excerpt", kind: "text", holds: false },
+      {
+        key: "body",
+        label: "Body",
+        kind: "html",
+        holds: true,
+        current: "Already written.",
+      },
+      { key: "cover", label: "Cover", kind: "media", holds: false },
+    ]);
+    expect(magic.write.ticked.value).toEqual(["excerpt", "cover"]);
+
+    magic.write.tick("title", true);
+    magic.write.tick("cover", false);
+    expect(magic.write.ticked.value).toEqual(["title", "excerpt"]);
+  });
+
+  it("needs a request and a field, never a source", async () => {
+    const { magic } = await writing();
+
+    expect(magic.write.problems.value).toEqual([{ kind: "no-request" }]);
+    magic.write.request.value = "A summary for families.";
+    for (const key of ["excerpt", "body", "cover"]) {
+      magic.write.tick(key, false);
+    }
+    expect(magic.write.problems.value).toEqual([{ kind: "no-fields" }]);
+    magic.write.tick("excerpt", true);
+    expect(magic.write.problems.value).toEqual([]);
+  });
+
+  it("sends the request, the ticked fields and the record, and every text waits in its own group", async () => {
+    const { calls, form, magic } = await writing(WRITING, {
+      model: { title: "Night of the planets" },
+    });
+    magic.open.value = true;
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary for families.";
+
+    await magic.write.write();
+
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(run?.options.body).toMatchObject({
+      task: "write",
+      instructions: "A summary for families.",
+      parts: [],
+      write: {
+        fields: ["excerpt", "body", "cover"],
+        record: { title: "Night of the planets" },
+      },
+    });
+    expect(run?.options.body).not.toHaveProperty("write.search");
+    expect(magic.open.value).toBe(false);
+    expect(magic.summary.value?.written).toMatchObject([
+      {
+        key: "excerpt",
+        value: "An evening at the museum.",
+        reasons: [],
+        written: { checks: { unsourced: ["20 euro"] } },
+      },
+    ]);
+    // Nothing goes in by itself: the text is ticked, and waits for Apply.
+    expect(form.model.value).toEqual({ title: "Night of the planets" });
+    expect(magic.selected.value).toEqual(["excerpt"]);
+    magic.applySelected();
+    expect(form.model.value).toMatchObject({
+      excerpt: "An evening at the museum.",
+    });
+  });
+
+  it("leaves the record out when asked, and lets the model search where Find is offered, its pages to add as links", async () => {
+    const searching = {
+      ...WRITING,
+      search: "all",
+      providers: [
+        { id: "mock", label: "Mock", models: ["mock"], search: true },
+      ],
+      default: { provider: "mock", models: { fill: "mock", extract: "mock" } },
+    };
+    const { calls, magic } = await writing(searching, {
+      routes: {
+        "/_mapo/ai/run": () =>
+          writtenAnswer({ sources: [{ url: MUSEUM, title: "The night" }] }),
+      },
+    });
+    magic.write.request.value = "A summary.";
+    magic.write.record.value = false;
+
+    await magic.write.write();
+
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(run?.options.body).toMatchObject({
+      task: "write",
+      write: { fields: ["excerpt", "body", "cover"], search: true },
+    });
+    expect(run?.options.body).not.toHaveProperty("write.record");
+    expect(magic.write.sources.value).toEqual([
+      { url: MUSEUM, title: "The night" },
+    ]);
+
+    magic.write.addSources();
+    expect(magic.write.sources.value).toEqual([]);
+    expect(magic.links.value.map((link) => link.url)).toEqual([MUSEUM]);
+  });
+
+  it("goes back to Extract when Scrivi is turned off, and asks status again after a refusal", async () => {
+    let status: Record<string, unknown> = WRITING;
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/run": () => {
+        throw Object.assign(fetchError(403), {
+          data: { data: { reason: "write-off" } },
+        });
+      },
+    });
+    const { magic } = mounted(detail({ fields: computed(() => EVENT) }));
+    await useMapoAiStatus().refresh();
+    await flush();
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary.";
+    const { write: _write, ...off } = WRITING;
+    status = off;
+
+    await magic.write.write();
+    await flush();
+
+    expect(magic.fill.error.value?.message).toBe("mapo.ai.errors.writeOff");
+    const asked = calls.filter((call) => call.path === "/_mapo/ai/status");
+    expect(asked.length).toBeGreaterThan(1);
+    expect(magic.write.offered.value).toBe(false);
+    expect(magic.mode.value).toBe("extract");
+  });
+
+  it("previews a call of Scrivi with its request, its fields and the record", async () => {
+    const { calls, magic } = await writing(WRITING, {
+      routes: {
+        "/_mapo/ai/run/preview": () => ({
+          task: "write",
+          provider: { id: "ollama", model: "gemma4:12b" },
+          prompt: 1,
+          instructions: "Rules",
+          operator: "A summary.",
+          parts: [{ name: "Record", chars: 10 }],
+          entities: [],
+        }),
+      },
+      model: { title: "Night" },
+    });
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary.";
+
+    await magic.loadPreview();
+
+    const asked = calls.find((call) => call.path === "/_mapo/ai/run/preview");
+    expect(asked?.options.body).toMatchObject({
+      task: "write",
+      instructions: "A summary.",
+      write: {
+        fields: ["excerpt", "body", "cover"],
+        record: { title: "Night" },
+      },
+    });
+    expect(magic.preview.value.answer?.task).toBe("write");
+    magic.write.request.value = "Another summary.";
+    expect(magic.preview.value.stale).toBe(true);
   });
 });

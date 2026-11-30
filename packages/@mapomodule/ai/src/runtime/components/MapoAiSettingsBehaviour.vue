@@ -2,10 +2,10 @@
 /**
  * The admins' part of the AI settings about how the AI works in the whole
  * app: their instructions, the rules of verification, the words that name
- * a secret, each provider's settings and the web search, block by block. Each block saves
- * its own part (`PUT /_mapo/ai/settings`), and the gateway answers the
- * settings again; the gateway checks every change, the page decides
- * nothing.
+ * a secret, each provider's settings, the web search and Scrivi, block by
+ * block. Each block saves its own part (`PUT /_mapo/ai/settings`), and the
+ * gateway answers the settings again; the gateway checks every change, the
+ * page decides nothing.
  */
 import { computed, onMounted, shallowRef } from "vue";
 import { useSettingsClient } from "../composables/settingsClient";
@@ -19,6 +19,7 @@ import MapoAiSettingsProviders from "./MapoAiSettingsProviders.vue";
 import MapoAiSettingsRules from "./MapoAiSettingsRules.vue";
 import MapoAiSettingsSearch from "./MapoAiSettingsSearch.vue";
 import MapoAiSettingsSecrets from "./MapoAiSettingsSecrets.vue";
+import MapoAiSettingsWrite from "./MapoAiSettingsWrite.vue";
 
 const emit = defineEmits<{
   /** The settings changed: the models the admin gets may change too. */
@@ -111,6 +112,12 @@ onMounted(load);
       <!-- Only where the app turns the search on: the admins never do. -->
       <MapoAiSettingsSearch
         v-if="settings.search && settings.search.app !== false"
+        :settings="settings"
+        :save="save"
+      />
+      <!-- Only where the app leaves Scrivi on: the admins never turn it on. -->
+      <MapoAiSettingsWrite
+        v-if="settings.write?.app === true"
         :settings="settings"
         :save="save"
       />

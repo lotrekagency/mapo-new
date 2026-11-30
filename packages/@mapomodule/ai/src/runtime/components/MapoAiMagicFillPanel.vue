@@ -1,13 +1,16 @@
 <script setup lang="ts">
 /**
- * Magic Fill's panel, sliding in from the right: Find first, where the
- * operator's words and the record lead the model to pages on the web,
- * previewed, ticked and made links; then the source (a pasted text, files
- * read through the gateway's `read`, the pages of links read through
- * `read/link`), the operator's
- * instructions, "What I send to the AI", the provider and the model, and
- * Extract. Closing it neither stops nor loses a call: the banner above the
- * form follows it. The button or the banner renders it, and only the first
+ * Magic Fill's panel, sliding in from the right. Its tabs, where the app
+ * offers Scrivi: Extract, which fills the record from the source, and
+ * Scrivi, which writes the texts of the fields the operator ticks from
+ * their request, with the record's values when asked. Then the material
+ * both share: Find first, where the operator's words and the record lead
+ * the model to pages on the web, previewed, ticked and made links; the
+ * source (a pasted text, files read through the gateway's `read`, the
+ * pages of links read through `read/link`); Extract's instructions, "What
+ * I send to the AI", the provider and the model, and the tab's button.
+ * Closing it neither stops nor loses a call: the banner above the form
+ * follows it. The button or the banner renders it, and only the first
  * panel mounted on a detail shows: one slideover, whoever renders it.
  */
 import { computed, onBeforeUnmount, shallowRef } from "vue";
@@ -19,7 +22,8 @@ import type {
   MapoAiMagicFillDetail,
   MapoAiMagicFillFile,
   MapoAiMagicFillLink,
-  MapoAiMagicFillProblem,
+  MapoAiMagicFillWriteField,
+  MapoAiMagicFillWriteProblem,
 } from "../composables/useMapoAiMagicFill";
 import { sourceChars } from "../shared/magicFill";
 import { isMapoAiLink } from "../shared/read";
@@ -62,6 +66,14 @@ const {
   ticked,
   previews: pagePreviews,
 } = magic.search;
+const {
+  offered: writeOffered,
+  request: writeRequest,
+  fields: writeFields,
+  record: writeRecord,
+  problems: writeProblems,
+  searches: writeSearches,
+} = magic.write;
 const presence = joinMagicFill(magic, "panel");
 onBeforeUnmount(presence.leave);
 const { isFirst } = presence;
@@ -75,6 +87,54 @@ const takesFiles = computed(
   () => (limits.value?.maxFileBytes ?? 1) > 0 && readers.value.length > 0,
 );
 const takesLinks = computed(() => status.value?.links === true);
+
+// ─── Extract or Scrivi ───────────────────────────────────────────────────
+
+const isWriting = computed(
+  () => writeOffered.value && magic.mode.value === "write",
+);
+const modeItems = computed(() => [
+  {
+    label: t("mapo.ai.magicFill.extract"),
+    value: "extract",
+    icon: "i-lucide-scan-text",
+  },
+  {
+    label: t("mapo.ai.magicFill.write.tab"),
+    value: "write",
+    icon: "i-lucide-pen-line",
+  },
+]);
+const modeTab = computed({
+  get: () => magic.mode.value,
+  set: (value: string | number) => {
+    magic.mode.value = value === "write" ? "write" : "extract";
+  },
+});
+const requestText = computed(() =>
+  t("mapo.ai.magicFill.chars", {
+    n: writeRequest.value.trim().length,
+    max: limits.value?.maxInstructionsChars ?? 0,
+  }),
+);
+
+/** What a field's line says under its label: what it holds, and its limit. */
+function writeFieldNote(field: MapoAiMagicFillWriteField): string {
+  if (field.kind === "media") {
+    return field.holds
+      ? t("mapo.ai.magicFill.write.mediaHolds")
+      : t("mapo.ai.magicFill.write.mediaEmpty");
+  }
+  const held = field.current
+    ? t("mapo.ai.magicFill.write.holds", { value: field.current })
+    : t("mapo.ai.magicFill.write.holdsValue");
+  const state = field.holds ? held : t("mapo.ai.magicFill.write.empty");
+  const limit =
+    field.maxLength !== undefined
+      ? t("mapo.ai.magicFill.write.upTo", { max: field.maxLength })
+      : "";
+  return [state, limit].filter(Boolean).join(" · ");
+}
 
 // ─── Find ────────────────────────────────────────────────────────────────
 
@@ -203,22 +263,42 @@ const choiceKey = computed({
 });
 
 const isRunning = computed(() => phase.value !== "idle");
-const canExtract = computed(
-  () => problems.value.length === 0 && !isRunning.value,
+const canRun = computed(() => {
+  const found = isWriting.value ? writeProblems.value : problems.value;
+  return found.length === 0 && !isRunning.value;
+});
+// "Empty", or no request, is what every new panel starts as: the button
+// says it, not a list.
+const shownProblems = computed<MapoAiMagicFillWriteProblem[]>(() =>
+  isWriting.value
+    ? writeProblems.value.filter((problem) => problem.kind !== "no-request")
+    : problems.value.filter((problem) => problem.kind !== "empty"),
 );
-// "Empty" is what every new panel starts as: Extract says it, not a list.
-const shownProblems = computed(() =>
-  problems.value.filter((problem) => problem.kind !== "empty"),
-);
+/** What the button says while it cannot run for what every panel starts as. */
+const runTitle = computed(() => {
+  const found = isWriting.value ? writeProblems.value : problems.value;
+  const first = isWriting.value ? "no-request" : "empty";
+  return found.some((problem) => problem.kind === first)
+    ? t(`mapo.ai.magicFill.problems.${first}`)
+    : undefined;
+});
+
+function run(): void {
+  if (isWriting.value) void magic.write.write();
+  else void magic.extract();
+}
 const instructionsOpen = shallowRef(false);
 const previewOpen = shallowRef(false);
 
-function problemText(problem: MapoAiMagicFillProblem): string {
+function problemText(problem: MapoAiMagicFillWriteProblem): string {
   const values =
     "max" in problem
       ? { max: problem.max, chars: "chars" in problem ? problem.chars : 0 }
       : {};
-  return t(`mapo.ai.magicFill.problems.${problem.kind}`, values);
+  // Scrivi's request goes as the instructions, and has their limit.
+  const isRequest = isWriting.value && problem.kind === "instructions-too-long";
+  const kind = isRequest ? "request-too-long" : problem.kind;
+  return t(`mapo.ai.magicFill.problems.${kind}`, values);
 }
 
 function fileText(file: MapoAiMagicFillFile): string {
@@ -319,11 +399,74 @@ function close(): void {
     v-if="isFirst"
     v-model:open="open"
     :title="t('mapo.ai.magicFill.title')"
-    :description="t('mapo.ai.magicFill.intro')"
+    :description="
+      isWriting
+        ? t('mapo.ai.magicFill.write.intro')
+        : t('mapo.ai.magicFill.intro')
+    "
     :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
       <div class="space-y-5 text-sm">
+        <UTabs
+          v-if="writeOffered"
+          v-model="modeTab"
+          :items="modeItems"
+          :content="false"
+          class="w-full"
+        />
+        <!-- Scrivi: the request, the fields to write, then the material,
+             the record's values first. -->
+        <template v-if="isWriting">
+          <UFormField
+            :label="t('mapo.ai.magicFill.write.request')"
+            :help="requestText"
+          >
+            <UTextarea
+              v-model="writeRequest"
+              class="w-full"
+              :rows="3"
+              autoresize
+              :maxrows="10"
+              :placeholder="t('mapo.ai.magicFill.write.requestPlaceholder')"
+            />
+          </UFormField>
+          <fieldset class="space-y-1.5">
+            <legend class="font-medium">
+              {{ t("mapo.ai.magicFill.write.fields") }}
+            </legend>
+            <template v-if="!writeFields.length">
+              <p class="text-xs text-muted">
+                {{ t("mapo.ai.magicFill.write.noFields") }}
+              </p>
+            </template>
+            <UCheckbox
+              v-for="field in writeFields"
+              :key="field.key"
+              :model-value="magic.write.isTicked(field.key)"
+              :label="field.label"
+              :description="writeFieldNote(field)"
+              :ui="{ description: 'text-xs text-muted' }"
+              @update:model-value="magic.write.tick(field.key, $event === true)"
+            />
+          </fieldset>
+          <section class="space-y-2 border-t border-default pt-5">
+            <p class="font-medium">
+              {{ t("mapo.ai.magicFill.write.material") }}
+            </p>
+            <UCheckbox
+              v-model="writeRecord"
+              :label="t('mapo.ai.magicFill.write.record')"
+              :description="t('mapo.ai.magicFill.write.recordHint')"
+              :ui="{ description: 'text-xs text-muted' }"
+            />
+            <template v-if="writeSearches">
+              <p class="text-xs text-muted">
+                {{ t("mapo.ai.magicFill.write.searches") }}
+              </p>
+            </template>
+          </section>
+        </template>
         <!-- Find, first: the operator's words; the model searches with its
              provider's search, and the pages come back as text, each ticked
              by the operator, none at first, each with a preview of its text
@@ -617,7 +760,10 @@ function close(): void {
           </ul>
         </section>
 
-        <UCollapsible v-if="takesInstructions" v-model:open="instructionsOpen">
+        <UCollapsible
+          v-if="takesInstructions && !isWriting"
+          v-model:open="instructionsOpen"
+        >
           <UButton
             color="neutral"
             variant="ghost"
@@ -713,15 +859,15 @@ function close(): void {
         />
         <UButton
           icon="i-lucide-sparkles"
-          :label="t('mapo.ai.magicFill.extract')"
-          :loading="isRunning"
-          :disabled="!canExtract"
-          :title="
-            problems.some((problem) => problem.kind === 'empty')
-              ? t('mapo.ai.magicFill.problems.empty')
-              : undefined
+          :label="
+            isWriting
+              ? t('mapo.ai.magicFill.write.run')
+              : t('mapo.ai.magicFill.extract')
           "
-          @click="magic.extract()"
+          :loading="isRunning"
+          :disabled="!canRun"
+          :title="runTitle"
+          @click="run"
         />
       </div>
     </template>

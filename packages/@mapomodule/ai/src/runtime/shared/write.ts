@@ -1,0 +1,427 @@
+/**
+ * The browser's half of `write` (Scrivi): the request built from a form,
+ * and the answer read as outside data. A text written becomes a value the
+ * fill's session already knows how to keep, apply and undo: a value to
+ * confirm, never verified, with its facts and the code's checks beside it
+ * (`MapoAiFillEntry.written`). Pure: no Nuxt, no Vue.
+ */
+
+import type { AnyFieldDescriptor } from "@mapomodule/form/types";
+import type { JSONSchema } from "@mapomodule/utils";
+import { AI_FACT_SOURCES, isWritableField } from "./contract";
+import type { AiFactSource } from "./contract";
+import { buildAiEntity } from "./entity";
+import type { AiField } from "./entity";
+import {
+  MapoAiFillAnswerError,
+  mapoAiFieldsSchema,
+  mapoAiFillRequest,
+  planMapoAiFill,
+  readMapoAiFieldOutcome,
+  readMapoAiQuoteAt,
+  readMapoAiRunBase,
+  readMapoAiWarnings,
+} from "./fill";
+import type {
+  MapoAiFillAnswer,
+  MapoAiFillDependencies,
+  MapoAiFillForm,
+  MapoAiFillInput,
+  MapoAiFillResponse,
+  MapoAiWrittenMeta,
+} from "./fill";
+import { MAPO_AI_GATEWAY_PATH } from "./gateway";
+import type {
+  MapoAiRunPreviewResponse,
+  MapoAiSearchPage,
+  MapoAiWriteRequest,
+} from "./gateway";
+import { isRecord } from "./guards";
+import { readMapoAiRunPreview } from "./magicFill";
+import { mapoAiMediaKindsOf } from "./media";
+import type {
+  AiFieldOutcome,
+  AiFieldOutcomes,
+  AiWriteChecks,
+  AiWrittenFact,
+} from "./sanitize";
+import { mapoAiPlainRecord, readMapoAiSearchPage } from "./search";
+
+/** What a request of `write` asks besides a fill's. */
+export interface MapoAiWriteCall {
+  /** The fields to write, by key: texts, and media fields to find a medium for. */
+  fields: readonly string[];
+  /** Send the record's values as material ("Record"). */
+  record?: boolean;
+  /** Let the model search the web in the call, where the search is on. */
+  search?: boolean;
+}
+
+/** What a request of `write` is built from: a fill's input, what to write, and the record. */
+export interface MapoAiWriteInput<
+  T = Record<string, unknown>,
+> extends MapoAiFillInput<T> {
+  write: MapoAiWriteCall;
+  /** The form's values, sent when `write.record` asks for them. */
+  record?: unknown;
+}
+
+/** Facts of a text a reader keeps, as the gateway does. */
+const MAX_FACTS = 20;
+/** Numbers, links and placeholders of a check a reader keeps. */
+const MAX_FLAGS = 20;
+/** Passages copied a reader keeps. */
+const MAX_COPIED = 20;
+/** Pages of a search a reader keeps. */
+const MAX_SOURCES = 20;
+
+/**
+ * The body of `run` that writes the texts of the record the input
+ * describes: as a fill's ({@link mapoAiFillRequest}), with `task: "write"`,
+ * the fields to write, the record's plain values when asked, and whether
+ * the model may search. The operator's request goes as `instructions`.
+ */
+export function mapoAiWriteRequest<T>(
+  input: MapoAiWriteInput<T>,
+): MapoAiWriteRequest {
+  const fill = mapoAiFillRequest(input);
+  // A text may be written from the request and the record alone.
+  const parts = fill.parts.filter((part) => part.text.trim() !== "");
+  const request: MapoAiWriteRequest = {
+    task: "write",
+    entity: fill.entity,
+    existing: fill.existing === true,
+    parts,
+    write: {
+      fields: [...new Set(input.write.fields)],
+      ...(input.write.record
+        ? { record: mapoAiPlainRecord(input.record) }
+        : {}),
+      ...(input.write.search ? { search: true } : {}),
+    },
+  };
+  if (fill.language) request.language = fill.language;
+  if (fill.instructions) request.instructions = fill.instructions;
+  if (fill.provider) request.provider = { ...fill.provider };
+  if (fill.media?.length) request.media = fill.media.map((one) => ({ ...one }));
+  return request;
+}
+
+/**
+ * The fields of a form that `write` may write, in the form's order, as the
+ * gateway reads them: texts of one value (`string`, `text`, `html`) and
+ * media fields, never one with `ai: { write: false }` on either side. A
+ * media field is listed whatever the source gives: without a medium of
+ * the source, the AI gives words to look for in the library.
+ */
+export function mapoAiWritableFields<T>(input: {
+  fields: readonly AnyFieldDescriptor<T>[];
+  schema?: JSONSchema;
+  exclude?: readonly string[];
+}): AiField[] {
+  // Every kind, as the gateway asks: a field's own `mime` narrows it.
+  const kinds = mapoAiMediaKindsOf(undefined);
+  const entity = buildAiEntity(
+    {
+      fields: mapoAiFieldsSchema(input.fields),
+      ...(input.schema ? { schema: input.schema } : {}),
+    },
+    {
+      mediaKinds: kinds,
+      ...(input.exclude ? { exclude: input.exclude } : {}),
+    },
+  );
+  return entity.fields.filter(isWritableField);
+}
+
+/**
+ * What a call of `write` would send, without calling a provider: `POST
+ * /_mapo/ai/run/preview` with the body of {@link mapoAiWriteRequest}, the
+ * answer read as outside data.
+ *
+ * @throws The rejection of `post`, or `MapoAiFillAnswerError` when the
+ *   answer is no preview.
+ */
+export async function previewMapoAiWrite<T>(
+  input: MapoAiWriteInput<T> & { signal?: AbortSignal },
+  dependencies: Pick<MapoAiFillDependencies, "post">,
+): Promise<MapoAiRunPreviewResponse> {
+  const answer = await dependencies.post(
+    `${MAPO_AI_GATEWAY_PATH}/run/preview`,
+    mapoAiWriteRequest(input),
+    { signal: input.signal },
+  );
+  const preview = readMapoAiRunPreview(answer);
+  if (!preview) {
+    throw new MapoAiFillAnswerError(
+      "The server's answer is not a preview of a call",
+    );
+  }
+  return preview;
+}
+
+/**
+ * The answer of `run` to a request of `write`, read as outside data, as a
+ * fill reads it: each text written is a value that waits (`filled`, never
+ * verified, no quote), with its facts and checks in `written`; a media
+ * field's words for the library in `library`. An outcome that cannot be
+ * read is left out; `undefined` when the answer is no answer of `write`.
+ */
+export function readMapoAiWriteResponse(
+  value: unknown,
+): MapoAiFillResponse | undefined {
+  if (!isRecord(value) || value.task !== "write") return undefined;
+  const base = readMapoAiRunBase(value);
+  if (!base) return undefined;
+  if (value.status === "refused") {
+    const refusal = value.refusal;
+    if (typeof refusal !== "string") return undefined;
+    return { task: "write", status: "refused", refusal, ...base };
+  }
+  if (value.status !== "answered" || !isRecord(value.result)) return undefined;
+  const { readable, fields: raw, warnings } = value.result;
+  if (typeof readable !== "boolean" || !isRecord(raw)) return undefined;
+  const fields = new Map<string, AiFieldOutcome>();
+  const written: Record<string, MapoAiWrittenMeta> = {};
+  const library: Record<string, string> = {};
+  for (const [key, outcome] of Object.entries(raw)) {
+    if (!isRecord(outcome)) continue;
+    if (outcome.status === "written") {
+      const text = outcome.value;
+      if (typeof text !== "string") continue;
+      fields.set(key, {
+        status: "filled",
+        value: text,
+        verified: false,
+        quotes: [],
+        ...(outcome.media === true ? { media: true as const } : {}),
+      });
+      defineOwn(written, key, {
+        facts: factsOf(outcome.facts),
+        checks: checksOf(outcome.checks),
+      });
+      continue;
+    }
+    if (outcome.status === "library") {
+      const words = textOf(outcome.words, 100);
+      if (words) defineOwn(library, key, words);
+      continue;
+    }
+    const read = readMapoAiFieldOutcome(outcome);
+    if (read) fields.set(key, read);
+  }
+  const sources = Array.isArray(value.sources)
+    ? value.sources
+        .map(readMapoAiSearchPage)
+        .filter((page): page is MapoAiSearchPage => !!page)
+        .slice(0, MAX_SOURCES)
+    : [];
+  return {
+    task: "write",
+    status: "answered",
+    ...base,
+    result: {
+      readable,
+      fields: Object.fromEntries(fields) as AiFieldOutcomes,
+      warnings: readMapoAiWarnings(warnings),
+    },
+    written,
+    library,
+    ...(sources.length ? { sources } : {}),
+  };
+}
+
+/** The server answered something that is no answer of `run` to a request of `write`. */
+export class MapoAiWriteAnswerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MapoAiWriteAnswerError";
+  }
+}
+
+/**
+ * Asks the gateway to write the texts of a record, and decides what
+ * becomes of each field of its answer, as {@link runMapoAiFill} does: every
+ * text written waits for the operator, with its facts and checks in the
+ * entry's `written`. Writes nothing. The form is read when the answer
+ * arrives.
+ *
+ * @throws The rejection of `post`, or {@link MapoAiWriteAnswerError} when
+ *   the answer cannot be read.
+ */
+export async function runMapoAiWrite<T>(
+  input: MapoAiWriteInput<T> & { form: MapoAiFillForm; signal?: AbortSignal },
+  dependencies: Pick<MapoAiFillDependencies, "post">,
+): Promise<MapoAiFillAnswer> {
+  const body = mapoAiWriteRequest(input);
+  const answer = await dependencies.post(`${MAPO_AI_GATEWAY_PATH}/run`, body, {
+    signal: input.signal,
+  });
+  const response = readMapoAiWriteResponse(answer);
+  if (!response) {
+    throw new MapoAiWriteAnswerError(
+      "The server's answer is not an answer of run to a request of write",
+    );
+  }
+  const lists = { choices: {}, records: {} };
+  if (response.status !== "answered") return { response, entries: [], lists };
+  const written = response.task === "write" ? response.written : {};
+  const entries = planMapoAiFill(response.result.fields, input.form).map(
+    (entry) =>
+      Object.hasOwn(written, entry.key)
+        ? { ...entry, written: written[entry.key] as MapoAiWrittenMeta }
+        : entry,
+  );
+  return { response, entries, lists };
+}
+
+/** The app's translation, as the helpers that write for the operator take it. */
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** How many numbers, links or placeholders a line of a check names. */
+const NAMED = 5;
+
+/**
+ * What the code's checks found in a text written, one line each, for the
+ * operator: the numbers and links no source gives, a text longer than its
+ * field takes, placeholders, passages copied from a part of the material.
+ * Empty when they found nothing.
+ *
+ * @param t The app's translation (`mapo.ai.fill.written.*`).
+ */
+export function mapoAiWriteCheckLines(
+  checks: AiWriteChecks,
+  t: Translate,
+): string[] {
+  const named = (items: readonly string[]) => items.slice(0, NAMED).join(", ");
+  return [
+    ...(checks.unsourced?.length
+      ? [
+          t("mapo.ai.fill.written.unsourced", {
+            items: named(checks.unsourced),
+          }),
+        ]
+      : []),
+    ...(checks.tooLong
+      ? [t("mapo.ai.fill.written.tooLong", { ...checks.tooLong })]
+      : []),
+    ...(checks.placeholders?.length
+      ? [
+          t("mapo.ai.fill.written.placeholders", {
+            items: named(checks.placeholders),
+          }),
+        ]
+      : []),
+    ...(checks.copied ?? []).map((one) =>
+      t("mapo.ai.fill.written.copied", {
+        words: one.words,
+        part: one.part ?? t("mapo.ai.fill.written.material"),
+      }),
+    ),
+  ];
+}
+
+/**
+ * What `write` says of a text, read as outside data, as an answer gives it
+ * and as a draft keeps it; `undefined` when it is none. Not public: the
+ * session's reader uses it.
+ */
+export function readMapoAiWrittenMeta(
+  value: unknown,
+): MapoAiWrittenMeta | undefined {
+  if (!isRecord(value)) return undefined;
+  return { facts: factsOf(value.facts), checks: checksOf(value.checks) };
+}
+
+function isFactSource(value: unknown): value is AiFactSource {
+  return AI_FACT_SOURCES.some((source) => source === value);
+}
+
+function factsOf(value: unknown): AiWrittenFact[] {
+  if (!Array.isArray(value)) return [];
+  const facts: AiWrittenFact[] = [];
+  for (const item of value) {
+    if (facts.length >= MAX_FACTS) break;
+    if (!isRecord(item) || !isFactSource(item.source)) continue;
+    const fact = textOf(item.fact, 300);
+    if (!fact) continue;
+    const quote = textOf(item.quote, 1000);
+    const url = webAddressOf(item.url);
+    const at = readMapoAiQuoteAt(item.at);
+    facts.push({
+      fact,
+      source: item.source,
+      ...(quote ? { quote } : {}),
+      ...(url ? { url } : {}),
+      verified: item.verified === true,
+      ...(at ? { at } : {}),
+    });
+  }
+  return facts;
+}
+
+function checksOf(value: unknown): AiWriteChecks {
+  if (!isRecord(value)) return {};
+  const unsourced = textsOf(value.unsourced, 500);
+  const placeholders = textsOf(value.placeholders, 100);
+  const tooLong = isRecord(value.tooLong) ? value.tooLong : undefined;
+  const isTooLong = !!tooLong && isCount(tooLong.chars) && isCount(tooLong.max);
+  const copied = Array.isArray(value.copied)
+    ? value.copied
+        .filter(isRecord)
+        .filter((one) => isCount(one.words))
+        .slice(0, MAX_COPIED)
+        .map((one) => {
+          const part = textOf(one.part, 200);
+          return { words: Number(one.words), ...(part ? { part } : {}) };
+        })
+    : [];
+  return {
+    ...(unsourced.length ? { unsourced } : {}),
+    ...(isTooLong
+      ? { tooLong: { chars: Number(tooLong.chars), max: Number(tooLong.max) } }
+      : {}),
+    ...(placeholders.length ? { placeholders } : {}),
+    ...(copied.length ? { copied } : {}),
+  };
+}
+
+function textsOf(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((one) => textOf(one, max))
+    .filter((one): one is string => !!one)
+    .slice(0, MAX_FLAGS);
+}
+
+function textOf(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.replace(/\s+/g, " ").trim().slice(0, max);
+  return text || undefined;
+}
+
+function isCount(value: unknown): boolean {
+  return Number.isInteger(value) && Number(value) >= 0;
+}
+
+/** A web address, `http` or `https`, without credentials; `undefined` otherwise. */
+function webAddressOf(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2000) return undefined;
+  try {
+    const url = new URL(value.trim());
+    const isWeb = url.protocol === "http:" || url.protocol === "https:";
+    return isWeb && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A property of a map of keys from outside, as data: never through `__proto__`. */
+function defineOwn(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}

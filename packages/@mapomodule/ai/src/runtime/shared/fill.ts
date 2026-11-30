@@ -26,6 +26,7 @@ import type {
   MapoAiRunEntity,
   MapoAiRunMedium,
   MapoAiRunResponse,
+  MapoAiSearchPage,
   MapoAiSourcePart,
   MapoAiUsage,
 } from "./gateway";
@@ -57,6 +58,8 @@ import type {
   AiScalar,
   AiSingleValue,
   AiValue,
+  AiWriteChecks,
+  AiWrittenFact,
 } from "./sanitize";
 
 // ─── The request ─────────────────────────────────────────────────────────────
@@ -172,10 +175,35 @@ function entityFacts(entity: MapoAiFillEntity = {}): MapoAiFillEntity {
 
 // ─── The answer ──────────────────────────────────────────────────────────────
 
-/** The answer of `run` to a fill request: what the AI proposes, or its refusal. */
+/**
+ * The answer of `run` to a request of `write`, as a fill reads it: each
+ * text written is a value to confirm (`result`), with its facts and checks
+ * by field key (`written`); the media fields that ask for the library
+ * (`library`); the pages the call's search returned (`sources`).
+ */
+export interface MapoAiWrittenResponse {
+  task: "write";
+  status: "answered";
+  provider: { id: string; model: string };
+  prompt: number;
+  usage: MapoAiUsage;
+  /** The answer as a fill's: every text written is a value that waits, never verified. */
+  result: AiFillResult;
+  /** By field key: the facts and the checks of each text written. */
+  written: Record<string, MapoAiWrittenMeta>;
+  /** By field key: the words to search the app's media library for. */
+  library: Record<string, string>;
+  /** The pages the call's web search returned, when it searched. */
+  sources?: MapoAiSearchPage[];
+}
+
+/** The answer of `run` to a fill request, or to a request of `write`: what the AI proposes, or its refusal. */
 export type MapoAiFillResponse =
   | Extract<MapoAiRunResponse, { task: "fill"; status: "answered" }>
-  | (Extract<MapoAiRunResponse, { status: "refused" }> & { task: "fill" });
+  | (Extract<MapoAiRunResponse, { status: "refused" }> & {
+      task: "fill" | "write";
+    })
+  | MapoAiWrittenResponse;
 
 /** Deepest nesting of lists read in an answer; the contract allows less. */
 const MAX_DEPTH = 16;
@@ -217,6 +245,35 @@ export function readMapoAiFillResponse(
   if (value.status !== "answered") return undefined;
   const result = fillResultOf(value.result);
   return result ? { ...base, status: "answered", result } : undefined;
+}
+
+/**
+ * The provider, the prompt and the usage of an answer of `run`, read as
+ * outside data; `undefined` when one cannot be read. Not public: the
+ * answer of `write` is read this way too.
+ */
+export function readMapoAiRunBase(value: Record<string, unknown>):
+  | {
+      provider: { id: string; model: string };
+      prompt: number;
+      usage: MapoAiUsage;
+    }
+  | undefined {
+  const provider = providerOf(value.provider);
+  const usage = usageOf(value.usage);
+  const prompt = value.prompt;
+  if (!provider || !usage || typeof prompt !== "number") return undefined;
+  return { provider, prompt, usage };
+}
+
+/** Where a quote stands, read as outside data. Not public: a written fact's too. */
+export function readMapoAiQuoteAt(value: unknown): AiQuoteAt | undefined {
+  return quoteAtOf(value);
+}
+
+/** The warnings of an answer, those that cannot be read left out. Not public. */
+export function readMapoAiWarnings(value: unknown): AiAnswerWarning[] {
+  return Array.isArray(value) ? value.filter(isWarning) : [];
 }
 
 function providerOf(value: unknown): { id: string; model: string } | undefined {
@@ -522,6 +579,18 @@ export interface MapoAiFillEntry {
    * to set (`manual`).
    */
   relations?: MapoAiRelationMatch[];
+  /**
+   * For a text the AI wrote (`write`, Scrivi): the facts it states, each
+   * with its source, and what the code's checks found. Such a value is
+   * never verified: it always waits for the operator.
+   */
+  written?: MapoAiWrittenMeta;
+}
+
+/** What `write` says of a text it wrote: its facts with their sources, and the checks. */
+export interface MapoAiWrittenMeta {
+  facts: AiWrittenFact[];
+  checks: AiWriteChecks;
 }
 
 /** The form an answer is applied to, as the plan reads it. */

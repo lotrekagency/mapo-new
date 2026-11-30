@@ -11,7 +11,12 @@ import { useNuxtApp } from "nuxt/app";
 import { metadataToJsonSchema } from "@mapomodule/utils";
 import type { JSONSchema } from "@mapomodule/utils";
 import type { AnyFieldDescriptor } from "@mapomodule/form/types";
-import { dataOf, mapoAiValueText, proposalOf } from "../shared/fill";
+import {
+  dataOf,
+  mapoAiValueText,
+  proposalOf,
+  readModelValue,
+} from "../shared/fill";
 import { effectiveMatch } from "../shared/relations";
 import { isRecord } from "../shared/guards";
 import type { MapoAiFillEntity } from "../shared/fill";
@@ -21,10 +26,12 @@ import type {
   MapoAiReadDetail,
   MapoAiReadLinkResponse,
   MapoAiRunPreviewResponse,
+  MapoAiSearchPage,
   MapoAiSearchResponse,
   MapoAiSourcePart,
   MapoAiStatus,
 } from "../shared/gateway";
+import { mapoAiWritableFields, previewMapoAiWrite } from "../shared/write";
 import {
   checkMapoAiSource,
   defaultMapoAiChoice,
@@ -67,6 +74,7 @@ import { mapoAiFillErrorOf, useMapoAiFill } from "./useMapoAiFill";
 import type {
   MapoAiFill,
   MapoAiFillApplyOptions,
+  MapoAiFillCall,
   MapoAiFillTarget,
 } from "./useMapoAiFill";
 import { useMapoAiStatus } from "./useMapoAiStatus";
@@ -323,8 +331,95 @@ export interface MapoAiMagicFillSearch {
   addTicked(): void;
 }
 
+/**
+ * The task the panel shows: `extract` fills the record from the source
+ * (Estrai); `write` writes the texts of the fields the operator picks,
+ * from their request (Scrivi).
+ */
+export type MapoAiMagicFillMode = "extract" | "write";
+
+/** Why Scrivi cannot run now. */
+export type MapoAiMagicFillWriteProblem =
+  | MapoAiMagicFillProblem
+  /** The operator's request is empty: it says what to write. */
+  | { kind: "no-request" }
+  /** No field is ticked to write. */
+  | { kind: "no-fields" };
+
+/** A field Scrivi may write, as the panel lists it. */
+export interface MapoAiMagicFillWriteField {
+  /** The field's key, as `run` names it. */
+  key: string;
+  /** Its label, as the form names it. */
+  label: string;
+  /** A short text (`string`), a long one (`text`), rich text (`html`), or a media field (`media`). */
+  kind: "string" | "text" | "html" | "media";
+  /** For a text: the longest the field takes, in characters. */
+  maxLength?: number;
+  /** It holds a value now: what Scrivi writes would replace it. */
+  holds: boolean;
+  /** What it holds, as text, when it holds a text. */
+  current?: string;
+}
+
+/**
+ * Scrivi, in Magic Fill's panel: the model writes the texts of the fields
+ * the operator ticks, from their request, the record's values and the
+ * panel's material, each fact with its source. Every text waits in the
+ * banner for the operator.
+ */
+export interface MapoAiMagicFillWrite {
+  /**
+   * Whether Scrivi is offered: the gateway writes (`status.write`: the app
+   * and the admins leave it on), the page does not turn it off with
+   * `definePageMeta({ magicFill: { write: false } })`, and the record can
+   * be edited.
+   */
+  offered: ComputedRef<boolean>;
+  /** The operator's request: what to write, for whom, in what tone. Never kept in a draft. */
+  request: Ref<string>;
+  /**
+   * The fields Scrivi may write, in the form's order: the texts of one
+   * value and the media fields the form shows, never one with
+   * `ai: { write: false }`.
+   */
+  fields: ComputedRef<MapoAiMagicFillWriteField[]>;
+  /**
+   * Whether a field is ticked, by key: the operator's tick, else the
+   * panel's own, which ticks the empty long texts (`text`, `html`) and
+   * the empty media fields.
+   */
+  isTicked(key: string): boolean;
+  /** Ticks or unticks a field. */
+  tick(key: string, on: boolean): void;
+  /** The keys of the fields ticked now, in the form's order. */
+  ticked: ComputedRef<string[]>;
+  /** Send the record's values as material ("Record"); on at first. */
+  record: Ref<boolean>;
+  /** Why Scrivi cannot run now; none when it can. */
+  problems: ComputedRef<MapoAiMagicFillWriteProblem[]>;
+  /**
+   * Whether the model searches the web as it writes: where Find is
+   * offered, the chosen provider searching.
+   */
+  searches: ComputedRef<boolean>;
+  /** The pages the model's search returned in the last call of Scrivi, for the operator to read as links. */
+  sources: Readonly<Ref<readonly MapoAiSearchPage[]>>;
+  /** Gives the search's pages as links, each read at once, and empties `sources`. */
+  addSources(): void;
+  /**
+   * Sends the request, the ticked fields, the record when asked and the
+   * material to the AI: every text written waits for the operator, with
+   * its facts and checks. Closes the panel when an answer or a refusal
+   * arrives; never rejects.
+   */
+  write(): Promise<void>;
+}
+
 /** What `useMapoAiMagicFill()` gives the components of a detail. */
 export interface MapoAiMagicFill {
+  /** The task the panel shows: Extract at first; Extract again when Scrivi is not offered. */
+  mode: Ref<MapoAiMagicFillMode>;
   /** Whether the panel is open. */
   open: Ref<boolean>;
   /** The text the operator pasted. */
@@ -402,8 +497,8 @@ export interface MapoAiMagicFill {
   fill: MapoAiFill;
   /**
    * What became of the session's answers, with the values that wait in the
-   * preview's groups (to fill, to replace, without proof); `undefined`
-   * before an answer joins it.
+   * preview's groups (to fill, to replace, without proof, written);
+   * `undefined` before an answer joins it.
    */
   summary: ComputedRef<MapoAiFillSummary | undefined>;
   /**
@@ -457,6 +552,8 @@ export interface MapoAiMagicFill {
   media: MapoAiMagicFillMedia;
   /** Find: the record's pages on the web, for the operator to tick. */
   search: MapoAiMagicFillSearch;
+  /** Scrivi: the texts of the fields the operator picks, written from their request. */
+  write: MapoAiMagicFillWrite;
 }
 
 /** The parts of a detail's Magic Fill: its button, its banner, its panel. */
@@ -1038,6 +1135,17 @@ function magicFillState<T extends object>(
 
   async function extract(): Promise<void> {
     if (problems.value.length > 0 || phase.value !== "idle") return;
+    await callAi(() => ({ instructions: instructions.value }));
+  }
+
+  /**
+   * A call of Extract or of Scrivi: the record's description, the sources
+   * with their media, then `fill()` with what `asked()` adds, read when
+   * the call goes. Closes the panel when an answer or a refusal arrives.
+   */
+  async function callAi(
+    asked: () => MapoAiFillCall,
+  ): Promise<number | undefined> {
     const own = ++call;
     const provider = providerOfChoice();
     phase.value = "describing";
@@ -1046,20 +1154,21 @@ function magicFillState<T extends object>(
       // The record's description first: MapoDetail asks OPTIONS once, and
       // the fill reads the same answer at once.
       await detail.metadata?.().catch(() => undefined);
-      if (own !== call) return;
+      if (own !== call) return undefined;
       const sources = await sourcesOfCall();
-      if (own !== call) return;
+      if (own !== call) return undefined;
       phase.value = "waiting";
       media.beginCall(sources.media);
+      writeSources.value = [];
       const before = fill.rounds.value;
       await fill.fill(sources.parts, {
-        instructions: instructions.value,
+        ...asked(),
         ...(provider ? { provider } : {}),
         ...(sources.media.length
           ? { media: mapoAiRunMedia(sources.media) }
           : {}),
       });
-      if (own !== call) return;
+      if (own !== call) return undefined;
       // The media are this answer's when it joined the session; a newer
       // call has taken the round over.
       media.endCall(fill.rounds.value > before);
@@ -1069,6 +1178,7 @@ function magicFillState<T extends object>(
       // A key or a model taken away meanwhile: the panel lists what the
       // user may call now.
       if (fill.error.value?.reason) void refresh();
+      return own;
     } finally {
       if (own === call) {
         phase.value = "idle";
@@ -1262,6 +1372,167 @@ function magicFillState<T extends object>(
     addTicked,
   };
 
+  // ─── Scrivi: the texts written from the operator's request ────────────────
+
+  const mode = shallowRef<MapoAiMagicFillMode>("extract");
+  const writeRequest = shallowRef("");
+  const writeRecord = shallowRef(true);
+  const writeTicks = shallowRef<ReadonlyMap<string, boolean>>(new Map());
+  const writeSources = shallowRef<readonly MapoAiSearchPage[]>([]);
+  /** The backend's schema, once the record's description answers: what the panel lists follows it. */
+  const writeSchema = shallowRef<JSONSchema>();
+
+  const writeOffered = computed(() => {
+    const isOn = status.value?.write === true;
+    if (!isOn || detail.readonly?.value === true) return false;
+    // `definePageMeta({ magicFill: { write: false } })` turns it off here.
+    return pageOptionsOf(app)?.write !== false;
+  });
+  // A page or an admin that turns Scrivi off leaves the panel on Extract.
+  watch(writeOffered, (isOffered) => {
+    if (!isOffered) mode.value = "extract";
+  });
+  // The fields follow the record's description: read once Scrivi shows.
+  watch(
+    () => open.value && mode.value === "write",
+    (isShowing) => {
+      if (!isShowing) return;
+      void Promise.resolve(detail.metadata?.())
+        .then((metadata) => {
+          writeSchema.value = metadata ? schemaReaderOf()(metadata) : undefined;
+        })
+        .catch(() => undefined);
+    },
+    { immediate: true },
+  );
+
+  const writeFields = computed<MapoAiMagicFillWriteField[]>(() => {
+    const descriptors = descriptorsOf(detail);
+    const schema = writeSchema.value;
+    const exclude = entityOf().exclude;
+    const writable = mapoAiWritableFields({
+      fields: descriptors,
+      ...(schema ? { schema } : {}),
+      ...(exclude ? { exclude } : {}),
+    });
+    return writable.flatMap((field): MapoAiMagicFillWriteField[] => {
+      const found = fill.formField(field.key);
+      const kind = writeKindOf(field.kind);
+      // A field the form does not have, or hides, is never written.
+      if (!found?.shown || !kind) return [];
+      const value = found.holds
+        ? readModelValue(detail.model.value, found.path)
+        : undefined;
+      const current =
+        kind !== "media" && typeof value === "string"
+          ? mapoAiValueText(value, 80)
+          : "";
+      const max = field.constraints.maxLength;
+      return [
+        {
+          key: field.key,
+          label: labelOf(field.key),
+          kind,
+          ...(max !== undefined ? { maxLength: max } : {}),
+          holds: found.holds,
+          ...(current ? { current } : {}),
+        },
+      ];
+    });
+  });
+
+  /** The panel's own tick: an empty long text, or an empty media field (R240). */
+  function writeTickOf(field: MapoAiMagicFillWriteField): boolean {
+    return !field.holds && field.kind !== "string";
+  }
+
+  function isWriteTicked(key: string): boolean {
+    const field = writeFields.value.find((one) => one.key === key);
+    if (!field) return false;
+    return writeTicks.value.get(key) ?? writeTickOf(field);
+  }
+
+  function tickWrite(key: string, on: boolean): void {
+    writeTicks.value = new Map([...writeTicks.value, [key, on]]);
+  }
+
+  const writeTicked = computed(() =>
+    writeFields.value
+      .filter((field) => isWriteTicked(field.key))
+      .map((field) => field.key),
+  );
+
+  // The model searches as it writes where Find is offered.
+  const writeSearches = computed(() => searchOffered.value);
+
+  const writeProblems = computed<MapoAiMagicFillWriteProblem[]>(() => {
+    const isBusy =
+      detail.readonly?.value === true ||
+      detail.isBusy?.value === true ||
+      detail.isLoading?.value === true;
+    const isReading =
+      files.value.some((file) => file.state === "reading") ||
+      links.value.some((link) => link.state === "reading");
+    // The material may be empty: the request and the record are some.
+    const source = checkMapoAiSource(
+      parts.value,
+      writeRequest.value,
+      status.value?.limits,
+    ).filter((problem) => problem.kind !== "empty");
+    return [
+      ...(writeRequest.value.trim() ? [] : [{ kind: "no-request" as const }]),
+      ...(writeTicked.value.length ? [] : [{ kind: "no-fields" as const }]),
+      ...source,
+      ...(isReading ? [{ kind: "reading" as const }] : []),
+      ...(choice.value ? [] : [{ kind: "no-provider" as const }]),
+      ...(isBusy ? [{ kind: "busy" as const }] : []),
+    ];
+  });
+
+  /** What `write` asks besides a fill's, as the panel is now. */
+  function writeCall(): MapoAiFillCall {
+    return {
+      instructions: writeRequest.value,
+      write: {
+        fields: writeTicked.value,
+        record: writeRecord.value,
+        ...(writeSearches.value ? { search: true } : {}),
+      },
+    };
+  }
+
+  async function writeTexts(): Promise<void> {
+    const isOff = !writeOffered.value;
+    if (isOff || writeProblems.value.length > 0 || phase.value !== "idle") {
+      return;
+    }
+    const own = await callAi(writeCall);
+    if (own === undefined || own !== call) return;
+    const answer = fill.response.value;
+    const isWritten = answer?.status === "answered" && answer.task === "write";
+    writeSources.value = isWritten ? (answer.sources ?? []) : [];
+  }
+
+  function addSources(): void {
+    for (const page of writeSources.value) attachLink(page.url);
+    writeSources.value = [];
+  }
+
+  const write: MapoAiMagicFillWrite = {
+    offered: writeOffered,
+    request: writeRequest,
+    fields: writeFields,
+    isTicked: isWriteTicked,
+    tick: tickWrite,
+    ticked: writeTicked,
+    record: writeRecord,
+    problems: writeProblems,
+    searches: writeSearches,
+    sources: writeSources,
+    addSources,
+    write: writeTexts,
+  };
+
   // ─── Next to check ────────────────────────────────────────────────────────
 
   /**
@@ -1292,6 +1563,10 @@ function magicFillState<T extends object>(
     return [
       parts.value,
       instructions.value,
+      mode.value,
+      writeRequest.value,
+      writeTicked.value.join("\u0000"),
+      writeRecord.value,
       choice.value,
       detail.fields.value,
       detail.sidebarFields?.value,
@@ -1335,23 +1610,36 @@ function magicFillState<T extends object>(
       const source: MapoAiSourcePart[] = sources.parts.length
         ? sources.parts
         : [{ kind: "text", text: "" }];
-      const answer = await previewMapoAiFill(
-        {
-          fields: descriptorsOf(detail),
-          ...(schema ? { schema } : {}),
-          source,
-          existing: detail.isNew ? !detail.isNew.value : false,
-          language: detail.currentLang?.value ?? "",
-          instructions: instructions.value,
-          ...(provider ? { provider } : {}),
-          entity: entityOf(),
-          ...(sources.media.length
-            ? { media: mapoAiRunMedia(sources.media) }
-            : {}),
-          signal: own.signal,
-        },
-        { post, get },
-      );
+      const input = {
+        fields: descriptorsOf(detail),
+        ...(schema ? { schema } : {}),
+        source,
+        existing: detail.isNew ? !detail.isNew.value : false,
+        language: detail.currentLang?.value ?? "",
+        ...(provider ? { provider } : {}),
+        entity: entityOf(),
+        ...(sources.media.length
+          ? { media: mapoAiRunMedia(sources.media) }
+          : {}),
+        signal: own.signal,
+      };
+      // Scrivi's preview shows its request, the record and the fields to write.
+      const isWriting = mode.value === "write" && writeOffered.value;
+      const writing = isWriting ? writeCall() : undefined;
+      const answer = writing?.write
+        ? await previewMapoAiWrite(
+            {
+              ...input,
+              instructions: writing.instructions,
+              write: writing.write,
+              record: detail.model.value,
+            },
+            { post },
+          )
+        : await previewMapoAiFill(
+            { ...input, instructions: instructions.value },
+            { post, get },
+          );
       if (previewing !== own) return;
       asked.value = { state: "ready", answer };
     } catch (error) {
@@ -1409,7 +1697,12 @@ function magicFillState<T extends object>(
   const waiting = computed(() => {
     const found = summary.value;
     return found
-      ? [...found.toFill, ...found.toReplace, ...found.unproven]
+      ? [
+          ...found.toFill,
+          ...found.written,
+          ...found.toReplace,
+          ...found.unproven,
+        ]
       : [];
   });
   const preselected = computed(
@@ -1603,6 +1896,8 @@ function magicFillState<T extends object>(
     phase,
     startedAt,
     extract,
+    mode,
+    write,
     cancel,
     undoAll: () => {
       // The media the session uploaded, which no value uses once undone,
@@ -1654,6 +1949,15 @@ function itemValueText(
  * read from the route as outside data: `undefined` for `true`, `false` or
  * none.
  */
+/** The kind of a field Scrivi lists; `undefined` for one it never writes. */
+function writeKindOf(
+  kind: string,
+): MapoAiMagicFillWriteField["kind"] | undefined {
+  const isListed =
+    kind === "string" || kind === "text" || kind === "html" || kind === "media";
+  return isListed ? kind : undefined;
+}
+
 function pageOptionsOf(app: object): Record<string, unknown> | undefined {
   const router: unknown = Reflect.get(app, "$router");
   const route: unknown = isRecord(router) ? router.currentRoute : undefined;

@@ -418,6 +418,8 @@ Magic Fill is the AI on every detail page: the operator gives it a text or files
 
 With `mapo.ai` set and `@mapomodule/uikit` installed, as the meta-module installs it, every `MapoDetail` gets two parts, for a user the app lets use the AI ([Restrict who uses the AI](#restrict-who-uses-the-ai)) on a record they may edit: **Fill with AI**, a button in the sidebar card above Save, which opens the panel, and a banner above the form, which follows the call, sums up the session, lists the values that wait and takes the operator to each of them (Next to check). `magicFill: false` in `mapo.ai`, or `definePageMeta({ magicFill: false })` on a page, turns them off.
 
+Where `write` is on, the panel has a second tab, **Write**: the operator says what to write and ticks the fields, and the AI writes their texts from the request, the record's values and the same material, each fact with its source; every text waits in the banner → [Write a record's texts](#write-a-records-texts).
+
 Where the sources give media ([The media of a source](#the-media-of-a-source)), Magic Fill proposes them too: a medium for a media field, its place in rich text. None goes in by itself: the banner shows each with its thumbnail and what became of it, and Apply puts it in the media library first, once the operator confirms → [In Magic Fill](#in-magic-fill).
 
 → [How-to: fill records with Magic Fill](/howto/magic-fill): what the operator does step by step, how to prepare the fields, the page keys, what each error means, the limits and how to replace the parts.
@@ -931,6 +933,18 @@ The `checks` change nothing; they tell the operator what to look at:
 | `tooLong`      | `{ chars, max }`: the text is longer than its field takes; it is kept, for the operator to shorten |
 | `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXX                       |
 | `copied`       | Passages of 25 words or more the same as a part of the material, `{ words, part }`                 |
+
+**From the browser.** Magic Fill's Write tab sends it ([How-to: Write texts](/howto/magic-fill#write-texts)). A detail extension of the app's calls `useMapoAiFill()` with `write`: the texts come back as values that wait, never verified, each field of the session with its facts and checks (`written`), and Apply, Restore and Undo all work as for any value.
+
+```ts
+const ai = useMapoAiFill(detail);
+await ai.fill(parts, {
+  instructions: "A two-line excerpt for families.",
+  write: { fields: ["excerpt"], record: true },
+});
+```
+
+Without a UI, `runMapoAiWrite()` of `@mapomodule/ai/runtime/shared/write` does the round trip with the `post` it is given, and writes nothing; `mapoAiWriteRequest()`, `readMapoAiWriteResponse()`, `previewMapoAiWrite()` and `mapoAiWritableFields()`, the fields `write` may write, are there too.
 
 No check proves a sentence true ("the oldest theatre of the city"): the operator reads each text before applying it. A 400 answers a request without `instructions`, a 403 with `data.reason: "write-off"` a call where writing is off, and a 422 a request that names no field the AI may write; the others are those of `fill` ([Errors of run](#errors-of-run)). The audit keeps `task: "write"`. Mapo does not mark in the record that the AI wrote a text: an app that must tell its readers keeps it in a field of its own.
 
