@@ -9,7 +9,13 @@
 // gateway's checks like any answer: a value whose quote is not in the
 // source comes back to check, one that breaks a rule of its field comes
 // back discarded. The sources are in shared/aiArticleSamples.ts.
-import { NO_SOURCE, NOTE, RELEASE, UPDATE } from "#shared/aiArticleSamples";
+import {
+  NO_SOURCE,
+  NOTE,
+  RELEASE,
+  UPDATE,
+  WRITE,
+} from "#shared/aiArticleSamples";
 import { LIBRARY, MUSEUM } from "#shared/aiPageSamples";
 
 /** Every field of the article form (app/utils/aiArticleForm.ts), empty. */
@@ -88,6 +94,69 @@ export default defineNitroPlugin(() => {
           {
             url: `${origin}/ai-files/search/autumn-festival-lakeside.html`,
             title: "Autumn festival | Lakeside Tourist Board",
+          },
+        ],
+      },
+    },
+    {
+      // Write, on /ai/magic-fill-write: the texts of the article, as a model
+      // writes them for the request of WRITE with its material pasted. Each
+      // fact has a source: the request and the material, verified by their
+      // words; what the model knows, with an address, never verified; a page
+      // of a search the call never ran, and words the material does not
+      // have, both left to check. The code's checks flag the excerpt, longer
+      // than the 500 characters the backend takes (kept, unticked), a
+      // number no fact and no part of the material gives (how many people
+      // look through the telescopes at a time), a placeholder and the
+      // passage the body copies from the material.
+      name: "article-write",
+      answer: {
+        values: {
+          excerpt:
+            "On 2 October the city museum opens its dome for the Night of the Planets, an evening for the whole family under the autumn sky. From 9 pm the planetarium tells the stars of the season, one constellation after another, in words a child follows; then the astronomers of the local club take everyone out to the telescopes in the courtyard, to see the Moon's craters, Saturn's rings and the star clusters of the season up close. Entry is free for children, and the evening goes on until midnight, as long as the sky stays clear and the families want to look.",
+          body: [
+            `The **Night of the Planets** is back ${WRITE.date} at the city museum.`,
+            "",
+            `${WRITE.copied.charAt(0).toUpperCase()}${WRITE.copied.slice(1)}.`,
+            "",
+            "Tickets cost 12 euros, and up to 40 people at a time look through the telescopes. The planetarium has been open since 1998, and the evening is presented by [curator's name].",
+          ].join("\n"),
+        },
+        facts: [
+          {
+            field: "body",
+            fact: "The evening is on 2 October",
+            source: "material",
+            quote: WRITE.date,
+            url: "",
+          },
+          {
+            field: "body",
+            fact: "The dome opens at 9 pm",
+            source: "material",
+            quote: WRITE.dome,
+            url: "",
+          },
+          {
+            field: "body",
+            fact: "The planetarium has been open since 1998",
+            source: "knowledge",
+            quote: "",
+            url: "https://museum.example/history",
+          },
+          {
+            field: "body",
+            fact: "Tickets cost 12 euros",
+            source: "search",
+            quote: "",
+            url: "https://news.example/night-of-the-planets",
+          },
+          {
+            field: "excerpt",
+            fact: "Entry is free for children",
+            source: "material",
+            quote: "free for children",
+            url: "",
           },
         ],
       },

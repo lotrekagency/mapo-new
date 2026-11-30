@@ -345,6 +345,12 @@ function warnings(
       "Find searches with the provider's own web search: `ollama` and `openai-compatible` have none. Enable `openai` or `anthropic` for it, or an app's provider that declares `capabilities.search`.",
     );
   }
+  const wantsWrite = answers.wants?.includes("generate-content") === true;
+  if (wantsWrite && answers.dataMayLeave === false) {
+    found.push(
+      "Write sends the record's values and the request to the provider, and the model may add what it knows: with data that must stay home, keep personal data out with the `mapo-ai:source` hook, or turn it off with `mapo.ai.write: false`.",
+    );
+  }
   if (wantsSearch && answers.dataMayLeave === false) {
     found.push(
       "Find sends the record's values to the provider, and its queries to the provider's search engine: with data that must stay home, leave `mapo.ai.search` off, or keep the personal data out with the `mapo-ai:source` hook.",
@@ -572,6 +578,11 @@ function formsSection(answers: AiSetupAnswers): string {
   if (answers.wants?.includes("web-search")) {
     lines.push(
       "- **Find**: first in Magic Fill's panel, the operator writes what to search for and the model searches the web for the record's pages with the provider's search (`openai`, `anthropic`); each page has a preview of its text, the operator ticks them, none at first, and they are read as links. The operator's words and the record's values the AI may see go to the provider: keep a person's data out with the `mapo-ai:source` hook. The AI's admins can turn it off; `limits.searchesPerCall` (5), `limits.findsPerUserPerMinute` (10) and `limits.pagesPerFind` (8 pages) bound it, and `search` in `mapo.ai.prices` prices a thousand searches.",
+    );
+  }
+  if (answers.wants?.includes("generate-content")) {
+    lines.push(
+      "- **Write**: the second tab of Magic Fill's panel, on by default: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, every fact with its source; it searches the web as it writes where Find is offered. Every text waits for the operator. `ai: { write: false }` keeps a field from it; `mapo.ai.write: false`, the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
     );
   }
   if (answers.wants?.includes("media")) {

@@ -43,6 +43,26 @@ export const UPDATE = {
 /** A source the mock answers by its very text, with no mark: a refusal. */
 export const NO_SOURCE = "Write an article about the weather.";
 
+/**
+ * Write (task `write`), on /ai/magic-fill-write: the operator's request,
+ * which names the fixture `article-write`, and a text to paste as the
+ * material. The fixture's facts quote both, and its body copies a passage
+ * of the material word for word.
+ */
+export const WRITE = {
+  request:
+    "A two-line excerpt and a body of three short paragraphs about the Night of the Planets on 2 October, for families, in a plain tone. #mock:fixture=article-write",
+  material:
+    "Night of the Planets is the evening the city museum gives the sky every autumn: the dome opens at 9 pm, the planetarium tells the stars of the season and the astronomers of the local club take families to the telescopes in the courtyard until midnight.",
+  /** Words of the request a fact quotes. */
+  date: "on 2 October",
+  /** Words of the material a fact quotes. */
+  dome: "the dome opens at 9 pm",
+  /** The passage of the material the body copies. */
+  copied:
+    "the dome opens at 9 pm, the planetarium tells the stars of the season and the astronomers of the local club take families to the telescopes in the courtyard until midnight",
+};
+
 /** A source an AI panel offers: AiFillPanel.vue, AiOllamaPanel.vue. */
 export interface AiSample {
   label: string;

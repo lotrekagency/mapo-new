@@ -114,6 +114,15 @@ describe("matchRecipes", () => {
       "search for a word on the web and preview the pages in magic fill",
       "ai-web-search",
     ],
+    [
+      "let the AI write the description of a record from what the operator asks",
+      "ai-write",
+    ],
+    ["generate seo texts for a page with the ai", "ai-write"],
+    [
+      "write a product description with the ai, citing the facts' sources",
+      "ai-write",
+    ],
     ["get the images a web page shows for the media library", "ai-media"],
     ["remove the exif and gps metadata of a photo", "ai-media"],
     ["scan the media the AI gateway fetches with an antivirus", "ai-media"],

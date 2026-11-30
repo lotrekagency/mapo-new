@@ -112,6 +112,14 @@ const STOPS: Stop[] = [
       { label: "AI settings", to: "/ai-settings" },
     ],
   },
+  {
+    title: "14. Write a record's texts",
+    what: "Open Fill with AI on an article with a title and choose the Write tab. Say what to write, such as a two-line excerpt and a body of three paragraphs for families, and tick the fields: the empty excerpt, body, cover and gallery are ticked at first, a short text or a field that holds a value waits for your tick. The record's values go as material, and so do the text, files and pages of the panel, Find first; with OpenAI or Anthropic the model also searches the web as it writes. Each text waits in the banner's Written by the AI with its facts, each with its source (the material, verified; a page of the search; what the model knows, to check) and what the checks found: numbers no source gives, a text too long for its field, placeholders, passages copied. The pages of the search can be added to the links, for a second Write that quotes them. For the cover, the AI gives words to look for in the media library: the banner shows what the library has, upload the observatory's photos at stop 10 first, and you pick one, which goes in without an upload. An admin turns Write off for everyone in AI settings, How the AI works.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "AI settings", to: "/ai-settings" },
+    ],
+  },
 ];
 
 /** The files of public/ai-files/, to download and attach. */

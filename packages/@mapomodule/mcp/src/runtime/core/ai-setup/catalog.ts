@@ -72,6 +72,14 @@ export const AI_TOPICS: AiTopic[] = [
     heading: "4. Turn it off",
   },
   {
+    id: "write-texts",
+    area: "Magic Fill",
+    title:
+      "Write a record's texts from the operator's request, each fact with its source, an image from the library",
+    doc: MAGIC_FILL_DOC,
+    heading: "Write texts",
+  },
+  {
     id: "no-quotes",
     area: "Magic Fill",
     title: "Ask the AI for no quotes on a page: every value then waits",
@@ -102,6 +110,7 @@ export const AI_TOPICS: AiTopic[] = [
   fromRecipe("ai-fill", "Filling from code"),
   fromRecipe("ai-run", "Filling from code"),
   fromRecipe("ai-field-options", "Filling from code"),
+  fromRecipe("ai-write", "Filling from code"),
   {
     id: "related-records",
     area: "Filling from code",
@@ -353,7 +362,7 @@ export const AI_NEEDS: AiNeed[] = [
     id: "exclude-fields",
     need: "Keep some fields away from the AI",
     verdict: "ready",
-    how: "`ai: { exclude: true }` on the field, or `x-mapo-ai` in the backend's schema. Fields named as secrets (Mapo's words, `mapo.ai.secretWords`, the admins' own), read-only fields and files are left out by themselves; a media field only picks among the media of the source, and always waits.",
+    how: "`ai: { exclude: true }` on the field, or `x-mapo-ai` in the backend's schema; `ai: { write: false }` keeps a text from Write only. Fields named as secrets (Mapo's words, `mapo.ai.secretWords`, the admins' own), read-only fields and files are left out by themselves; a media field only picks among the media of the source, and always waits.",
     topics: ["ai-field-options", "prepare-fields"],
   },
   {
@@ -388,7 +397,7 @@ export const AI_NEEDS: AiNeed[] = [
     id: "review",
     need: "Let the operator check every value before saving",
     verdict: "ready",
-    how: "By design: each value shows the words of the source that prove it; a value without proof, or one that would replace the record's, waits for the operator's tick. Undo all puts the form back, and nothing is saved until Save.",
+    how: "By design: each value shows the words of the source that prove it, and a text Write wrote lists its facts with their sources; a value without proof, a text written, or one that would replace the record's, waits for the operator's tick. Undo all puts the form back, and nothing is saved until Save.",
     topics: ["ai-magic-fill"],
   },
   {
@@ -400,10 +409,10 @@ export const AI_NEEDS: AiNeed[] = [
   },
   {
     id: "generate-content",
-    need: "Write content the source does not hold, such as copy or SEO texts from nothing",
-    verdict: "no",
-    how: "Magic Fill takes values from a source: a value no quote proves waits as a proposal without proof, never goes in by itself. Writing new text is not its job.",
-    topics: ["verification"],
+    need: "Write a record's texts, such as a description, an excerpt or SEO texts",
+    verdict: "ready",
+    how: "Write, the second tab of Magic Fill's panel, on by default: the operator says what to write and ticks the fields, and the model writes them from the request, the record's values and the panel's material, listing every fact with its source (the material, a page its search returned where Find is offered, or what it knows, never verified). Code flags numbers and links without a source, a text too long, placeholders and copied passages; every text waits for the operator. A media field gets a medium of the source, or the media the app's library has for the AI's words, for the operator to pick. `mapo.ai.write: false`, the admins, or `definePageMeta({ magicFill: { write: false } })` turn it off; `ai: { write: false }` keeps a field from it. Mapo does not mark that the AI wrote a text: an app that must tell its readers keeps it in a field of its own.",
+    topics: ["ai-write", "write-texts"],
   },
   {
     id: "chat",

@@ -56,6 +56,12 @@ export const AI_QUESTIONS: AiQuestion[] = [
         pass: 'wants: ["extract-records"]',
       },
       {
+        label: "Write the texts of a record",
+        detail:
+          "A description, an excerpt, SEO texts, from the operator's request and the record: Write, in Magic Fill's panel, on by default. Every fact says its source; every text waits for the operator.",
+        pass: 'wants: ["generate-content"]',
+      },
+      {
         label: "Something else",
         detail:
           "Write the need in `need`, and map it to the needs of the catalog (`wants`): the plan says what the module can and cannot do.",

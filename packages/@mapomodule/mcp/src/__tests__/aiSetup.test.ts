@@ -158,6 +158,22 @@ describe("mapo_ai_setup: the plan", () => {
     expect(run({ wants: ["fill-record"] })).not.toContain("search: true");
   });
 
+  it("answers writing a record's texts with Write, and warns when the data must stay home", () => {
+    const output = run({ wants: ["fill-record", "generate-content"] });
+
+    expect(output).toMatch(
+      /Write a record's texts, such as a description, an excerpt or SEO texts \| \*\*Yes, out of the box\*\*/,
+    );
+    expect(output).toContain("- **Write**:");
+    expect(output).toContain("`ai: { write: false }`");
+    expect(output).not.toContain("turn it off with `mapo.ai.write: false`");
+
+    const home = run({ wants: ["generate-content"], dataMayLeave: false });
+    expect(home).toContain("turn it off with `mapo.ai.write: false`");
+    // Without the need, no line about it.
+    expect(run({ wants: ["fill-record"] })).not.toContain("- **Write**:");
+  });
+
   it("names the environment's variables, never with a value", () => {
     const output = run({ providers: ["openai", "anthropic", "own"] });
 
