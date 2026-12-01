@@ -1,3 +1,10 @@
+# @mapomodule/i18n [2.0.0-beta.9](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-beta.8...@mapomodule/i18n@2.0.0-beta.9) (2026-12-01)
+
+### Bug Fixes
+
+- **form:** colour fields through Nuxt UI tokens and translate the last fixed labels ([7826d62](https://github.com/lotrekagency/mapo-new/commit/7826d6289cc876488d6bb04c651b3daf1bc45060))
+- **uikit:** colour the shell through Nuxt UI tokens and translate the last fixed labels ([80e8cb0](https://github.com/lotrekagency/mapo-new/commit/80e8cb0c7253bb3ca3e0eaaf8ce68ff44e02a136))
+
 # @mapomodule/i18n [2.0.0-beta.8](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-beta.7...@mapomodule/i18n@2.0.0-beta.8) (2026-11-19)
 
 ### Features
