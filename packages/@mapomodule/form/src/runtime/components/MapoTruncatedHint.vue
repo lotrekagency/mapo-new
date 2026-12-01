@@ -13,7 +13,7 @@ defineProps<{
 <template>
   <!-- Nuxt UI's tooltip is one line high and cuts its text: these lines wrap. -->
   <UTooltip :ui="{ content: 'h-auto max-w-sm py-1.5' }">
-    <span class="inline-flex shrink-0 text-gray-400" aria-hidden="true">
+    <span class="inline-flex shrink-0 text-dimmed" aria-hidden="true">
       <UIcon name="i-lucide-info" class="h-3.5 w-3.5" />
     </span>
     <template #content>

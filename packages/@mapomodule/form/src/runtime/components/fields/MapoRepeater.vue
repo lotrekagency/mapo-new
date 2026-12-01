@@ -401,11 +401,11 @@ const errorPrefix = (index: number) =>
   <div class="mapo-repeater space-y-2">
     <!-- ── Main toolbar ────────────────────────────────────────────────────── -->
     <div
-      class="flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-gray-50 px-3 py-2"
+      class="flex flex-wrap items-center gap-2 rounded border border-default bg-elevated/50 px-3 py-2"
     >
-      <span class="text-sm font-medium text-gray-700">
+      <span class="text-sm font-medium text-default">
         {{ t("mapo.repeater.nItems", { n: items.length }, items.length) }}
-        <span v-if="attrs.maxItems" class="text-gray-400"
+        <span v-if="attrs.maxItems" class="text-dimmed"
           >/ {{ attrs.maxItems }}</span
         >
       </span>
@@ -476,9 +476,9 @@ const errorPrefix = (index: number) =>
     <Transition name="slide-down">
       <div
         v-if="selectionMode && hasSelection"
-        class="flex items-center gap-2 rounded border border-primary-200 bg-primary-50 px-3 py-2"
+        class="flex items-center gap-2 rounded border border-primary/25 bg-primary/10 px-3 py-2"
       >
-        <span class="text-sm font-medium text-primary-700">
+        <span class="text-sm font-medium text-primary">
           {{ t("mapo.repeater.nSelected", { n: selectionCount }) }}
         </span>
         <div class="flex flex-1 flex-wrap items-center gap-2">
@@ -615,7 +615,7 @@ const errorPrefix = (index: number) =>
     <!-- ── Empty state ─────────────────────────────────────────────────────── -->
     <div
       v-if="items.length === 0"
-      class="rounded border border-dashed border-gray-300 py-8 text-center text-sm text-gray-400"
+      class="rounded border border-dashed border-accented py-8 text-center text-sm text-dimmed"
     >
       {{ t("mapo.repeater.empty") }}
     </div>

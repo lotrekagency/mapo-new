@@ -39,15 +39,15 @@ const titleLen = computed(() => (value.value.title ?? "").length);
 const descLen = computed(() => (value.value.description ?? "").length);
 
 const titleColor = computed(() => {
-  if (titleLen.value > 60) return "text-red-500";
-  if (titleLen.value > 50) return "text-amber-500";
-  return "text-green-600";
+  if (titleLen.value > 60) return "text-error";
+  if (titleLen.value > 50) return "text-warning";
+  return "text-success";
 });
 
 const descColor = computed(() => {
-  if (descLen.value > 155) return "text-red-500";
-  if (descLen.value > 130) return "text-amber-500";
-  return "text-green-600";
+  if (descLen.value > 155) return "text-error";
+  if (descLen.value > 130) return "text-warning";
+  return "text-success";
 });
 
 // useRequestURL() works both in SSR and client-side environments (unlike window.location).
@@ -61,7 +61,7 @@ const displayUrl = computed(() => value.value.permalink || requestUrl.host);
     <div class="space-y-3">
       <div>
         <div class="mb-1 flex items-center justify-between">
-          <label class="text-sm font-medium text-gray-700">{{
+          <label class="text-sm font-medium text-default">{{
             t("mapo.url")
           }}</label>
         </div>
@@ -77,7 +77,7 @@ const displayUrl = computed(() => value.value.permalink || requestUrl.host);
 
       <div>
         <div class="mb-1 flex items-center justify-between">
-          <label class="text-sm font-medium text-gray-700">{{
+          <label class="text-sm font-medium text-default">{{
             t("mapo.seoPreview.seoTitle")
           }}</label>
           <span class="text-xs" :class="titleColor">{{ titleLen }} / 60</span>
@@ -94,7 +94,7 @@ const displayUrl = computed(() => value.value.permalink || requestUrl.host);
 
       <div>
         <div class="mb-1 flex items-center justify-between">
-          <label class="text-sm font-medium text-gray-700">{{
+          <label class="text-sm font-medium text-default">{{
             t("mapo.seoPreview.metaDescription")
           }}</label>
           <span class="text-xs" :class="descColor">{{ descLen }} / 155</span>
@@ -112,29 +112,24 @@ const displayUrl = computed(() => value.value.permalink || requestUrl.host);
     </div>
 
     <!-- SERP preview -->
-    <div class="rounded border border-gray-200 bg-gray-50 p-4">
-      <p class="mb-1 text-xs font-medium uppercase tracking-wide text-gray-400">
+    <div class="rounded border border-default bg-elevated/50 p-4">
+      <p class="mb-1 text-xs font-medium uppercase tracking-wide text-dimmed">
         {{ t("mapo.seoPreview.googlePreview") }}
       </p>
       <div class="max-w-lg">
-        <p class="truncate text-sm text-green-700">
+        <p class="truncate text-sm text-success">
           {{ displayUrl }}
         </p>
-        <p class="truncate text-lg text-blue-700 underline">
+        <p class="truncate text-lg text-info underline">
           {{ value.title || t("mapo.seoPreview.defaultTitle") }}
         </p>
-        <p class="mt-1 line-clamp-2 text-sm text-gray-600">
+        <p class="mt-1 line-clamp-2 text-sm text-toned">
           {{ value.description || t("mapo.seoPreview.defaultDescription") }}
         </p>
       </div>
     </div>
 
-    <p
-      v-for="err in errors"
-      :key="err"
-      class="text-sm text-red-500"
-      role="alert"
-    >
+    <p v-for="err in errors" :key="err" class="text-sm text-error" role="alert">
       {{ err }}
     </p>
   </div>

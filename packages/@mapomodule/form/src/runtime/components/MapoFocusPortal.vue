@@ -124,14 +124,14 @@ function onUpdate(val: Record<string, unknown>) {
       <div
         v-if="isOpen && focusTarget"
         ref="layerEl"
-        class="mapo-focus-portal fixed inset-0 flex flex-col bg-white"
+        class="mapo-focus-portal fixed inset-0 flex flex-col bg-default"
         role="dialog"
         aria-modal="true"
         data-mapo-layer
       >
         <!-- ── Header ────────────────────────────────────────────────────── -->
         <div
-          class="flex shrink-0 items-center gap-3 border-b border-gray-200 px-6 py-3"
+          class="flex shrink-0 items-center gap-3 border-b border-default px-6 py-3"
         >
           <!-- Breadcrumb -->
           <nav
@@ -143,8 +143,8 @@ function onUpdate(val: Record<string, unknown>) {
                 data-crumb
                 :class="
                   i < focusTarget.breadcrumb.length - 1
-                    ? 'text-gray-400'
-                    : 'font-semibold text-gray-800'
+                    ? 'text-dimmed'
+                    : 'font-semibold text-highlighted'
                 "
                 class="truncate"
               >
@@ -153,7 +153,7 @@ function onUpdate(val: Record<string, unknown>) {
               <UIcon
                 v-if="i < focusTarget.breadcrumb.length - 1"
                 name="i-lucide-chevron-right"
-                class="h-3.5 w-3.5 shrink-0 text-gray-300"
+                class="h-3.5 w-3.5 shrink-0 text-dimmed"
               />
             </template>
             <MapoTruncatedHint
@@ -191,18 +191,15 @@ function onUpdate(val: Record<string, unknown>) {
 
         <!-- ── Footer ───────────────────────────────────────────────────── -->
         <div
-          class="flex shrink-0 items-center justify-end gap-3 border-t border-gray-200 px-6 py-3"
+          class="flex shrink-0 items-center justify-end gap-3 border-t border-default px-6 py-3"
         >
-          <p class="mr-auto text-xs text-gray-400">
+          <p class="mr-auto text-xs text-dimmed">
             <UIcon name="i-lucide-keyboard" class="mr-1 inline h-3 w-3" />
-            Press
-            <kbd class="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs"
-              >ESC</kbd
-            >
-            to return to the form
+            <UKbd value="Esc" size="sm" />
+            {{ t("mapo.form.backToForm") }}
           </p>
           <UButton variant="ghost" color="neutral" @click="exit">
-            Close
+            {{ t("mapo.close") }}
           </UButton>
         </div>
       </div>

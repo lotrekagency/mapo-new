@@ -4,6 +4,9 @@
  * registered — i.e. `@mapomodule/form` is installed without `@mapomodule/uikit`.
  * Better than a silently broken picker: it names the missing package.
  */
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -14,6 +17,9 @@
       name="i-lucide-triangle-alert"
       class="size-4 shrink-0 text-warning"
     />
-    <span>Media fields require <code>@mapomodule/uikit</code>.</span>
+    <span>
+      {{ t("mapo.mediaField.unavailable") }}
+      <code>@mapomodule/uikit</code>
+    </span>
   </div>
 </template>

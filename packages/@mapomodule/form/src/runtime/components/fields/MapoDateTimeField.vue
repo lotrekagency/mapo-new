@@ -131,15 +131,11 @@ function clear() {
       class="w-full justify-between font-normal"
       :class="{
         'opacity-50 cursor-not-allowed': readonly || disabled,
-        'ring-2 ring-red-500': errors?.length,
+        'ring-2 ring-error': errors?.length,
       }"
       :disabled="readonly || disabled"
     >
-      <span
-        :class="
-          calendarValue ? 'text-gray-900 dark:text-white' : 'text-gray-400'
-        "
-      >
+      <span :class="calendarValue ? 'text-highlighted' : 'text-dimmed'">
         {{ displayLabel }}
       </span>
     </UButton>
@@ -152,10 +148,8 @@ function clear() {
         />
 
         <!-- Time picker -->
-        <div
-          class="flex items-center gap-2 border-t border-gray-200 dark:border-gray-700 pt-3"
-        >
-          <UIcon name="i-lucide-clock" class="text-gray-400 shrink-0" />
+        <div class="flex items-center gap-2 border-t border-default pt-3">
+          <UIcon name="i-lucide-clock" class="text-dimmed shrink-0" />
           <div class="flex items-center gap-1">
             <UInput
               type="number"
@@ -167,7 +161,7 @@ function clear() {
                 (v: unknown) => onTimeChange('hour', String(v))
               "
             />
-            <span class="text-gray-500 font-medium">:</span>
+            <span class="text-muted font-medium">:</span>
             <UInput
               type="number"
               :model-value="timeMinute"

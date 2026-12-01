@@ -207,11 +207,11 @@ const truncatedTexts = useTruncatedTexts(
 const statusColorClass = computed(
   () =>
     ({
-      success: "bg-green-500",
-      info: "bg-blue-500",
-      warning: "bg-yellow-500",
-      error: "bg-red-500",
-      neutral: "bg-gray-400",
+      success: "bg-success",
+      info: "bg-info",
+      warning: "bg-warning",
+      error: "bg-error",
+      neutral: "bg-(--ui-text-dimmed)",
     })[miniCard.value?.statusColor ?? "neutral"],
 );
 
@@ -253,14 +253,16 @@ function enterFocusMode() {
   <div
     class="mapo-repeater-item rounded border transition-all"
     :class="[
-      hasErrors ? 'border-red-300' : 'border-gray-200',
-      selected && selectionMode ? 'ring-2 ring-primary-500 ring-offset-1' : '',
+      hasErrors ? 'border-error' : 'border-default',
+      selected && selectionMode
+        ? 'ring-2 ring-primary ring-offset-1 ring-offset-bg'
+        : '',
     ]"
   >
     <!-- ── Mini-card (contextual scaling) ──────────────────────────────────── -->
     <div
       v-if="isCompressed && miniCard"
-      class="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-gray-50"
+      class="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-elevated/50"
       @click="selectionMode ? toggleSelectFromEvent($event) : (expanded = true)"
     >
       <!-- Bulk selection checkbox -->
@@ -289,7 +291,7 @@ function enterFocusMode() {
       <!-- Drag handle (mousedown.stop prevents the parent click handler from firing on drag start) -->
       <UIcon
         name="i-lucide-grip-vertical"
-        class="drag-handle h-4 w-4 shrink-0 cursor-grab text-gray-300 active:cursor-grabbing"
+        class="drag-handle h-4 w-4 shrink-0 cursor-grab text-dimmed active:cursor-grabbing"
         @mousedown.stop
         @click.stop
       />
@@ -298,14 +300,14 @@ function enterFocusMode() {
       <div class="min-w-0 flex-1">
         <p
           ref="miniTitleText"
-          class="truncate text-sm font-medium text-gray-700"
+          class="truncate text-sm font-medium text-default"
         >
           {{ miniCard.title }}
         </p>
         <p
           v-if="miniCard.subtitle"
           ref="miniSubtitleText"
-          class="truncate text-xs text-gray-400"
+          class="truncate text-xs text-dimmed"
         >
           {{ miniCard.subtitle }}
         </p>
@@ -314,7 +316,7 @@ function enterFocusMode() {
 
       <!-- Error badge -->
       <UBadge v-if="hasErrors" color="error" variant="soft" size="xs">
-        errors
+        {{ t("mapo.repeater.itemErrors") }}
       </UBadge>
 
       <!-- Quick actions (delete only in mini mode) -->
@@ -328,15 +330,15 @@ function enterFocusMode() {
           :title="t('mapo.delete')"
           @click.stop="$emit('delete')"
         />
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400" />
+        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-dimmed" />
       </div>
     </div>
 
     <!-- ── Item header (expanded mode) ─────────────────────────────────────── -->
     <div
       v-else
-      class="flex items-center gap-2 bg-gray-50 px-3 py-2"
-      :class="selectionMode ? 'cursor-pointer hover:bg-gray-100' : ''"
+      class="flex items-center gap-2 bg-elevated/50 px-3 py-2"
+      :class="selectionMode ? 'cursor-pointer hover:bg-elevated' : ''"
       @click="selectionMode && toggleSelectFromEvent($event)"
     >
       <!-- Bulk selection checkbox -->
@@ -350,7 +352,7 @@ function enterFocusMode() {
       <!-- Drag handle (mousedown.stop avoids triggering row-click selection on drag start) -->
       <UIcon
         name="i-lucide-grip-vertical"
-        class="drag-handle h-4 w-4 cursor-grab text-gray-400 active:cursor-grabbing"
+        class="drag-handle h-4 w-4 cursor-grab text-dimmed active:cursor-grabbing"
         @mousedown.stop
         @click.stop
       />
@@ -363,7 +365,7 @@ function enterFocusMode() {
            text in its default slot, UBadge renders no label element of its own. -->
       <button
         type="button"
-        class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-gray-700"
+        class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-default"
         @click.stop="
           selectionMode ? toggleSelectFromEvent($event) : (expanded = !expanded)
         "
@@ -390,7 +392,7 @@ function enterFocusMode() {
           size="xs"
           class="shrink-0"
         >
-          errors
+          {{ t("mapo.repeater.itemErrors") }}
         </UBadge>
       </button>
 
@@ -479,7 +481,7 @@ function enterFocusMode() {
 
         <UIcon
           :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-          class="h-4 w-4 text-gray-400"
+          class="h-4 w-4 text-dimmed"
           @click="expanded = !expanded"
         />
       </div>

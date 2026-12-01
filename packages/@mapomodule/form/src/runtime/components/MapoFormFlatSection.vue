@@ -119,21 +119,21 @@ function colClass(cols: AnyFieldDescriptor["cols"]): string {
         data-mapo-layer
       >
         <div
-          class="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          class="absolute inset-0 bg-elevated/75 backdrop-blur-sm"
           @click="collapseField"
         />
         <div
-          class="relative z-10 flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl"
+          class="relative z-10 flex h-full flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xl"
         >
           <div
-            class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3.5"
+            class="flex shrink-0 items-center justify-between border-b border-default px-5 py-3.5"
           >
-            <span class="text-sm font-semibold tracking-wide text-gray-700">{{
+            <span class="text-sm font-semibold tracking-wide text-default">{{
               expandedFieldLabel
             }}</span>
             <button
               type="button"
-              class="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              class="rounded p-1 text-dimmed transition-colors hover:bg-elevated hover:text-toned"
               @click="collapseField"
             >
               <UIcon name="i-lucide-minimize-2" class="h-4 w-4" />

@@ -361,21 +361,21 @@ function onImageConfirm(
   <div
     class="mapo-wyg-editor rounded-md border bg-default"
     :class="[
-      errors?.length ? 'border-red-300' : 'border-accented',
+      errors?.length ? 'border-error' : 'border-accented',
       readonly || disabled ? 'opacity-60' : '',
     ]"
   >
     <!-- Toolbar -->
     <div
       v-if="editor"
-      class="flex flex-wrap gap-1 border-b border-gray-200 bg-gray-50 px-2 py-1.5"
+      class="flex flex-wrap gap-1 border-b border-default bg-elevated/50 px-2 py-1.5"
     >
       <UButton
         size="xs"
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('bold') }"
+        :class="{ 'bg-accented': editor.isActive('bold') }"
         @click="editor.chain().focus().toggleBold().run()"
       >
         <strong>B</strong>
@@ -385,7 +385,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('italic') }"
+        :class="{ 'bg-accented': editor.isActive('italic') }"
         @click="editor.chain().focus().toggleItalic().run()"
       >
         <em>I</em>
@@ -395,7 +395,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('underline') }"
+        :class="{ 'bg-accented': editor.isActive('underline') }"
         @click="editor.chain().focus().toggleUnderline().run()"
       >
         <span class="underline">U</span>
@@ -408,7 +408,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('heading', { level: 2 }) }"
+        :class="{ 'bg-accented': editor.isActive('heading', { level: 2 }) }"
         @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
       >
         H2
@@ -418,7 +418,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('heading', { level: 3 }) }"
+        :class="{ 'bg-accented': editor.isActive('heading', { level: 3 }) }"
         @click="editor.chain().focus().toggleHeading({ level: 3 }).run()"
       >
         H3
@@ -431,7 +431,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('bulletList') }"
+        :class="{ 'bg-accented': editor.isActive('bulletList') }"
         icon="i-lucide-list"
         @click="editor.chain().focus().toggleBulletList().run()"
       />
@@ -440,7 +440,7 @@ function onImageConfirm(
         variant="ghost"
         color="neutral"
         :disabled="isToolbarDisabled"
-        :class="{ 'bg-gray-200': editor.isActive('orderedList') }"
+        :class="{ 'bg-accented': editor.isActive('orderedList') }"
         icon="i-lucide-list-ordered"
         @click="editor.chain().focus().toggleOrderedList().run()"
       />
@@ -462,7 +462,7 @@ function onImageConfirm(
             :aria-label="t(alignment.label)"
             :aria-pressed="isAligned(alignment.value)"
             :disabled="isToolbarDisabled"
-            :class="{ 'bg-gray-200': isAligned(alignment.value) }"
+            :class="{ 'bg-accented': isAligned(alignment.value) }"
             @click="align(alignment.value)"
           />
         </UTooltip>
@@ -499,7 +499,7 @@ function onImageConfirm(
           :aria-label="t('mapo.wygEditor.link')"
           :aria-expanded="linkOpen"
           :disabled="isToolbarDisabled"
-          :class="{ 'bg-gray-200': linkOpen || editor.isActive('link') }"
+          :class="{ 'bg-accented': linkOpen || editor.isActive('link') }"
           @click="toggleLink"
         />
       </UTooltip>
@@ -540,7 +540,7 @@ function onImageConfirm(
             :label="item.icon ? undefined : item.label"
             :aria-label="item.label"
             :disabled="isItemDisabled(item)"
-            :class="{ 'bg-gray-200': isItemActive(item) }"
+            :class="{ 'bg-accented': isItemActive(item) }"
             @click="runItem(item)"
           />
         </UTooltip>
@@ -558,7 +558,7 @@ function onImageConfirm(
             icon="i-lucide-code-xml"
             :aria-label="t('mapo.wygEditor.source')"
             :aria-pressed="sourceMode"
-            :class="{ 'bg-gray-200': sourceMode }"
+            :class="{ 'bg-accented': sourceMode }"
             @click="toggleSource"
           />
         </UTooltip>
@@ -568,7 +568,7 @@ function onImageConfirm(
     <!-- Link bar: the address of the link at the selection -->
     <div
       v-if="linkOpen && editor"
-      class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-2 py-1.5"
+      class="flex flex-wrap items-center gap-2 border-b border-default px-2 py-1.5"
     >
       <UInput
         v-model="linkUrl"
@@ -605,7 +605,7 @@ function onImageConfirm(
       <p
         v-if="linkInvalid"
         :id="linkErrorId"
-        class="w-full text-xs text-red-500"
+        class="w-full text-xs text-error"
         role="alert"
       >
         {{ t("mapo.wygEditor.linkInvalid") }}
@@ -645,7 +645,7 @@ function onImageConfirm(
     <p
       v-for="err in errors"
       :key="err"
-      class="px-3 pb-2 text-sm text-red-500"
+      class="px-3 pb-2 text-sm text-error"
       role="alert"
     >
       {{ err }}

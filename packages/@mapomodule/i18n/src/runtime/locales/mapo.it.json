@@ -90,7 +90,13 @@
     "form": {
       "required": "Questo campo è obbligatorio.",
       "tabErrors": "Questa scheda contiene errori",
-      "defaultTab": "Generale"
+      "defaultTab": "Generale",
+      "backToForm": "Torna al modulo"
+    },
+    "unknownField": {
+      "title": "Campo sconosciuto",
+      "type": "tipo: {type}",
+      "invalidJson": "JSON non valido: le modifiche non vengono applicate finché il valore non torna leggibile."
     },
     "fksField": {
       "searchSelect": "Cerca e seleziona...",
@@ -105,7 +111,8 @@
       "removeFile": "Rimuovi file"
     },
     "mediaField": {
-      "selectMedia": "Seleziona media"
+      "selectMedia": "Seleziona media",
+      "unavailable": "I campi media richiedono questo pacchetto:"
     },
     "mediaM2MField": {
       "addMedia": "Aggiungi media"
@@ -118,6 +125,7 @@
       "repeater": "Repeater",
       "nItems": "{n} elemento | {n} elementi",
       "nSelected": "{n} selezionati",
+      "itemErrors": "errori",
       "all": "Tutti",
       "collapseAll": "Comprimi tutti",
       "expandAll": "Espandi tutti",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { AnyFieldDescriptor } from "../types/index.js";
 
 const props = defineProps<{
@@ -11,6 +12,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [value: unknown] }>();
+
+const { t } = useI18n();
 
 // Inspect-friendly representation of the value. Never emits type-changing updates:
 // if the user edits the JSON, emit only after a successful parse.
@@ -51,10 +54,12 @@ if (import.meta.dev) {
 </script>
 
 <template>
-  <div class="rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-    <p class="font-mono font-semibold text-yellow-700">
-      Unknown field: <code>{{ descriptor.key }}</code>
-      <span class="ml-2 text-yellow-500">(type: {{ descriptor.type }})</span>
+  <div class="rounded border border-warning bg-warning/10 p-3 text-sm">
+    <p class="font-mono font-semibold text-warning">
+      {{ t("mapo.unknownField.title") }}: <code>{{ descriptor.key }}</code>
+      <span class="ml-2 text-warning/75">
+        ({{ t("mapo.unknownField.type", { type: descriptor.type }) }})
+      </span>
     </p>
     <UTextarea
       class="mt-2 font-mono text-xs"
@@ -64,10 +69,10 @@ if (import.meta.dev) {
       :disabled="disabled"
       @update:model-value="onInput"
     />
-    <p v-if="parseError" class="mt-1 text-xs text-yellow-700">
-      Invalid JSON — changes are not applied until the value becomes parseable.
+    <p v-if="parseError" class="mt-1 text-xs text-warning">
+      {{ t("mapo.unknownField.invalidJson") }}
     </p>
-    <p v-for="err in errors" :key="err" class="mt-1 text-red-500">
+    <p v-for="err in errors" :key="err" class="mt-1 text-error">
       {{ err }}
     </p>
   </div>
