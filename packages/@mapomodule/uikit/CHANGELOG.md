@@ -1,3 +1,18 @@
+# @mapomodule/uikit [2.0.0-beta.22](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/uikit@2.0.0-beta.21...@mapomodule/uikit@2.0.0-beta.22) (2026-12-01)
+
+### Bug Fixes
+
+- **uikit:** colour the shell through Nuxt UI tokens and translate the last fixed labels ([80e8cb0](https://github.com/lotrekagency/mapo-new/commit/80e8cb0c7253bb3ca3e0eaaf8ce68ff44e02a136))
+
+### Features
+
+- **uikit:** show the light and dark switch in the default topbar and start light ([1baa42c](https://github.com/lotrekagency/mapo-new/commit/1baa42c6e2969fe04df06ea10261122e0cb483d7))
+
+### Dependencies
+
+- **@mapomodule/form:** upgraded to 2.0.0-beta.19
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.9
+
 # @mapomodule/uikit [2.0.0-beta.21](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/uikit@2.0.0-beta.20...@mapomodule/uikit@2.0.0-beta.21) (2026-11-25)
 
 ### Dependencies
