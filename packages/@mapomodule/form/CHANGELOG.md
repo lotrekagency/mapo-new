@@ -1,3 +1,14 @@
+# @mapomodule/form [2.0.0-beta.19](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-beta.18...@mapomodule/form@2.0.0-beta.19) (2026-12-01)
+
+### Bug Fixes
+
+- **form:** colour fields through Nuxt UI tokens and translate the last fixed labels ([7826d62](https://github.com/lotrekagency/mapo-new/commit/7826d6289cc876488d6bb04c651b3daf1bc45060))
+- **form:** cut long repeater titles to one line and show them whole in a tooltip ([27c1c51](https://github.com/lotrekagency/mapo-new/commit/27c1c51ba3c48eef571006f0667ad879e656c81a))
+
+### Dependencies
+
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.9
+
 # @mapomodule/form [2.0.0-beta.18](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-beta.17...@mapomodule/form@2.0.0-beta.18) (2026-11-25)
 
 ### Bug Fixes
