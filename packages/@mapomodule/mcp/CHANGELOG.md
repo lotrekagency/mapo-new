@@ -1,3 +1,9 @@
+# @mapomodule/mcp [1.0.0-beta.7](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-beta.6...@mapomodule/mcp@1.0.0-beta.7) (2026-12-01)
+
+### Features
+
+- **uikit:** show the light and dark switch in the default topbar and start light ([1baa42c](https://github.com/lotrekagency/mapo-new/commit/1baa42c6e2969fe04df06ea10261122e0cb483d7))
+
 # @mapomodule/mcp [1.0.0-beta.6](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-beta.5...@mapomodule/mcp@1.0.0-beta.6) (2026-11-19)
 
 ### Features
