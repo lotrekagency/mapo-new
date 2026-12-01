@@ -61,14 +61,16 @@ All Nuxt UI components and Mapo components respond to these tokens automatically
 
 ### Dark mode
 
-Dark mode is controlled by the `dark` class on `<html>`. Use `useColorMode()` from `@nuxt/color-mode` (included with Nuxt UI) to toggle:
+Mapo starts light and shows `MapoThemeToggle` in the topbar, after the `topbar:right` slot. `mapo: { uikit: { darkMode: false } }` keeps every page light and hides the toggle; Nuxt's `colorMode: { preference: "system" }` starts from the operating system's mode instead. Details: [Theming § Dark mode](/uikit/theming#dark-mode).
+
+Dark mode is the `dark` class on `<html>`, set by `@nuxtjs/color-mode` (installed by Nuxt UI). To switch it from your own code, use `useColorMode()`:
 
 ```ts
 const colorMode = useColorMode();
 colorMode.preference = "dark"; // 'light' | 'dark' | 'system'
 ```
 
-Mapo's own `MapoThemeToggle` button is auto-available as a sidebar footer item.
+Give your token overrides their dark values in a `.dark {}` block, and colour your own components with the semantic tokens (`bg-default`, `text-muted`, `border-default`, …): palette classes such as `bg-white` or `text-gray-700` keep their light colour in dark mode.
 
 ## 2. Layout slots
 

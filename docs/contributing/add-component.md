@@ -45,11 +45,23 @@ const { t } = useI18n();
 const label = t("mapo.listActions.permanentDelete");
 ```
 
-Add every new key to both catalogs: `packages/@mapomodule/i18n/src/runtime/locales/mapo.en.json` and `mapo.it.json`. Reuse an existing key when the meaning is the same.
+Add every new key to both catalogs: `packages/@mapomodule/i18n/src/runtime/locales/mapo.en.json` and `mapo.it.json`. Reuse an existing key when the meaning is the same. Text written in a template, or a label attribute holding a literal, fails `__tests__/templateLabels.test.ts` in `form` and `uikit`; a word that reads the same in every language (a product name) goes in that test's list.
 
 ### 5. Styling
 
-- Build with Nuxt UI components and Tailwind utilities, and use the semantic tokens (`text-muted`, `bg-elevated`, …) so apps can theme the component.
+- Build with Nuxt UI components and Tailwind utilities, and use the semantic tokens so apps can theme the component and it reads in dark mode. Palette classes and `dark:` twins fail `__tests__/themeTokens.test.ts` in `form` and `uikit`; the usual replacements:
+
+  | Instead of                                          | Use                                                                               |
+  | --------------------------------------------------- | --------------------------------------------------------------------------------- |
+  | `bg-white` / `bg-gray-50` / `-100` / `-200`         | `bg-default` / `bg-elevated/50` / `bg-elevated` / `bg-accented`                   |
+  | `border-gray-200` / `-300`                          | `border-default` / `border-accented`                                              |
+  | `text-gray-900` / `-700` / `-600` / `-500` / `-400` | `text-highlighted` / `text-default` / `text-toned` / `text-muted` / `text-dimmed` |
+  | `text-red-500`, `bg-green-500`, …                   | `text-error`, `bg-success`, `text-warning`, `text-info`                           |
+  | `text-primary-600`, `bg-primary-50`                 | `text-primary`, `bg-primary/10`                                                   |
+  | `text-white` on `bg-primary`                        | `text-inverted`                                                                   |
+
+  `bg-elevated/50` rather than `bg-muted`: in dark mode `muted` and `elevated` are the same colour, so a ghost button's hover would not show. A colour that must not follow the mode (a caption over an image) goes in the test's list for that file.
+
 - `packages/@mapomodule/uikit/src/runtime/assets/main.css` tells Tailwind which sources to scan. A class built at runtime (a template literal) is not scanned: add it to the `@source inline(...)` safelist there.
 - A component that touches `window`, `document` or a DOM-only library renders inside `<ClientOnly>`.
 

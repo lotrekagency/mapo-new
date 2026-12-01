@@ -59,7 +59,7 @@ const accept = computed(
       v-if="currentFileName"
       class="flex items-center gap-2 rounded border px-3 py-2 text-sm"
       :class="
-        hasError ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'
+        hasError ? 'border-error bg-error/10' : 'border-default bg-elevated/50'
       "
     >
       <img
@@ -68,12 +68,8 @@ const accept = computed(
         class="h-8 w-8 rounded object-cover shrink-0"
         alt=""
       />
-      <UIcon
-        v-else
-        name="i-lucide-file"
-        class="size-4 shrink-0 text-gray-400"
-      />
-      <span class="flex-1 truncate text-gray-700">{{ currentFileName }}</span>
+      <UIcon v-else name="i-lucide-file" class="size-4 shrink-0 text-dimmed" />
+      <span class="flex-1 truncate text-default">{{ currentFileName }}</span>
       <UButton
         v-if="!readonly && !disabled"
         size="xs"
@@ -96,12 +92,7 @@ const accept = computed(
       @change="onFileChange"
     />
 
-    <p
-      v-for="err in errors"
-      :key="err"
-      class="text-sm text-red-500"
-      role="alert"
-    >
+    <p v-for="err in errors" :key="err" class="text-sm text-error" role="alert">
       {{ err }}
     </p>
   </div>

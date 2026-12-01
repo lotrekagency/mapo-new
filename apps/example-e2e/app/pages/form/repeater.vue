@@ -3,7 +3,8 @@
 // miniCard contextual scaling, bulk selection (select all, shift-click, delete/duplicate bulk),
 // expand/collapse all, undo stack, minItems/maxItems guards, confirmDelete dialog,
 // readonly mode, integration with form isDirty/getPatch, item fields with
-// `visible`/`show` that read the item (fixture F).
+// `visible`/`show` that read the item (fixture F), long titles and template
+// names cut to one line with a tooltip (fixture G).
 // E2E plan: e2e/form/fields/repeater.md (sections 1–19)
 import type {
   FieldDescriptor,
@@ -89,7 +90,12 @@ const modelC = ref<GalleryModel>({
     { src: "https://picsum.photos/id/1/200", caption: "First image" },
     { src: "https://picsum.photos/id/2/200", caption: "Second image" },
     { src: "https://picsum.photos/id/3/200", caption: "Third image" },
-    { src: "https://picsum.photos/id/4/200", caption: "Fourth image" },
+    // Too long for its mini-card: cut, with an icon that shows it whole.
+    {
+      src: "https://picsum.photos/id/4/200",
+      caption:
+        "Fourth image, with a caption far too long for the single line of its mini-card",
+    },
   ],
 });
 const repeaterC: RepeaterDescriptor<GalleryModel> = {
@@ -250,6 +256,46 @@ const repeaterF: RepeaterDescriptor<LinkModel> = {
   attrs: { defaultExpanded: true, confirmDelete: false },
 };
 
+// ── Fixture G: long texts in the item header ─────────────────────────────────
+// A title or a template name too long for the header is cut to one line, and
+// an icon beside it shows it whole in a tooltip. The focus mode breadcrumb
+// does the same.
+interface SectionModel {
+  sections: Array<{ _template: string; title?: string }>;
+}
+const modelG = ref<SectionModel>({
+  sections: [
+    {
+      _template: "feature",
+      title:
+        "Our services for companies, public bodies and associations across the whole region, from the first plan to the delivery",
+    },
+    { _template: "quote", title: "A short title" },
+  ],
+});
+const repeaterG: RepeaterDescriptor<SectionModel> = {
+  key: "sections",
+  type: "repeater",
+  label: "Sections (long titles and template names)",
+  attrs: {
+    templates: {
+      feature: {
+        label: "Feature section with image, text and call to action",
+        icon: "i-lucide-panels-top-left",
+        fields: [{ key: "title", type: "text", label: "Title" }],
+      },
+      quote: {
+        label: "Quote",
+        icon: "i-lucide-quote",
+        fields: [{ key: "title", type: "text", label: "Title" }],
+      },
+    },
+    previewLabel: (item: unknown) =>
+      (item as { title?: string }).title || "Untitled",
+    confirmDelete: false,
+  },
+};
+
 // ── Dirty tracking integration ────────────────────────────────────────────────
 const formA = useMapoForm({
   model: modelA,
@@ -393,6 +439,27 @@ const formA = useMapoForm({
       <MapoForm
         v-model="modelF"
         :fields="[repeaterF]"
+        :errors="{}"
+        :registry="$mapoFormRegistry"
+      />
+    </UCard>
+
+    <!-- Fixture G: long texts in the item header -->
+    <UCard>
+      <template #header>
+        <span class="font-semibold text-sm text-highlighted"
+          >G — Long titles and template names</span
+        >
+      </template>
+      <p class="text-xs text-muted mb-3">
+        A title or a template name too long for the item header is cut to one
+        line, and the actions stay inside the item. An info icon beside it shows
+        the cut text whole in a tooltip. Shorten the title: the icon goes. The
+        focus mode breadcrumb and fixture C's fourth mini-card do the same.
+      </p>
+      <MapoForm
+        v-model="modelG"
+        :fields="[repeaterG]"
         :errors="{}"
         :registry="$mapoFormRegistry"
       />

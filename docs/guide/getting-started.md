@@ -95,7 +95,7 @@ Pass content into the layout via named slots on `<NuxtLayout>`. The full slot re
       </template>
 
       <template #topbar:right>
-        <MapoThemeToggle />
+        <MapoLangSwitcher />
       </template>
 
       <NuxtPage />
@@ -103,6 +103,8 @@ Pass content into the layout via named slots on `<NuxtLayout>`. The full slot re
   </UApp>
 </template>
 ```
+
+The topbar already ends with the light / dark switch, `MapoThemeToggle`; the backoffice starts light ([Dark mode](../uikit/theming#dark-mode)).
 
 ## Use it
 

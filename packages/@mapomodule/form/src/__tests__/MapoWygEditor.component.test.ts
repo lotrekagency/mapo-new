@@ -505,7 +505,7 @@ describe("MapoWygEditor custom toolbar buttons", () => {
   const buttonOf = (label: string) =>
     buttons().find((node) => node.props["aria-label"] === label);
   const hasActiveClass = (node: HeadlessNode | undefined) =>
-    String(node!.props.class ?? "").includes("bg-gray-200");
+    String(node!.props.class ?? "").includes("bg-accented");
 
   it("renders the buttons after the built-in ones, past a separator", () => {
     mount({

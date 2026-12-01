@@ -263,9 +263,8 @@ function isDragged(media: MediaItem): boolean {
             class="group relative cursor-pointer overflow-hidden rounded-lg bg-elevated"
             :class="{
               'ring-2 ring-primary': isInSelection(media),
-              'ring-2 ring-primary ring-offset-1': store.editListSet.has(
-                media.id,
-              ),
+              'ring-2 ring-primary ring-offset-1 ring-offset-bg':
+                store.editListSet.has(media.id),
               'opacity-50': isDragged(media),
             }"
             :draggable="canDragCards"

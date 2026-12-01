@@ -327,7 +327,7 @@ Recursive navigation item. Renders children as a nested group.
 
 ## MapoTopbar
 
-Top application bar.
+Top application bar. After the `right` slot it renders `MapoThemeToggle`, which hides itself when dark mode is off.
 
 ### Props
 
@@ -393,7 +393,9 @@ None.
 
 ## MapoThemeToggle
 
-Dark / light theme toggle button (pending design decision — UI only, no persistence yet).
+Light / dark switch. `MapoTopbar` renders it after its `right` slot. A click sets `colorMode.preference` to `light` or `dark`, and the browser keeps it under the `mapo-color-mode` key.
+
+It renders nothing when the mode is forced (`mapo.uikit.darkMode: false`, or a page's `colorMode` meta) or the app has no `@nuxtjs/color-mode` (`ui: { colorMode: false }`). See [Theming § Dark mode](/uikit/theming#dark-mode).
 
 ### Props / Emits / Slots
 

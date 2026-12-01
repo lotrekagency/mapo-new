@@ -1018,9 +1018,9 @@ const sortingOptions = computed(() => ({
   opacity: 0.4;
 }
 .mapo-list-table :deep(tbody tr.mapo-drop-before > td) {
-  box-shadow: inset 0 2px 0 0 var(--ui-primary, #3b82f6);
+  box-shadow: inset 0 2px 0 0 var(--ui-primary);
 }
 .mapo-list-table :deep(tbody tr.mapo-drop-after > td) {
-  box-shadow: inset 0 -2px 0 0 var(--ui-primary, #3b82f6);
+  box-shadow: inset 0 -2px 0 0 var(--ui-primary);
 }
 </style>

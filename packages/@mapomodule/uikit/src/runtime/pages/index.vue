@@ -9,9 +9,13 @@ const { t } = useI18n();
 
 <template>
   <div class="flex h-full items-center justify-center p-8">
-    <div class="space-y-4 rounded-lg border bg-white p-8 text-center shadow">
-      <h1 class="text-2xl font-bold">{{ t("mapo.index.welcomeMessage") }}</h1>
-      <p class="text-gray-600">Mapo UI Kit — {{ version }}</p>
+    <div
+      class="space-y-4 rounded-lg border border-default bg-default p-8 text-center shadow"
+    >
+      <h1 class="text-2xl font-bold text-highlighted">
+        {{ t("mapo.index.welcomeMessage") }}
+      </h1>
+      <p class="text-toned">Mapo UI Kit — {{ version }}</p>
     </div>
   </div>
 </template>

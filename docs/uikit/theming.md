@@ -74,7 +74,46 @@ For the full token list see the [Nuxt UI theming docs](https://ui.nuxt.com/getti
 
 ### Dark mode
 
-Nuxt UI v3 supports dark mode via a `dark` class on `<html>`. Toggle it freely — all Mapo components respond automatically through the semantic tokens.
+Mapo renders in light and dark mode. Out of the box the backoffice starts **light**, and the topbar shows `MapoThemeToggle`, a button that switches between light and dark; the browser remembers the choice.
+
+Nuxt UI installs `@nuxtjs/color-mode`, which puts a `light` or `dark` class on `<html>`, and every Mapo component colours itself through Nuxt UI's semantic tokens, which follow that class. Mapo gives color-mode two defaults: `preference: "light"` and `storageKey: "mapo-color-mode"`. The key is Mapo's own because color-mode stores `system` on a browser's first visit: under its default key, every browser that opened the app before would keep following the operating system.
+
+**Starting mode.** Nuxt's `colorMode` key wins over Mapo's defaults:
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  colorMode: { preference: "system" }, // follow the operating system
+});
+```
+
+**Turning dark mode off.** Every page stays light and the toggle hides:
+
+```ts
+export default defineNuxtConfig({
+  mapo: {
+    uikit: { darkMode: false },
+  },
+});
+```
+
+Mapo forces `light` on every page through `meta.colorMode`, which color-mode applies on the server, before the first paint, and over any mode stored in the browser. An app that turns Nuxt UI's colour mode off (`ui: { colorMode: false }`) has no `dark` class at all, and no toggle.
+
+**Moving the toggle.** It sits after the `topbar:right` slot. To place it elsewhere, [override `MapoTopbar`](/uikit/mapoverride) and put `<MapoThemeToggle />` where you want it: the button hides itself when the mode is forced or color-mode is not installed.
+
+**Brand colours.** Token overrides in your CSS file apply to both modes; give the dark values in a `.dark` block:
+
+```css
+:root {
+  --ui-bg: var(--color-neutral-50);
+}
+
+.dark {
+  --ui-bg: var(--color-neutral-950);
+}
+```
+
+**Your own components.** Colour them with the semantic tokens (`bg-default`, `bg-elevated`, `text-muted`, `border-default`, `text-error`, …), not with palette classes (`bg-white`, `text-gray-700`): a palette class keeps its light colour in dark mode.
 
 ## Overriding Nuxt UI component defaults
 

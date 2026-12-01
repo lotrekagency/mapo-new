@@ -6,6 +6,7 @@ import {
 } from "@nuxt/kit";
 import type { NuxtModule } from "@nuxt/schema";
 import type { MapoOptions } from "@mapomodule/core";
+import { MAPO_COLOR_MODE_DEFAULTS } from "@mapomodule/uikit";
 import type { MapoUikitOptions } from "@mapomodule/uikit";
 import type { MapoFormOptions } from "@mapomodule/form";
 import type { MapoI18nOptions } from "@mapomodule/i18n";
@@ -31,6 +32,16 @@ export default defineNuxtModule<MapoModuleOptions>({
   meta: {
     name: "mapomodule",
     configKey: "mapo",
+  },
+
+  // The backoffice starts light (see MAPO_COLOR_MODE_DEFAULTS). Declared here
+  // because Nuxt reads the dependencies of the modules the app lists, and the
+  // packages below are installed from this module's setup.
+  moduleDependencies: {
+    "@nuxtjs/color-mode": {
+      optional: true,
+      defaults: MAPO_COLOR_MODE_DEFAULTS,
+    },
   },
 
   async setup(options, nuxt) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, inject, ref, watch } from "vue";
 import type { Ref } from "vue";
+import { useI18n } from "vue-i18n";
 import type { AnyFieldDescriptor } from "../types/index.js";
 import {
   resolveFieldComponent,
@@ -16,6 +17,8 @@ import MapoUnknownField from "./MapoUnknownField.vue";
 // in headless usage; the renderer itself only reads model-agnostic metadata.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const props = defineProps<{ descriptor: AnyFieldDescriptor<any> }>();
+
+const { t } = useI18n();
 
 const form = injectMapoForm<Record<string, unknown>>()!;
 
@@ -130,9 +133,9 @@ const asyncTrailingIconClass = computed(
   () =>
     ({
       idle: "",
-      pending: "text-gray-400 animate-spin",
-      valid: "text-green-500",
-      invalid: "text-red-500",
+      pending: "text-dimmed animate-spin",
+      valid: "text-success",
+      invalid: "text-error",
     })[asyncState.value],
 );
 
@@ -241,10 +244,10 @@ function toggleExpand() {
     >
       <label
         :for="fieldId"
-        class="flex shrink-0 items-center gap-1 text-sm font-medium text-gray-700"
+        class="flex shrink-0 items-center gap-1 text-sm font-medium text-default"
       >
         <span>{{ label }}</span>
-        <span v-if="descriptor.required" class="text-red-500" aria-hidden="true"
+        <span v-if="descriptor.required" class="text-error" aria-hidden="true"
           >*</span
         >
         <UIcon
@@ -259,11 +262,11 @@ function toggleExpand() {
           type="button"
           :class="
             isExpanded
-              ? 'ml-auto text-primary-500'
-              : 'ml-auto text-gray-300 opacity-0 group-hover:opacity-100 focus:opacity-100'
+              ? 'ml-auto text-primary'
+              : 'ml-auto text-dimmed opacity-0 group-hover:opacity-100 focus:opacity-100'
           "
-          class="rounded p-0.5 transition-all hover:bg-gray-100 hover:text-gray-600"
-          :title="isExpanded ? 'Collapse field' : 'Expand field'"
+          class="rounded p-0.5 transition-all hover:bg-elevated hover:text-toned"
+          :title="isExpanded ? t('mapo.collapse') : t('mapo.expand')"
           @click.prevent="toggleExpand"
         >
           <UIcon
@@ -328,7 +331,7 @@ function toggleExpand() {
     <p
       v-for="err in allErrors"
       :key="err"
-      class="text-xs text-red-500"
+      class="text-xs text-error"
       role="alert"
     >
       {{ err }}

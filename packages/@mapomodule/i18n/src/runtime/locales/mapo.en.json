@@ -51,6 +51,7 @@
     "logout": "Logout",
     "signIn": "Sign in",
     "username": "Username",
+    "user": "User",
     "password": "Password",
     "name": "Name",
     "title": "Title",
@@ -90,7 +91,13 @@
     "form": {
       "required": "This field is required.",
       "tabErrors": "This tab contains errors",
-      "defaultTab": "General"
+      "defaultTab": "General",
+      "backToForm": "Back to the form"
+    },
+    "unknownField": {
+      "title": "Unknown field",
+      "type": "type: {type}",
+      "invalidJson": "Invalid JSON: changes are not applied until the value parses again."
     },
     "fksField": {
       "searchSelect": "Search and select...",
@@ -105,7 +112,8 @@
       "removeFile": "Remove file"
     },
     "mediaField": {
-      "selectMedia": "Select media"
+      "selectMedia": "Select media",
+      "unavailable": "Media fields need this package:"
     },
     "mediaM2MField": {
       "addMedia": "Add media"
@@ -118,6 +126,7 @@
       "repeater": "Repeater",
       "nItems": "{n} item | {n} items",
       "nSelected": "{n} selected",
+      "itemErrors": "errors",
       "all": "All",
       "collapseAll": "Collapse all",
       "expandAll": "Expand all",

@@ -101,19 +101,14 @@ function clear() {
       />
       <template #fallback>
         <div
-          class="flex h-48 items-center justify-center rounded border border-gray-200 bg-gray-50 text-sm text-gray-400"
+          class="flex h-48 items-center justify-center rounded border border-default bg-elevated/50 text-sm text-dimmed"
         >
-          Loading map...
+          {{ t("mapo.loading") }}
         </div>
       </template>
     </ClientOnly>
 
-    <p
-      v-for="err in errors"
-      :key="err"
-      class="text-sm text-red-500"
-      role="alert"
-    >
+    <p v-for="err in errors" :key="err" class="text-sm text-error" role="alert">
       {{ err }}
     </p>
   </div>

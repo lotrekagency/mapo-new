@@ -44,7 +44,8 @@ Current implementation status of all Mapo v2 features relative to the legacy v1 
 | `MapoSnackBar`             | Bridges `useSnackStore` to Nuxt UI toast notifications                                                                               |
 | `MapoConfirmDialog`        | Bridges `useConfirmStore` to non-dismissible `<UModal>`                                                                              |
 | `MapoRootComponents`       | Mounts SnackBar + ConfirmDialog globally                                                                                             |
-| `MapoThemeToggle`          | Dark/light toggle via `useColorMode()` — drop-in for any slot                                                                        |
+| `MapoThemeToggle`          | Light/dark switch, shown by the default topbar; hidden when the mode is forced or the app has no colour mode                         |
+| Dark mode                  | Every component colours through semantic tokens; starts light; `mapo.uikit.darkMode: false` keeps every page light                   |
 | `MapoLogoutButton`         | Standalone logout button — props: `variant`, `color`, `size`, `iconOnly`; slot for custom label                                      |
 | `MapoSidebarProfile`       | User profile row for the sidebar footer — reads from `useAuthStore`, calls `useMapoAuth().logout()`; supports `mini` prop            |
 | Theming via CSS            | Custom CSS file injected after base via `uikit.css` option                                                                           |

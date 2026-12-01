@@ -27,7 +27,9 @@ import {
   usePageScrollLock,
   useMountedWhileOpen,
 } from "../utils/layers.js";
+import { useTruncatedTexts } from "../utils/textOverflow.js";
 import MapoForm from "./MapoForm.vue";
+import MapoTruncatedHint from "./MapoTruncatedHint.vue";
 
 const { t } = useI18n();
 const { focusTarget, exit } = useFocusMode();
@@ -49,6 +51,17 @@ function onKeyDown(e: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener("keydown", onKeyDown));
 onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
+
+// The breadcrumb's crumbs stay on one line and are cut; an icon then shows the
+// cut ones whole.
+const breadcrumbEl = ref<HTMLElement | null>(null);
+const truncatedCrumbs = useTruncatedTexts(
+  () =>
+    Array.from(
+      breadcrumbEl.value?.querySelectorAll<HTMLElement>("[data-crumb]") ?? [],
+    ),
+  () => focusTarget.value?.breadcrumb,
+);
 
 // The item's errors. Read through `focusTarget`, which unwraps refs, `errors`
 // comes out as its value: `unref` takes it either way.
@@ -111,23 +124,27 @@ function onUpdate(val: Record<string, unknown>) {
       <div
         v-if="isOpen && focusTarget"
         ref="layerEl"
-        class="mapo-focus-portal fixed inset-0 flex flex-col bg-white"
+        class="mapo-focus-portal fixed inset-0 flex flex-col bg-default"
         role="dialog"
         aria-modal="true"
         data-mapo-layer
       >
         <!-- ── Header ────────────────────────────────────────────────────── -->
         <div
-          class="flex shrink-0 items-center gap-3 border-b border-gray-200 px-6 py-3"
+          class="flex shrink-0 items-center gap-3 border-b border-default px-6 py-3"
         >
           <!-- Breadcrumb -->
-          <nav class="flex min-w-0 flex-1 items-center gap-1 text-sm">
+          <nav
+            ref="breadcrumbEl"
+            class="flex min-w-0 flex-1 items-center gap-1 text-sm"
+          >
             <template v-for="(crumb, i) in focusTarget.breadcrumb" :key="i">
               <span
+                data-crumb
                 :class="
                   i < focusTarget.breadcrumb.length - 1
-                    ? 'text-gray-400'
-                    : 'font-semibold text-gray-800'
+                    ? 'text-dimmed'
+                    : 'font-semibold text-highlighted'
                 "
                 class="truncate"
               >
@@ -136,9 +153,13 @@ function onUpdate(val: Record<string, unknown>) {
               <UIcon
                 v-if="i < focusTarget.breadcrumb.length - 1"
                 name="i-lucide-chevron-right"
-                class="h-3.5 w-3.5 shrink-0 text-gray-300"
+                class="h-3.5 w-3.5 shrink-0 text-dimmed"
               />
             </template>
+            <MapoTruncatedHint
+              v-if="truncatedCrumbs.length"
+              :texts="truncatedCrumbs"
+            />
           </nav>
 
           <!-- Close button -->
@@ -170,18 +191,15 @@ function onUpdate(val: Record<string, unknown>) {
 
         <!-- ── Footer ───────────────────────────────────────────────────── -->
         <div
-          class="flex shrink-0 items-center justify-end gap-3 border-t border-gray-200 px-6 py-3"
+          class="flex shrink-0 items-center justify-end gap-3 border-t border-default px-6 py-3"
         >
-          <p class="mr-auto text-xs text-gray-400">
+          <p class="mr-auto text-xs text-dimmed">
             <UIcon name="i-lucide-keyboard" class="mr-1 inline h-3 w-3" />
-            Press
-            <kbd class="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs"
-              >ESC</kbd
-            >
-            to return to the form
+            <UKbd value="Esc" size="sm" />
+            {{ t("mapo.form.backToForm") }}
           </p>
           <UButton variant="ghost" color="neutral" @click="exit">
-            Close
+            {{ t("mapo.close") }}
           </UButton>
         </div>
       </div>

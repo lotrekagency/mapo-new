@@ -185,7 +185,7 @@ function mountAll(...components: [Component, Record<string, unknown>][]) {
   app = createApp({
     render: () => components.map(([component, props]) => h(component, props)),
   });
-  for (const name of ["UIcon", "UBadge", "UCheckbox", "UInput"])
+  for (const name of ["UIcon", "UBadge", "UCheckbox", "UInput", "UKbd"])
     app.component(name, nuxtUiStub);
   app.component("UButton", buttonStub);
   root = headlessNode("root");
