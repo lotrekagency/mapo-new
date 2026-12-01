@@ -36,6 +36,7 @@ describe("matchRecipes", () => {
     ["connect claude code or copilot through mcp", "ai-assistant"],
     ["set up the camomilla session cookie", "camomilla"],
     ["limit the content languages to italian", "content-languages"],
+    ["turn off dark mode and the theme toggle", "theming"],
     ["hide the language tabs on a single language site", "content-languages"],
     [
       "let editors see and edit the html source of the editor",

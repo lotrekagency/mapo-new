@@ -60,15 +60,11 @@ function clear() {
       class="w-full justify-between font-normal"
       :class="{
         'opacity-50 cursor-not-allowed': readonly || disabled,
-        'ring-2 ring-red-500': errors?.length,
+        'ring-2 ring-error': errors?.length,
       }"
       :disabled="readonly || disabled"
     >
-      <span
-        :class="
-          calendarValue ? 'text-gray-900 dark:text-white' : 'text-gray-400'
-        "
-      >
+      <span :class="calendarValue ? 'text-highlighted' : 'text-dimmed'">
         {{ displayLabel }}
       </span>
     </UButton>
@@ -81,9 +77,7 @@ function clear() {
           :max-value="attrs.max ? parseDate(attrs.max) : undefined"
           @update:model-value="onDateSelect"
         />
-        <div
-          class="flex justify-end border-t border-gray-200 dark:border-gray-700 pt-2"
-        >
+        <div class="flex justify-end border-t border-default pt-2">
           <UButton
             variant="ghost"
             color="neutral"
@@ -91,7 +85,7 @@ function clear() {
             icon="i-lucide-x"
             @click="clear"
           >
-            Clear
+            {{ t("mapo.clear") }}
           </UButton>
         </div>
       </div>

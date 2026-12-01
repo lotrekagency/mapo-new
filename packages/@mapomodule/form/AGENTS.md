@@ -30,7 +30,8 @@ src/
 4. **Only serializable options reach `runtimeConfig.public.mapoForm`**: `mapping` and `accessor` hold functions, so apps extend them with `defineFormField()` or a plugin, never through `nuxt.config`.
 5. **Media fields live here, the media manager does not.** `media`, `media-m2m` and `enhanced-media` resolve `MapoMediaManagerDialog` from `@mapomodule/uikit` at runtime and render a notice when it is absent. Keep that seam.
 6. **Dynamic grid classes** (`col-span-*`) are safelisted in `packages/@mapomodule/uikit/src/runtime/assets/main.css`, which also scans this package's components and composables for Tailwind. A new runtime-built class goes in that safelist.
-7. **Labels** use `useI18n().t("mapo.…")` with keys in both catalogs of `@mapomodule/i18n`.
+7. **Labels** use `useI18n().t("mapo.…")` with keys in both catalogs of `@mapomodule/i18n`. `__tests__/templateLabels.test.ts` fails on a label written in a template.
+8. **Colours come from Nuxt UI's semantic tokens** (`bg-default`, `bg-elevated/50`, `text-muted`, `border-default`, `text-error`, `text-primary`…), never from palette classes (`bg-white`, `text-gray-700`, `bg-primary-50`) or `dark:` twins: the form renders in light and dark mode. `__tests__/themeTokens.test.ts` fails on a fixed colour.
 
 ## Change together
 

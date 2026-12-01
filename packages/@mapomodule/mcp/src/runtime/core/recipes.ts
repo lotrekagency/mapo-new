@@ -329,6 +329,8 @@ export const RECIPES: Recipe[] = [
       "nuxt ui",
       "colors",
       "dark mode",
+      "color mode",
+      "theme toggle",
       "tokens",
       "design",
       "primary color",
@@ -336,7 +338,7 @@ export const RECIPES: Recipe[] = [
     doc: "howto/theming.md",
     seeAlso: ["uikit/theming.md"],
     summary:
-      "CSS tokens, Nuxt UI defaults and where to put the override stylesheet.",
+      "CSS tokens, Nuxt UI defaults, the override stylesheet, and dark mode (starts light, a topbar toggle, `mapo.uikit.darkMode: false`).",
   },
   {
     id: "override-components",

@@ -146,7 +146,7 @@ function getItemKey(item: unknown): unknown {
 
     <!-- Empty state -->
     <template #empty>
-      <span class="text-sm text-gray-500">
+      <span class="text-sm text-muted">
         {{
           searchTerm ? t("mapo.fksField.noResults") : t("mapo.fksField.noItems")
         }}

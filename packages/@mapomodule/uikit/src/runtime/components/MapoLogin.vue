@@ -70,18 +70,18 @@ async function submit() {
 
       <slot name="panel">
         <div
-          class="relative z-10 flex flex-col items-center gap-6 px-12 text-center text-white"
+          class="relative z-10 flex flex-col items-center gap-6 px-12 text-center text-inverted"
         >
           <div
             class="size-20 rounded-3xl bg-white/20 backdrop-blur-sm ring-1 ring-white/30 flex items-center justify-center"
           >
-            <UIcon name="i-lucide-layers" class="size-10 text-white" />
+            <UIcon name="i-lucide-layers" class="size-10 text-inverted" />
           </div>
           <div class="space-y-2">
             <h2 class="text-3xl font-bold tracking-tight">
               {{ t("mapo.login.welcome") }}
             </h2>
-            <p class="text-white/70 text-sm leading-relaxed max-w-xs">
+            <p class="text-inverted/70 text-sm leading-relaxed max-w-xs">
               {{ t("mapo.login.tagline") }}
             </p>
           </div>
@@ -95,7 +95,7 @@ async function submit() {
                 'TypeScript',
               ]"
               :key="tag"
-              class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-white/80 ring-1 ring-white/20"
+              class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-inverted/80 ring-1 ring-white/20"
               >{{ tag }}</span
             >
           </div>
@@ -148,7 +148,7 @@ async function submit() {
             >
               <UInput
                 v-model="form.username"
-                placeholder="username"
+                :placeholder="t('mapo.username')"
                 autocomplete="username"
                 :disabled="loading"
                 :color="fieldErrors.username ? 'error' : undefined"

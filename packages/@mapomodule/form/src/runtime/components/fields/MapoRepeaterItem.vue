@@ -9,7 +9,9 @@ import type {
 import { useMapoForm, injectMapoForm } from "../../composables/useMapoForm.js";
 import { useFocusMode } from "../../composables/useFocusMode.js";
 import { isFieldRemoved, isFieldShown } from "../../utils/tabVisibility.js";
+import { useTruncatedTexts } from "../../utils/textOverflow.js";
 import MapoFormField from "../MapoFormField.vue";
+import MapoTruncatedHint from "../MapoTruncatedHint.vue";
 
 const { t } = useI18n();
 
@@ -177,14 +179,39 @@ const miniCard = computed(() =>
   miniCardAttrs.value?.miniCard?.(localModel.value, props.index),
 );
 
+// ─── Long texts ──────────────────────────────────────────────────────────────
+
+// The header's texts (template name, title) and the mini-card's (title,
+// subtitle) stay on one line and are cut; an icon then shows the cut ones
+// whole. Only the header or the mini-card is on screen: the other's refs are
+// null.
+const templateText = ref<HTMLElement | null>(null);
+const titleText = ref<HTMLElement | null>(null);
+const miniTitleText = ref<HTMLElement | null>(null);
+const miniSubtitleText = ref<HTMLElement | null>(null);
+const truncatedTexts = useTruncatedTexts(
+  () => [
+    templateText.value,
+    titleText.value,
+    miniTitleText.value,
+    miniSubtitleText.value,
+  ],
+  () => [
+    props.templateLabel,
+    label.value,
+    miniCard.value?.title,
+    miniCard.value?.subtitle,
+  ],
+);
+
 const statusColorClass = computed(
   () =>
     ({
-      success: "bg-green-500",
-      info: "bg-blue-500",
-      warning: "bg-yellow-500",
-      error: "bg-red-500",
-      neutral: "bg-gray-400",
+      success: "bg-success",
+      info: "bg-info",
+      warning: "bg-warning",
+      error: "bg-error",
+      neutral: "bg-(--ui-text-dimmed)",
     })[miniCard.value?.statusColor ?? "neutral"],
 );
 
@@ -226,14 +253,16 @@ function enterFocusMode() {
   <div
     class="mapo-repeater-item rounded border transition-all"
     :class="[
-      hasErrors ? 'border-red-300' : 'border-gray-200',
-      selected && selectionMode ? 'ring-2 ring-primary-500 ring-offset-1' : '',
+      hasErrors ? 'border-error' : 'border-default',
+      selected && selectionMode
+        ? 'ring-2 ring-primary ring-offset-1 ring-offset-bg'
+        : '',
     ]"
   >
     <!-- ── Mini-card (contextual scaling) ──────────────────────────────────── -->
     <div
       v-if="isCompressed && miniCard"
-      class="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-gray-50"
+      class="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-elevated/50"
       @click="selectionMode ? toggleSelectFromEvent($event) : (expanded = true)"
     >
       <!-- Bulk selection checkbox -->
@@ -262,24 +291,32 @@ function enterFocusMode() {
       <!-- Drag handle (mousedown.stop prevents the parent click handler from firing on drag start) -->
       <UIcon
         name="i-lucide-grip-vertical"
-        class="drag-handle h-4 w-4 shrink-0 cursor-grab text-gray-300 active:cursor-grabbing"
+        class="drag-handle h-4 w-4 shrink-0 cursor-grab text-dimmed active:cursor-grabbing"
         @mousedown.stop
         @click.stop
       />
 
       <!-- Contenuto testuale -->
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-gray-700">
+        <p
+          ref="miniTitleText"
+          class="truncate text-sm font-medium text-default"
+        >
           {{ miniCard.title }}
         </p>
-        <p v-if="miniCard.subtitle" class="truncate text-xs text-gray-400">
+        <p
+          v-if="miniCard.subtitle"
+          ref="miniSubtitleText"
+          class="truncate text-xs text-dimmed"
+        >
           {{ miniCard.subtitle }}
         </p>
       </div>
+      <MapoTruncatedHint v-if="truncatedTexts.length" :texts="truncatedTexts" />
 
       <!-- Error badge -->
       <UBadge v-if="hasErrors" color="error" variant="soft" size="xs">
-        errors
+        {{ t("mapo.repeater.itemErrors") }}
       </UBadge>
 
       <!-- Quick actions (delete only in mini mode) -->
@@ -293,15 +330,15 @@ function enterFocusMode() {
           :title="t('mapo.delete')"
           @click.stop="$emit('delete')"
         />
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400" />
+        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-dimmed" />
       </div>
     </div>
 
     <!-- ── Item header (expanded mode) ─────────────────────────────────────── -->
     <div
       v-else
-      class="flex items-center gap-2 bg-gray-50 px-3 py-2"
-      :class="selectionMode ? 'cursor-pointer hover:bg-gray-100' : ''"
+      class="flex items-center gap-2 bg-elevated/50 px-3 py-2"
+      :class="selectionMode ? 'cursor-pointer hover:bg-elevated' : ''"
       @click="selectionMode && toggleSelectFromEvent($event)"
     >
       <!-- Bulk selection checkbox -->
@@ -315,16 +352,20 @@ function enterFocusMode() {
       <!-- Drag handle (mousedown.stop avoids triggering row-click selection on drag start) -->
       <UIcon
         name="i-lucide-grip-vertical"
-        class="drag-handle h-4 w-4 cursor-grab text-gray-400 active:cursor-grabbing"
+        class="drag-handle h-4 w-4 cursor-grab text-dimmed active:cursor-grabbing"
         @mousedown.stop
         @click.stop
       />
 
       <!-- Collapsed label / error badge. In selection mode the row click handles selection,
-           so this button only toggles expansion when not selecting. -->
+           so this button only toggles expansion when not selecting.
+           `min-w-0` lets the button shrink below its text, so a long title or
+           template name is cut instead of pushing the actions out of the item.
+           The badge's own label element is replaced by a `truncate` span: with
+           text in its default slot, UBadge renders no label element of its own. -->
       <button
         type="button"
-        class="flex flex-1 items-center gap-2 text-left text-sm font-medium text-gray-700"
+        class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-default"
         @click.stop="
           selectionMode ? toggleSelectFromEvent($event) : (expanded = !expanded)
         "
@@ -335,13 +376,23 @@ function enterFocusMode() {
           variant="subtle"
           size="xs"
           :icon="templateIcon"
+          class="min-w-0"
+        >
+          <span ref="templateText" class="truncate">{{ templateLabel }}</span>
+        </UBadge>
+        <span ref="titleText" class="truncate">{{ label }}</span>
+        <MapoTruncatedHint
+          v-if="truncatedTexts.length"
+          :texts="truncatedTexts"
+        />
+        <UBadge
+          v-if="hasErrors"
+          color="error"
+          variant="soft"
+          size="xs"
           class="shrink-0"
         >
-          {{ templateLabel }}
-        </UBadge>
-        <span class="truncate">{{ label }}</span>
-        <UBadge v-if="hasErrors" color="error" variant="soft" size="xs">
-          errors
+          {{ t("mapo.repeater.itemErrors") }}
         </UBadge>
       </button>
 
@@ -430,7 +481,7 @@ function enterFocusMode() {
 
         <UIcon
           :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-          class="h-4 w-4 text-gray-400"
+          class="h-4 w-4 text-dimmed"
           @click="expanded = !expanded"
         />
       </div>

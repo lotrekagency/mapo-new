@@ -107,9 +107,7 @@ watch(
 </script>
 
 <template>
-  <div
-    class="flex items-end gap-0 border-b border-gray-200 dark:border-gray-700 mt-2 mb-4"
-  >
+  <div class="flex items-end gap-0 border-b border-default mt-2 mb-4">
     <!-- Language select — above langThreshold only, aligned at bottom of row -->
     <template v-if="showSelect">
       <USelectMenu
@@ -128,7 +126,7 @@ watch(
           <span class="flex items-center gap-1">
             <span
               v-if="hasErrors(modelValue)"
-              class="inline-block h-2 w-2 rounded-full bg-red-500"
+              class="inline-block h-2 w-2 rounded-full bg-error"
             />
             {{ modelValue.toUpperCase() }}
           </span>
@@ -136,7 +134,7 @@ watch(
       </USelectMenu>
 
       <!-- Divider -->
-      <div class="h-5 w-px bg-gray-200 dark:bg-gray-700 mx-2 shrink-0" />
+      <div class="h-5 w-px bg-accented mx-2 shrink-0" />
     </template>
 
     <!-- Tab bar — always shown, scrollable -->
@@ -149,15 +147,15 @@ watch(
         class="relative shrink-0 px-4 py-2 text-sm font-medium transition-colors focus:outline-none"
         :class="[
           lang === modelValue
-            ? 'text-primary-600 border-b-2 border-primary-600 -mb-px'
-            : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300',
+            ? 'text-primary border-b-2 border-primary -mb-px'
+            : 'text-muted hover:text-default',
         ]"
         @click="selectLang(lang)"
       >
         {{ lang.toUpperCase() }}
         <span
           v-if="hasErrors(lang)"
-          class="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500"
+          class="absolute top-1 right-1 w-2 h-2 rounded-full bg-error"
         />
       </button>
     </div>

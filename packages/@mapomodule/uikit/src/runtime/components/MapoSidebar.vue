@@ -52,7 +52,7 @@ const sidebarWidth = computed(() => (sidebar.mini ? "w-[60px]" : "w-60"));
               <div
                 class="size-7 rounded-lg bg-primary flex items-center justify-center shrink-0"
               >
-                <UIcon name="i-lucide-layers" class="size-4 text-white" />
+                <UIcon name="i-lucide-layers" class="size-4 text-inverted" />
               </div>
               <span class="font-semibold text-sm text-highlighted truncate"
                 >Mapo</span

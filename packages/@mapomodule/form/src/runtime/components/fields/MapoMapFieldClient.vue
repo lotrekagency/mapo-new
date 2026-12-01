@@ -88,5 +88,5 @@ onBeforeUnmount(() => map?.remove());
 </script>
 
 <template>
-  <div ref="mapEl" class="h-64 w-full rounded border border-gray-200" />
+  <div ref="mapEl" class="h-64 w-full rounded border border-default" />
 </template>

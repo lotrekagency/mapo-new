@@ -22,16 +22,24 @@ const { logout } = useMapoAuth();
       class="flex items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-default/60 transition-colors cursor-default"
       :class="mini ? 'justify-center' : ''"
     >
-      <UTooltip v-if="mini" :text="auth.username ?? 'User'" side="right">
+      <UTooltip
+        v-if="mini"
+        :text="auth.username ?? t('mapo.user')"
+        side="right"
+      >
         <UAvatar
-          :alt="auth.username ?? 'User'"
+          :alt="auth.username ?? t('mapo.user')"
           size="xs"
           class="shrink-0 cursor-pointer"
           @click="logout()"
         />
       </UTooltip>
       <template v-else>
-        <UAvatar :alt="auth.username ?? 'User'" size="xs" class="shrink-0" />
+        <UAvatar
+          :alt="auth.username ?? t('mapo.user')"
+          size="xs"
+          class="shrink-0"
+        />
         <span class="flex-1 text-xs truncate text-muted font-medium">{{
           auth.username
         }}</span>

@@ -98,6 +98,8 @@ The breadcrumb in the portal header is built from `descriptor.label` plus `previ
 
 The portal then shows "Content blocks → Text: Hello world" while the user edits the third block.
 
+The breadcrumb stays on one line. A crumb too long for the header is cut with an ellipsis, and an info icon after the breadcrumb shows the cut crumbs whole in a tooltip.
+
 ## How to: gate Focus Mode for some items
 
 If you do not want the maximize icon on every item, check `descriptor.attrs` inside the repeater item template — but typically Focus Mode is value-add for every repeater item, so no gating is needed by default.

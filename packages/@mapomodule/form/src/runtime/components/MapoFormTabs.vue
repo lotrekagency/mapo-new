@@ -58,7 +58,7 @@ const tabsWithErrors = computed(() => {
 <template>
   <div class="mapo-form-tabs">
     <!-- Tab bar -->
-    <div class="flex flex-wrap gap-1 border-b border-gray-200 pb-px">
+    <div class="flex flex-wrap gap-1 border-b border-default pb-px">
       <button
         v-for="tab in shownTabs"
         :key="tab.name"
@@ -66,8 +66,8 @@ const tabsWithErrors = computed(() => {
         class="relative flex max-w-full items-center gap-1.5 rounded-t px-4 py-2 text-sm font-medium transition-colors"
         :class="[
           activeTab === tab.name
-            ? 'border-b-2 border-primary-500 text-primary-600'
-            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700',
+            ? 'border-b-2 border-primary text-primary'
+            : 'text-muted hover:bg-elevated/50 hover:text-default',
         ]"
         @click="pickedTab = tab.name"
       >
@@ -76,7 +76,7 @@ const tabsWithErrors = computed(() => {
         </slot>
         <span
           v-if="tabsWithErrors.has(tab.name)"
-          class="inline-block h-1.5 w-1.5 rounded-full bg-red-500"
+          class="inline-block h-1.5 w-1.5 rounded-full bg-error"
           :aria-label="t('mapo.form.tabErrors')"
         />
       </button>

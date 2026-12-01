@@ -176,24 +176,24 @@ function colClass(cols: AnyFieldDescriptor["cols"]): string {
       >
         <!-- Clickable backdrop -->
         <div
-          class="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          class="absolute inset-0 bg-elevated/75 backdrop-blur-sm"
           @click="collapseField"
         />
 
         <!-- Panel -->
         <div
-          class="relative z-10 flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl"
+          class="relative z-10 flex h-full flex-col overflow-hidden rounded-xl border border-default bg-default shadow-2xl"
         >
           <!-- Header -->
           <div
-            class="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3.5"
+            class="flex shrink-0 items-center justify-between border-b border-default px-5 py-3.5"
           >
-            <span class="text-sm font-semibold tracking-wide text-gray-700">{{
+            <span class="text-sm font-semibold tracking-wide text-default">{{
               label ?? name
             }}</span>
             <button
               type="button"
-              class="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              class="rounded p-1 text-dimmed transition-colors hover:bg-elevated hover:text-toned"
               @click="collapseField"
             >
               <UIcon name="i-lucide-minimize-2" class="h-4 w-4" />
@@ -247,20 +247,20 @@ function colClass(cols: AnyFieldDescriptor["cols"]): string {
   <div
     v-if="hasKeptFields"
     v-show="hasShownFields"
-    class="mapo-form-group relative overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
+    class="mapo-form-group relative overflow-hidden rounded-xl border border-default bg-default shadow-sm"
   >
     <!-- Collapsible heading -->
     <button
       type="button"
-      class="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-gray-50"
+      class="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-elevated/50"
       @click="expanded = !expanded"
     >
-      <span class="text-sm font-semibold tracking-wide text-gray-700">{{
+      <span class="text-sm font-semibold tracking-wide text-default">{{
         label ?? name
       }}</span>
       <UIcon
         :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-        class="h-4 w-4 shrink-0 text-gray-400"
+        class="h-4 w-4 shrink-0 text-dimmed"
       />
     </button>
 
@@ -303,7 +303,7 @@ function colClass(cols: AnyFieldDescriptor["cols"]): string {
       >
         <!-- Sub-tab bar -->
         <div
-          class="mapo-form-subtab-bar mb-4 flex flex-wrap gap-1 border-b border-gray-200"
+          class="mapo-form-subtab-bar mb-4 flex flex-wrap gap-1 border-b border-default"
         >
           <button
             v-for="subtab in shownSubtabs"
@@ -312,8 +312,8 @@ function colClass(cols: AnyFieldDescriptor["cols"]): string {
             class="relative max-w-full px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none"
             :class="[
               activeSubtab === subtab.name
-                ? 'text-primary-600 border-b-2 border-primary-600 -mb-px'
-                : 'text-gray-500 hover:text-gray-700',
+                ? 'text-primary border-b-2 border-primary -mb-px'
+                : 'text-muted hover:text-default',
             ]"
             @click="pickedSubtab = subtab.name"
           >
