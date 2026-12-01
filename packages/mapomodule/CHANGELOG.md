@@ -1,3 +1,16 @@
+# mapomodule [2.0.0-beta.26](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-beta.25...mapomodule@2.0.0-beta.26) (2026-12-01)
+
+### Features
+
+- **uikit:** show the light and dark switch in the default topbar and start light ([1baa42c](https://github.com/lotrekagency/mapo-new/commit/1baa42c6e2969fe04df06ea10261122e0cb483d7))
+
+### Dependencies
+
+- **@mapomodule/form:** upgraded to 2.0.0-beta.19
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.9
+- **@mapomodule/mcp:** upgraded to 1.0.0-beta.7
+- **@mapomodule/uikit:** upgraded to 2.0.0-beta.22
+
 # mapomodule [2.0.0-beta.25](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-beta.24...mapomodule@2.0.0-beta.25) (2026-11-25)
 
 ### Dependencies
