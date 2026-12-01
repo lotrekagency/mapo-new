@@ -27,7 +27,9 @@ import {
   usePageScrollLock,
   useMountedWhileOpen,
 } from "../utils/layers.js";
+import { useTruncatedTexts } from "../utils/textOverflow.js";
 import MapoForm from "./MapoForm.vue";
+import MapoTruncatedHint from "./MapoTruncatedHint.vue";
 
 const { t } = useI18n();
 const { focusTarget, exit } = useFocusMode();
@@ -49,6 +51,17 @@ function onKeyDown(e: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener("keydown", onKeyDown));
 onUnmounted(() => window.removeEventListener("keydown", onKeyDown));
+
+// The breadcrumb's crumbs stay on one line and are cut; an icon then shows the
+// cut ones whole.
+const breadcrumbEl = ref<HTMLElement | null>(null);
+const truncatedCrumbs = useTruncatedTexts(
+  () =>
+    Array.from(
+      breadcrumbEl.value?.querySelectorAll<HTMLElement>("[data-crumb]") ?? [],
+    ),
+  () => focusTarget.value?.breadcrumb,
+);
 
 // The item's errors. Read through `focusTarget`, which unwraps refs, `errors`
 // comes out as its value: `unref` takes it either way.
@@ -121,9 +134,13 @@ function onUpdate(val: Record<string, unknown>) {
           class="flex shrink-0 items-center gap-3 border-b border-gray-200 px-6 py-3"
         >
           <!-- Breadcrumb -->
-          <nav class="flex min-w-0 flex-1 items-center gap-1 text-sm">
+          <nav
+            ref="breadcrumbEl"
+            class="flex min-w-0 flex-1 items-center gap-1 text-sm"
+          >
             <template v-for="(crumb, i) in focusTarget.breadcrumb" :key="i">
               <span
+                data-crumb
                 :class="
                   i < focusTarget.breadcrumb.length - 1
                     ? 'text-gray-400'
@@ -139,6 +156,10 @@ function onUpdate(val: Record<string, unknown>) {
                 class="h-3.5 w-3.5 shrink-0 text-gray-300"
               />
             </template>
+            <MapoTruncatedHint
+              v-if="truncatedCrumbs.length"
+              :texts="truncatedCrumbs"
+            />
           </nav>
 
           <!-- Close button -->

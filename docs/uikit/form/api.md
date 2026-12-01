@@ -295,6 +295,8 @@ Foreign key selector with remote search. Supports single and multi-select.
 
 Dynamic list field with drag-and-drop reordering, bulk selection, duplication, and focus mode.
 
+Each item's header holds its template's name and its `previewLabel` on one line, and so do the mini-card's title and subtitle. A text too long for the line is cut with an ellipsis, and an info icon beside it shows it whole in a tooltip.
+
 | Prop         | Type                 | Description            |
 | ------------ | -------------------- | ---------------------- |
 | `modelValue` | `unknown`            | Array of item objects. |

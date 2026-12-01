@@ -457,7 +457,11 @@ export interface RepeaterDescriptor<
      * A template's own `imageFit` wins. Default: `contain`.
      */
     templateImageFit?: RepeaterImageFit;
-    /** Label shown when an item is collapsed. Receives the item and its index. */
+    /**
+     * Label shown when an item is collapsed. Receives the item and its index.
+     * It stays on one line: a label too long for the header is cut, and an
+     * icon beside it shows it whole in a tooltip.
+     */
     previewLabel?: (item: unknown, index: number) => string;
     confirmDelete?: boolean;
     allowDuplicate?: boolean;
@@ -469,6 +473,8 @@ export interface RepeaterDescriptor<
     /**
      * Renders a compact preview card for inactive items.
      * Activated when the number of items exceeds `compressThreshold`.
+     * The title and the subtitle stay on one line each: a long one is cut,
+     * and an icon beside them shows it whole in a tooltip.
      */
     miniCard?: (
       item: unknown,

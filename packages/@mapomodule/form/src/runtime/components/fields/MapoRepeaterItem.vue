@@ -9,7 +9,9 @@ import type {
 import { useMapoForm, injectMapoForm } from "../../composables/useMapoForm.js";
 import { useFocusMode } from "../../composables/useFocusMode.js";
 import { isFieldRemoved, isFieldShown } from "../../utils/tabVisibility.js";
+import { useTruncatedTexts } from "../../utils/textOverflow.js";
 import MapoFormField from "../MapoFormField.vue";
+import MapoTruncatedHint from "../MapoTruncatedHint.vue";
 
 const { t } = useI18n();
 
@@ -177,6 +179,31 @@ const miniCard = computed(() =>
   miniCardAttrs.value?.miniCard?.(localModel.value, props.index),
 );
 
+// ─── Long texts ──────────────────────────────────────────────────────────────
+
+// The header's texts (template name, title) and the mini-card's (title,
+// subtitle) stay on one line and are cut; an icon then shows the cut ones
+// whole. Only the header or the mini-card is on screen: the other's refs are
+// null.
+const templateText = ref<HTMLElement | null>(null);
+const titleText = ref<HTMLElement | null>(null);
+const miniTitleText = ref<HTMLElement | null>(null);
+const miniSubtitleText = ref<HTMLElement | null>(null);
+const truncatedTexts = useTruncatedTexts(
+  () => [
+    templateText.value,
+    titleText.value,
+    miniTitleText.value,
+    miniSubtitleText.value,
+  ],
+  () => [
+    props.templateLabel,
+    label.value,
+    miniCard.value?.title,
+    miniCard.value?.subtitle,
+  ],
+);
+
 const statusColorClass = computed(
   () =>
     ({
@@ -269,13 +296,21 @@ function enterFocusMode() {
 
       <!-- Contenuto testuale -->
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-gray-700">
+        <p
+          ref="miniTitleText"
+          class="truncate text-sm font-medium text-gray-700"
+        >
           {{ miniCard.title }}
         </p>
-        <p v-if="miniCard.subtitle" class="truncate text-xs text-gray-400">
+        <p
+          v-if="miniCard.subtitle"
+          ref="miniSubtitleText"
+          class="truncate text-xs text-gray-400"
+        >
           {{ miniCard.subtitle }}
         </p>
       </div>
+      <MapoTruncatedHint v-if="truncatedTexts.length" :texts="truncatedTexts" />
 
       <!-- Error badge -->
       <UBadge v-if="hasErrors" color="error" variant="soft" size="xs">
@@ -321,10 +356,14 @@ function enterFocusMode() {
       />
 
       <!-- Collapsed label / error badge. In selection mode the row click handles selection,
-           so this button only toggles expansion when not selecting. -->
+           so this button only toggles expansion when not selecting.
+           `min-w-0` lets the button shrink below its text, so a long title or
+           template name is cut instead of pushing the actions out of the item.
+           The badge's own label element is replaced by a `truncate` span: with
+           text in its default slot, UBadge renders no label element of its own. -->
       <button
         type="button"
-        class="flex flex-1 items-center gap-2 text-left text-sm font-medium text-gray-700"
+        class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-gray-700"
         @click.stop="
           selectionMode ? toggleSelectFromEvent($event) : (expanded = !expanded)
         "
@@ -335,12 +374,22 @@ function enterFocusMode() {
           variant="subtle"
           size="xs"
           :icon="templateIcon"
+          class="min-w-0"
+        >
+          <span ref="templateText" class="truncate">{{ templateLabel }}</span>
+        </UBadge>
+        <span ref="titleText" class="truncate">{{ label }}</span>
+        <MapoTruncatedHint
+          v-if="truncatedTexts.length"
+          :texts="truncatedTexts"
+        />
+        <UBadge
+          v-if="hasErrors"
+          color="error"
+          variant="soft"
+          size="xs"
           class="shrink-0"
         >
-          {{ templateLabel }}
-        </UBadge>
-        <span class="truncate">{{ label }}</span>
-        <UBadge v-if="hasErrors" color="error" variant="soft" size="xs">
           errors
         </UBadge>
       </button>
