@@ -26,8 +26,8 @@ src/
 
 1. **Registration is explicit.** A component exists only if its name is in the `components` list of `module.ts`. `global: true` is reserved for components another package resolves by name at runtime (`MapoMediaManagerDialog`, `MapoMediaPreview`).
 2. **Props, events and slots are public API.** Apps replace components with `app/mapooverride/<Name>.vue` and reuse their slots; a rename breaks them silently. Breaking changes are committed as `feat!:` and documented.
-3. **No hardcoded labels.** `useI18n().t("mapo.…")`, keys in both catalogs of `@mapomodule/i18n`, `aria-label` included.
-4. **Theme through tokens.** Nuxt UI components, Tailwind utilities, semantic tokens. Runtime-built classes go in the `@source inline(...)` safelist of `main.css`.
+3. **No hardcoded labels.** `useI18n().t("mapo.…")`, keys in both catalogs of `@mapomodule/i18n`, `aria-label` included. `__tests__/templateLabels.test.ts` fails on a label written in a template.
+4. **Theme through tokens.** Nuxt UI components, Tailwind utilities, semantic tokens (`bg-default`, `bg-elevated/50`, `text-muted`, `border-default`, `text-error`, `text-inverted` on `bg-primary`…), never palette classes or `dark:` twins: the shell renders in light and dark mode. `__tests__/themeTokens.test.ts` fails on a fixed colour; the few colours that must not follow the mode (captions over images) are listed there. Runtime-built classes go in the `@source inline(...)` safelist of `main.css`.
 5. **DOM-only libraries render client-side.** `vue-draggable-plus` (lists and menu tree) touches `document`: keep those parts in `<ClientOnly>`.
 6. **Media goes through the adapter.** Requests and response shapes of the media manager pass through `$mapoMediaAdapter` (plugin order 5), so backend integrations can reshape them. Do not call media endpoints around it.
 7. **JSDoc on every prop and event**: `mapo_component_api` serves it to assistants.

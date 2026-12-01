@@ -761,10 +761,7 @@ defineSlots<{
 <template>
   <!-- Loading state -->
   <div v-if="isLoading" class="flex items-center justify-center py-24">
-    <UIcon
-      name="i-lucide-loader-2"
-      class="w-8 h-8 animate-spin text-gray-400"
-    />
+    <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-dimmed" />
   </div>
 
   <div v-else>
@@ -803,7 +800,7 @@ defineSlots<{
 
     <!-- Title -->
     <slot name="title" v-bind="slotBindings">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">
+      <h1 class="text-2xl font-bold text-highlighted mb-6">
         {{ isNew ? t("mapo.new") : t("mapo.edit") }}
         <span v-if="modelName"> {{ modelName }}</span>
       </h1>
