@@ -10,8 +10,11 @@ Everything an admin user sees around and on top of the form engine: the `mapo-de
 
 ```text
 src/
-  module.ts                  options (css, ui, media), the `components` list, layouts, the default
-                             /login and / pages, the media adapter plugin, useMediaStore, MapoOverride hook
+  module.ts                  options (css, ui, darkMode, media, contentLanguages), the `components` list,
+                             layouts, the default /login and / pages, the media adapter plugin,
+                             useMediaStore, MapoOverride hook
+  colorMode.ts               @nuxtjs/color-mode defaults (start light, Mapo's storage key) and the
+                             page forcing behind `darkMode: false`; the meta-module repeats the defaults
   index.ts                   public types (resolved as @mapomodule/uikit/types)
   runtime/components/        Mapo*.vue
   runtime/layouts/           default.vue (mapo-default), empty.vue (mapo-empty)
@@ -56,6 +59,7 @@ Then check it live in `apps/example-e2e` (lists, media, menus, sidebar pages), a
 
 - **A class has no effect** → it is built at runtime and missing from the `main.css` safelist.
 - **`Overriding MapoMediaManagerDialog component` in every app build** → `module.ts` registers that component twice: in the `components` list and again as `global`. It is a known warning (open thread in the root manual).
+- **A change to the colour mode defaults has no effect** → Nuxt reads `moduleDependencies` only from the modules the app lists. Apps list `mapomodule`, which installs uikit from its setup, so the defaults come from the meta-module's declaration; uikit's own counts only when an app lists `@mapomodule/uikit`. Both use `MAPO_COLOR_MODE_DEFAULTS`.
 - **The built-in login page shows instead of the app's** → the module adds `/login` and `/` only when the app has no page on that exact path; check the app's file name.
 - **`MapoConfirmDialog` has no accessible name** → its title is a plain heading in the modal content (open thread in the root manual).
 - **A dialog opens under a drawer or another modal** → Nuxt UI overlays have no z-index and stack by the order their portals enter `<body>`, which is when they mount. An overlay mounted ahead of time, in a layout, sits under the ones a page opens later: mount it when it opens, as `MapoConfirmDialog` does.

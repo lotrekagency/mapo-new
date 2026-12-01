@@ -21,6 +21,8 @@ const modeIndependent: Record<string, string[]> = {
     "text-white",
     "text-white/60",
   ],
+  // The toggle renders both icons and the mode's class on <html> shows one.
+  "components/MapoThemeToggle.vue": ["dark:inline-block", "dark:hidden"],
   // Light and shade over the `bg-primary` login panel.
   "components/MapoLogin.vue": [
     "bg-white/5",

@@ -13,6 +13,9 @@ import {
   installModule,
 } from "@nuxt/kit";
 import type { NuxtModule } from "@nuxt/schema";
+import { MAPO_COLOR_MODE_DEFAULTS, forceColorMode } from "./colorMode";
+
+export { MAPO_COLOR_MODE_DEFAULTS };
 
 export interface MapoUikitOptions {
   /**
@@ -37,6 +40,21 @@ export interface MapoUikitOptions {
    * @see https://ui.nuxt.com/getting-started/theme
    */
   ui?: Record<string, unknown>;
+
+  /**
+   * Dark mode. On by default: the backoffice starts light and the topbar shows
+   * `MapoThemeToggle`, which switches between light and dark and remembers the
+   * choice in the browser. `false` keeps every page light and hides the toggle.
+   *
+   * The starting mode is Nuxt's `colorMode.preference` (Mapo's default is
+   * `"light"`; `"system"` follows the operating system). Apps that disable
+   * Nuxt UI's colour mode (`ui: { colorMode: false }`) get no toggle.
+   *
+   * @default true
+   * @example
+   * mapo: { uikit: { darkMode: false } }
+   */
+  darkMode?: boolean;
 
   /**
    * Media Manager configuration. Endpoints and upload limits are
@@ -105,13 +123,21 @@ export default defineNuxtModule<MapoUikitOptions>({
 
   defaults: {
     ui: {},
+    darkMode: true,
   },
 
   // @nuxt/ui must be declared BEFORE mapomodule in the consuming app's modules[]
   // so that @nuxt/icon's Icon component is available in SSR. Installing it via
   // installModule() from inside another module causes an SSR Icon infinite loop.
+  // @nuxtjs/color-mode only gets Mapo's defaults: Nuxt UI installs it, unless
+  // the app turned it off. The meta-module repeats them, because a module
+  // installed from another module's setup has its dependencies ignored.
   moduleDependencies: {
     "@nuxt/ui": {},
+    "@nuxtjs/color-mode": {
+      optional: true,
+      defaults: MAPO_COLOR_MODE_DEFAULTS,
+    },
   },
 
   async setup(options, nuxt) {
@@ -160,6 +186,12 @@ export default defineNuxtModule<MapoUikitOptions>({
     nuxt.options.runtimeConfig.public.mapoUikit = {
       contentLanguages: options.contentLanguages ?? [],
     };
+
+    // Dark mode off: every page forces light, which also hides the topbar's
+    // toggle. `pages:resolved` sees the pages other modules add too.
+    if (options.darkMode === false) {
+      nuxt.hook("pages:resolved", (pages) => forceColorMode(pages, "light"));
+    }
 
     // Media config → runtimeConfig.public.mapoMedia (read by useMediaStore + uploader).
     // Only serializable values; the adapter functions go through the plugin below.

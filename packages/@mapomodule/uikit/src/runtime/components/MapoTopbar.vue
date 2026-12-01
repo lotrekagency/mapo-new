@@ -31,6 +31,9 @@ const sidebar = useSidebarStore();
 
     <div class="flex items-center gap-1.5">
       <slot name="right" />
+      <!-- After the app's items; it hides itself when the mode is forced
+           (`mapo.uikit.darkMode: false`) or the app has no colour mode. -->
+      <MapoThemeToggle />
     </div>
   </header>
 </template>

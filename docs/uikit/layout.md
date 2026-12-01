@@ -70,6 +70,8 @@ The layout forwards named slots to sidebar and topbar with a namespaced prefix. 
 | `topbar`       | Center / main area of the topbar                         |
 | `topbar:right` | Right side of the topbar                                 |
 
+After the `topbar:right` content the topbar shows `MapoThemeToggle`, the light / dark switch ([Dark mode](/uikit/theming#dark-mode)).
+
 ## Customizing from app.vue
 
 Slots are passed from `app.vue` via `<NuxtLayout>`. Note that `<NuxtLayout>` must be wrapped in `<UApp>` — without it Nuxt UI theming and overlays do not work.
