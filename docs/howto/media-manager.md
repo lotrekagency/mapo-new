@@ -110,6 +110,8 @@ export default defineNuxtConfig({
         },
         maxImageSize: 5, // MB
         maxVideoSize: 200, // MB
+        pageSize: 50, // media per page, default 20
+        pageSizeOptions: [50, 100, 200], // sizes the gallery offers, default [20, 50, 100]
       },
     },
   },
@@ -133,6 +135,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   Object.assign(nuxtApp.$mapoMediaAdapter, {
     buildListParams: (ctx) => ({
       page: ctx.page,
+      per_page: ctx.pageSize,
       q: ctx.search,
       kind: ctx.mime?.replace("/*", ""),
     }),
@@ -151,7 +154,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 Only the methods you pass are replaced; the rest keep the default REST
 behaviour.
 
-With the **Camomilla** integration this is automatic — it ships an adapter that maps `mime → fltr=mime_type=` and adds `language_code`. Disable it with `camomilla: { mediaAdapter: false }`.
+With the **Camomilla** integration this is automatic — it ships an adapter that maps `mime → fltr=mime_type=` and the page size to `items`, and adds `language_code`. Disable it with `camomilla: { mediaAdapter: false }`.
 
 ---
 

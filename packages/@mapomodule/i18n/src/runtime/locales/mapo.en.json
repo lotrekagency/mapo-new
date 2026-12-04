@@ -280,7 +280,8 @@
       "deleteTitle": "Delete selected media",
       "deleteSelectedLabel": "Delete selected",
       "deleteSelected": "You are going to delete {number} assets. Do you want to continue?",
-      "deleteSuccess": "{number} assets deleted!"
+      "deleteSuccess": "{number} assets deleted!",
+      "pageSize": "Media per page"
     },
     "mediaManager": {
       "root": "Media",

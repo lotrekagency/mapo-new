@@ -13,9 +13,13 @@ const crud = vi.hoisted(() => ({
 }));
 const snack = vi.hoisted(() => ({ show: vi.fn() }));
 const confirm = vi.hoisted(() => ({ ask: vi.fn() }));
-// The app's `mapo.uikit` runtime config, changed by the content-language test.
+// The app's `mapo.uikit` runtime config, changed by the content-language and
+// page-size tests.
 const runtimeConfig = vi.hoisted(() => ({
-  public: { mapoUikit: { contentLanguages: [] as string[] } },
+  public: {
+    mapoUikit: { contentLanguages: [] as string[] },
+    mapoMedia: {} as { pageSize?: number; pageSizeOptions?: number[] },
+  },
 }));
 
 vi.mock("#app", () => ({
@@ -53,6 +57,7 @@ const stored: MediaItem = {
 
 beforeEach(() => {
   runtimeConfig.public.mapoUikit.contentLanguages = [];
+  runtimeConfig.public.mapoMedia = {};
   setActivePinia(createPinia());
   for (const fn of Object.values(crud)) fn.mockReset();
   snack.show.mockReset();
@@ -109,6 +114,46 @@ describe("media store — languages", () => {
     store.reset();
     expect(store.activeLanguages).toEqual([]);
     expect(store.initialLanguage).toBe("");
+  });
+});
+
+describe("media store — page size", () => {
+  it("sends the default page size with every list request", async () => {
+    const store = useMediaStore();
+
+    await store.getRoot({ page: 1 });
+
+    expect(crud.list).toHaveBeenCalledWith({ page: 1, page_size: 20 });
+  });
+
+  it("reloads from the first page with the size picked", async () => {
+    const store = useMediaStore();
+    await store.getRoot({ page: 3 });
+
+    await store.setPageSize(50);
+
+    expect(store.pageSize).toBe(50);
+    expect(crud.list).toHaveBeenLastCalledWith({ page: 1, page_size: 50 });
+  });
+
+  it("takes the app's sizes, with its default among them", () => {
+    runtimeConfig.public.mapoMedia = {
+      pageSize: 30,
+      pageSizeOptions: [50, 10],
+    };
+    const store = useMediaStore();
+
+    expect(store.pageSize).toBe(30);
+    expect(store.pageSizeOptions).toEqual([10, 30, 50]);
+  });
+
+  it("goes back to the default on reset", async () => {
+    const store = useMediaStore();
+    await store.setPageSize(100);
+
+    store.reset();
+
+    expect(store.pageSize).toBe(20);
   });
 });
 
@@ -425,7 +470,9 @@ describe("media store — a parent folder given as an object", () => {
     await store.deleteFolder(store.parentFolder as MediaFolder);
 
     expect(crud.delete).toHaveBeenCalledWith(3);
-    expect(crud.detail).toHaveBeenLastCalledWith(1, { params: { page: 1 } });
+    expect(crud.detail).toHaveBeenLastCalledWith(1, {
+      params: { page: 1, page_size: 20 },
+    });
   });
 });
 

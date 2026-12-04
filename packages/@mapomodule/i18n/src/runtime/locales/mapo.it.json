@@ -280,7 +280,8 @@
       "deleteTitle": "Elimina media selezionati",
       "deleteSelectedLabel": "Elimina selezionati",
       "deleteSelected": "Stai per eliminare {number} elementi. Vuoi continuare?",
-      "deleteSuccess": "{number} elementi eliminati!"
+      "deleteSuccess": "{number} elementi eliminati!",
+      "pageSize": "Media per pagina"
     },
     "mediaManager": {
       "root": "Media",
