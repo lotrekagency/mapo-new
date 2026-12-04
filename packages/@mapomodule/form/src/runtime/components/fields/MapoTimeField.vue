@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { parseDateTime, CalendarDateTime } from "@internationalized/date";
+import { parseTime, Time } from "@internationalized/date";
 import type { DateDescriptor } from "../../types/index.js";
 
-/** Time-only field backed by `UInputDate` with minute granularity. */
+/**
+ * Time-only field backed by `UInputTime`: hours and minutes on a 24-hour
+ * clock, stored as `HH:MM`. `passthrough: { hourCycle: 12 }` shows a 12-hour
+ * clock; the stored value stays on 24 hours.
+ */
 const props = defineProps<{
   modelValue: unknown;
   descriptor: DateDescriptor;
@@ -14,43 +18,53 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>();
 
-// UInputDate with `granularity='minute'` shows only hours and minutes.
-// The value is normalised to `1970-01-01THH:MM:00` for parsing.
-const calendarValue = computed<CalendarDateTime | undefined>(() => {
-  const v = props.modelValue as string | null | undefined;
-  if (!v) return undefined;
-  const normalized = v.includes("T") ? v : `1970-01-01T${v}`;
+// 24 hours unless the descriptor asks for 12. `passthrough` would also reach
+// UInputTime as a fallthrough attribute; reading it here keeps the choice
+// explicit and independent of how Vue orders the two.
+const hourCycle = computed<12 | 24>(() => {
+  const asksForTwelveHours = props.descriptor.passthrough?.hourCycle === 12;
+  return asksForTwelveHours ? 12 : 24;
+});
+
+// The model holds `HH:MM` as this field writes it, `HH:MM:SS` or
+// `HH:MM:SS.ffffff` as Django REST Framework returns a TimeField, or an ISO
+// datetime: its time part is read, without a `Z` or a UTC offset.
+const timeValue = computed<Time | undefined>(() => {
+  const raw = props.modelValue;
+  if (typeof raw !== "string") return undefined;
+  if (raw === "") return undefined;
+  // Everything after the `T`, or the whole string when there is none.
+  const timePart = raw.slice(raw.indexOf("T") + 1);
+  const wallTime = timePart.replace(/(?:Z|[+-]\d{2}:?\d{2})$/, "");
   try {
-    return parseDateTime(normalized);
+    return parseTime(wallTime);
   } catch {
     return undefined;
   }
 });
 
-// UInputDate emits a broad model union (date / datetime / zoned); with
-// `granularity='minute'` the value carries hour and minute, so narrow on those.
-function onUpdate(val: unknown) {
-  // Emit only `HH:MM`.
-  const time = val as { hour?: number; minute?: number } | null | undefined;
-  if (
-    !time ||
-    typeof time.hour !== "number" ||
-    typeof time.minute !== "number"
-  ) {
+const pad = (value: number) => String(value).padStart(2, "0");
+
+// UInputTime writes its model once hours and minutes are both filled, and
+// `undefined` once a segment is emptied. Seconds are not shown, so not kept.
+function onUpdate(value: unknown) {
+  const time = value as { hour?: unknown; minute?: unknown } | null | undefined;
+  const hour = time?.hour;
+  const minute = time?.minute;
+  const hasHour = typeof hour === "number";
+  const hasMinute = typeof minute === "number";
+  if (!hasHour || !hasMinute) {
     emit("update:modelValue", null);
     return;
   }
-  const h = String(time.hour).padStart(2, "0");
-  const m = String(time.minute).padStart(2, "0");
-  emit("update:modelValue", `${h}:${m}`);
+  emit("update:modelValue", `${pad(hour)}:${pad(minute)}`);
 }
 </script>
 
 <template>
-  <UInputDate
-    :model-value="calendarValue"
-    granularity="minute"
-    hide-time-zone
+  <UInputTime
+    :model-value="timeValue"
+    :hour-cycle="hourCycle"
     :readonly="readonly"
     :disabled="disabled"
     :highlight="!!errors?.length"

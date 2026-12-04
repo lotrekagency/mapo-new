@@ -12,9 +12,9 @@ const sections = [
     icon: "i-lucide-layout-list",
     items: [
       {
-        label: "NUI Wrappers",
+        label: "Field types",
         to: "/form/nui-wrappers",
-        desc: "text/email/url/number/textarea/slider/checkbox/select/switch",
+        desc: "every built-in field type, empty or with sample values",
       },
       {
         label: "Form Engine",
