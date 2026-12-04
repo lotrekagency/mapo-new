@@ -11,9 +11,10 @@ import {
 import MapoDateTimeField from "../runtime/components/fields/MapoDateTimeField.vue";
 import type { DateDescriptor } from "../runtime/types/index.js";
 
-// The datetime field's time input: what it shows, and how a change of the time
-// or of the date is merged into the stored value. The Nuxt UI components are
-// stand-ins; the popover renders its trigger and its content at once.
+// The datetime field: what its trigger and its time input show, how a change
+// of the time or of the date is merged into the stored value, its bounds and
+// its units. The Nuxt UI components are stand-ins; the popover renders its
+// trigger and its content at once.
 
 // The active language, read by the field when it renders: set it before mount.
 const i18n = vi.hoisted(() => ({ locale: { value: "en" } }));
@@ -96,8 +97,14 @@ const stubs: Record<string, Component> = {
         h("button", slots.default?.()),
   },
   UIcon: { render: () => h("icon") },
-  UCalendar: modelStub("calendar"),
-  UInputTime: modelStub("input-time", ["hourCycle"]),
+  UCalendar: modelStub("calendar", ["minValue", "maxValue"]),
+  UInputTime: modelStub("input-time", [
+    "hourCycle",
+    "granularity",
+    "locale",
+    "minValue",
+    "maxValue",
+  ]),
   UInput: modelStub("number-input"),
 };
 
@@ -132,6 +139,7 @@ function mount(modelValue: unknown, attrs: DateDescriptor["attrs"] = {}) {
 }
 
 const find = (type: string) => all(root).find((node) => node.type === type);
+const calendar = () => find("calendar")!.props;
 const textOf = (node: HeadlessNode): string =>
   node.text ?? node.children.map(textOf).join("");
 // The trigger is the first button: the popover renders it before its content.
@@ -239,5 +247,92 @@ describe("MapoDateTimeField", () => {
       5,
     );
     expect(emitted).toEqual([local.toISOString()]);
+  });
+
+  it("hands the calendar the day, without the time", () => {
+    mount("2026-12-31T14:30:00");
+
+    expect(calendar().value).toEqual(new CalendarDate(2026, 12, 31));
+    expect(calendar().value).not.toHaveProperty("hour");
+  });
+
+  describe("attrs.min and attrs.max", () => {
+    const range = { min: "2026-12-01T09:00", max: "2026-12-31T18:00" };
+
+    it("disable the days outside the range", () => {
+      mount(null, { min: "2026-12-01T09:00", max: "2026-12-31" });
+
+      expect(calendar().minValue).toEqual(new CalendarDate(2026, 12, 1));
+      expect(calendar().maxValue).toEqual(new CalendarDate(2026, 12, 31));
+    });
+
+    it("bound the time on the first day", () => {
+      mount("2026-12-01T10:00:00", range);
+
+      expect(timeInput()!.props.minValue).toMatchObject({ hour: 9, minute: 0 });
+      expect(timeInput()!.props.maxValue).toBeUndefined();
+    });
+
+    it("bound the time on the last day", () => {
+      mount("2026-12-31T10:00:00", range);
+
+      expect(timeInput()!.props.minValue).toBeUndefined();
+      expect(timeInput()!.props.maxValue).toMatchObject({
+        hour: 18,
+        minute: 0,
+      });
+    });
+
+    it("leave the time free on the days in between", () => {
+      mount("2026-12-15T10:00:00", range);
+
+      expect(timeInput()!.props.minValue).toBeUndefined();
+      expect(timeInput()!.props.maxValue).toBeUndefined();
+    });
+
+    it("leave the whole last day when max is a day", () => {
+      mount("2026-12-31T23:00:00", { max: "2026-12-31" });
+
+      expect(timeInput()!.props.maxValue).toBeUndefined();
+    });
+  });
+
+  describe("attrs.granularity", () => {
+    it("shows, writes and stores the seconds by the second", () => {
+      mount("2026-12-04T14:30:45", { granularity: "second" });
+
+      expect(timeInput()!.props.granularity).toBe("second");
+      expect(timeShown()).toMatchObject({ hour: 14, minute: 30, second: 45 });
+      expect(triggerLabel()).toBe("12/04/2026 14:30:45");
+
+      changeTime(new Time(9, 5, 30));
+
+      expect(emitted).toEqual(["2026-12-04T09:05:30"]);
+    });
+
+    it("stores 00 minutes by the hour, when the time or the date changes", () => {
+      mount("2026-12-04T14:30:00", { granularity: "hour" });
+
+      changeTime(new Time(9, 5));
+      changeDate(new CalendarDate(2026, 12, 25));
+
+      expect(emitted).toEqual(["2026-12-04T09:00:00", "2026-12-25T14:00:00"]);
+    });
+
+    it("writes the hour alone in English in the time input", () => {
+      i18n.locale.value = "it";
+      mount("2026-12-04T14:00:00", { granularity: "hour" });
+
+      expect(timeInput()!.props.locale).toBe("en");
+      expect(triggerLabel()).toBe("04/12/2026 14:00");
+    });
+
+    it("shows hours and minutes by default, in the app's language", () => {
+      mount("2026-12-04T14:30:45");
+
+      expect(timeInput()!.props.granularity).toBe("minute");
+      expect(timeInput()!.props.locale).toBeUndefined();
+      expect(triggerLabel()).toBe("12/04/2026 14:30");
+    });
   });
 });

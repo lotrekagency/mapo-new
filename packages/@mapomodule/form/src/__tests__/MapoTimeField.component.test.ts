@@ -7,8 +7,9 @@ import MapoTimeField from "../runtime/components/fields/MapoTimeField.vue";
 import type { DateDescriptor } from "../runtime/types/index.js";
 
 // The time field: what it shows from the stored value, what it stores from the
-// input, and its clock. `UInputTime` is a stand-in that keeps the props it is
-// given and reports a change through `onChange`.
+// input, its clock, its units and its bounds. `UInputTime` is a stand-in that
+// keeps the props and attributes it is given and reports a change through
+// `onChange`.
 
 interface HeadlessNode {
   type: string;
@@ -50,15 +51,29 @@ const { createApp } = createRenderer<HeadlessNode, HeadlessNode>({
 });
 
 const UInputTime: Component = {
-  props: ["modelValue", "hourCycle", "highlight"],
+  props: [
+    "modelValue",
+    "hourCycle",
+    "highlight",
+    "granularity",
+    "locale",
+    "minValue",
+    "maxValue",
+  ],
   emits: ["update:modelValue"],
+  inheritAttrs: false,
   setup:
-    (props, { emit }) =>
+    (props, { emit, attrs }) =>
     () =>
       h("input-time", {
+        attrs: { ...attrs },
         value: props.modelValue,
         hourCycle: props.hourCycle,
         highlight: props.highlight,
+        granularity: props.granularity,
+        locale: props.locale,
+        minValue: props.minValue,
+        maxValue: props.maxValue,
         onChange: (value: unknown) => emit("update:modelValue", value),
       }),
 };
@@ -74,18 +89,26 @@ let emitted: (string | null)[];
 
 function mount(
   modelValue: unknown,
-  options: { passthrough?: Record<string, unknown>; errors?: string[] } = {},
+  options: {
+    attrs?: DateDescriptor["attrs"];
+    passthrough?: Record<string, unknown>;
+    errors?: string[];
+  } = {},
 ) {
   root = headlessNode("root");
   emitted = [];
   const descriptor: DateDescriptor = {
     key: "start_time",
     type: "time",
+    attrs: options.attrs,
     passthrough: options.passthrough,
   };
   const host: Component = {
+    // MapoFormField binds the attrs and the passthrough onto the field too.
     render: () =>
       h(MapoTimeField, {
+        ...options.attrs,
+        ...options.passthrough,
         modelValue,
         descriptor,
         errors: options.errors ?? [],
@@ -171,5 +194,77 @@ describe("MapoTimeField", () => {
     mount("14:30", { errors: ["Enter a valid time."] });
 
     expect(input()!.props.highlight).toBe(true);
+  });
+
+  it("shows hours and minutes by default, or the units of attrs.granularity", () => {
+    mount("14:30");
+    expect(input()!.props.granularity).toBe("minute");
+    app!.unmount();
+
+    mount("14:30", { attrs: { granularity: "second" } });
+    expect(input()!.props.granularity).toBe("second");
+    app!.unmount();
+
+    mount("14:30", { attrs: { granularity: "day" } });
+    expect(input()!.props.granularity).toBe("minute");
+  });
+
+  it("stores HH:MM:SS by the second", () => {
+    mount(null, { attrs: { granularity: "second" } });
+
+    change(new Time(18, 45, 30));
+
+    expect(emitted).toEqual(["18:45:30"]);
+  });
+
+  it("stores the hour with 00 minutes by the hour", () => {
+    mount(null, { attrs: { granularity: "hour" } });
+
+    change(new Time(9, 5));
+
+    expect(emitted).toEqual(["09:00"]);
+  });
+
+  it("writes the hour alone in English, the other units in the app's language", () => {
+    mount("14:00", { attrs: { granularity: "hour" } });
+    expect(input()!.props.locale).toBe("en");
+    app!.unmount();
+
+    mount("14:30");
+    expect(input()!.props.locale).toBeUndefined();
+  });
+
+  it("bounds the input with attrs.min and attrs.max", () => {
+    mount("08:30", { attrs: { min: "09:00", max: "18:00:00" } });
+
+    expect(input()!.props.minValue).toMatchObject({ hour: 9, minute: 0 });
+    expect(input()!.props.maxValue).toMatchObject({ hour: 18, minute: 0 });
+  });
+
+  it("keeps an unreadable bound out of the input", () => {
+    mount("08:30", { attrs: { min: "early" } });
+
+    expect(input()!.props.minValue).toBeUndefined();
+  });
+
+  it("does not hand min, max and granularity to the time input as raw attributes", () => {
+    mount("14:30", {
+      attrs: { min: "09:00", max: "18:00", granularity: "minutes" },
+    });
+
+    const attributes = input()!.props.attrs as Record<string, unknown>;
+    expect(attributes).not.toHaveProperty("min");
+    expect(attributes).not.toHaveProperty("max");
+    expect(attributes).not.toHaveProperty("granularity");
+    expect(input()!.props.granularity).toBe("minute");
+  });
+
+  it("lets passthrough set the granularity, over attrs", () => {
+    mount("14:30", {
+      attrs: { granularity: "hour" },
+      passthrough: { granularity: "second" },
+    });
+
+    expect(input()!.props.granularity).toBe("second");
   });
 });

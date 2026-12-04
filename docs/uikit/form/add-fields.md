@@ -52,7 +52,7 @@ Both are merged into the component `v-bind` (after registry defaults; `passthrou
 { key: 'start_time',   type: 'time' }      // HH:MM
 ```
 
-`date` opens a calendar, `time` is a time input with hours and minutes only, on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours), and `datetime` opens a calendar with the same time input below it, always on 24 hours. The model value is always an ISO string.
+`date` opens a calendar, `time` is a time input, hours and minutes by default ([Bounds and units](#bounds-and-units)), on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours), and `datetime` opens a calendar with the same time input below it, always on 24 hours. The model value is always an ISO string.
 
 The button of `date` and `datetime` writes the date the way the active language does — `04/12/2026` in Italian, `12/04/2026` in English — and `datetime` adds the time on 24 hours. The calendar's month and weekday names come from Nuxt UI's locale ([Nuxt UI components](/modules/i18n#nuxt-ui-components)).
 
@@ -62,6 +62,36 @@ The button of `date` and `datetime` writes the date the way the active language 
 - `'utc'` — the input is interpreted and emitted as ISO with the `Z` suffix. Local ↔ UTC conversion happens explicitly; the backend stores UTC.
 
 Pick one strategy per field and stay consistent with the backend.
+
+### Bounds and units
+
+```ts
+{ key: 'deadline', type: 'date', attrs: { min: '2026-12-01', max: '2026-12-31' } }
+{ key: 'check_in', type: 'time', attrs: { min: '14:00', max: '20:00', granularity: 'hour' } }
+{ key: 'launch_at', type: 'datetime', attrs: {
+  min: '2026-12-01T09:00',  // from 9:00 on December 1st
+  max: '2026-12-31',        // to the end of December 31st
+  granularity: 'second',
+}}
+```
+
+`attrs.min` and `attrs.max` bound the value:
+
+- `date` — the days outside cannot be picked.
+- `time` — `HH:MM` or `HH:MM:SS`; a time outside is shown in red.
+- `datetime` — the days outside cannot be picked. A bound with a time also bounds the time on its own day, shown in red when outside; a day alone leaves that whole day. They are read like the field's value, so with `tz: 'utc'` a datetime bound is an instant.
+
+The form still saves a value outside them, one the backend sent or a time typed out of range: the backend stays the one that validates.
+
+`attrs.granularity` picks the units of the time input of `time` and `datetime`:
+
+| Value                | Shows                      | `time` stores |
+| -------------------- | -------------------------- | ------------- |
+| `'hour'`             | hours                      | `HH:00`       |
+| `'minute'` (default) | hours and minutes          | `HH:MM`       |
+| `'second'`           | hours, minutes and seconds | `HH:MM:SS`    |
+
+`datetime` stores the units it does not show as zero: by the hour `2026-12-04T09:00:00`. Any other value counts as `'minute'`.
 
 ## FK and M2M (remote autocomplete)
 

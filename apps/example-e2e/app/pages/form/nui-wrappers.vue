@@ -40,6 +40,8 @@ interface Model {
   start_time: string | null;
   published_at: string | null;
   event_at: string | null;
+  check_in: string | null;
+  launch_at: string | null;
   category: Record<string, unknown> | null;
   tags: Record<string, unknown>[];
   body: string;
@@ -70,6 +72,8 @@ const emptyModel = (): Model => ({
   start_time: null,
   published_at: null,
   event_at: null,
+  check_in: null,
+  launch_at: null,
   category: null,
   tags: [],
   body: "",
@@ -102,6 +106,8 @@ const sampleModel = (): Model => ({
   start_time: "14:30:00",
   published_at: "2026-12-04T14:30:00+01:00",
   event_at: "2026-12-04T13:30:00Z",
+  check_in: "15:00:00",
+  launch_at: "2026-12-04T10:15:30",
   category: { id: 1, name: "Technology", slug: "technology" },
   tags: [
     { id: 1, name: "Vue.js", color: "#42b883" },
@@ -249,6 +255,26 @@ const fields: FieldDescriptor<Model>[] = [
     group: "Date and time",
     cols: 6,
     attrs: { tz: "utc" },
+  },
+  {
+    key: "check_in",
+    type: "time",
+    label: "Check-in (time, 14:00–20:00, by the hour)",
+    group: "Date and time",
+    cols: 6,
+    attrs: { min: "14:00", max: "20:00", granularity: "hour" },
+  },
+  {
+    key: "launch_at",
+    type: "datetime",
+    label: "Launch at (datetime, Dec 1 09:00 to Dec 31, by the second)",
+    group: "Date and time",
+    cols: 6,
+    attrs: {
+      min: "2026-12-01T09:00",
+      max: "2026-12-31",
+      granularity: "second",
+    },
   },
 
   // ── Relations ──

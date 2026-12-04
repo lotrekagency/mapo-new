@@ -6,9 +6,9 @@ import { CalendarDate } from "@internationalized/date";
 import MapoDateField from "../runtime/components/fields/MapoDateField.vue";
 import type { DateDescriptor } from "../runtime/types/index.js";
 
-// The date field: the date its button shows, in the active language, and what
-// it stores from the calendar. The Nuxt UI components are stand-ins; the
-// popover renders its trigger and its content at once.
+// The date field: the date its button shows, in the active language, what it
+// stores from the calendar, and the days it lets pick. The Nuxt UI components
+// are stand-ins; the popover renders its trigger and its content at once.
 
 // The active language, read by the field when it renders: set it before mount.
 const i18n = vi.hoisted(() => ({ locale: { value: "en" } }));
@@ -99,10 +99,10 @@ let app: App<HeadlessNode> | undefined;
 let root: HeadlessNode;
 let emitted: (string | null)[];
 
-function mount(modelValue: unknown) {
+function mount(modelValue: unknown, attrs: DateDescriptor["attrs"] = {}) {
   root = headlessNode("root");
   emitted = [];
-  const descriptor: DateDescriptor = { key: "birthday", type: "date" };
+  const descriptor: DateDescriptor = { key: "birthday", type: "date", attrs };
   const host: Component = {
     render: () =>
       h(MapoDateField, {
@@ -117,6 +117,7 @@ function mount(modelValue: unknown) {
 }
 
 const find = (type: string) => all(root).find((node) => node.type === type);
+const calendar = () => find("calendar")!.props;
 const textOf = (node: HeadlessNode): string =>
   node.text ?? node.children.map(textOf).join("");
 // The trigger is the first button: the popover renders it before its content.
@@ -165,5 +166,19 @@ describe("MapoDateField", () => {
     pickDate(new CalendarDate(2026, 12, 25));
 
     expect(emitted).toEqual(["2026-12-25"]);
+  });
+
+  it("disables the days before attrs.min and after attrs.max", () => {
+    mount(null, { min: "2026-12-01", max: "2026-12-31" });
+
+    expect(calendar().minValue).toEqual(new CalendarDate(2026, 12, 1));
+    expect(calendar().maxValue).toEqual(new CalendarDate(2026, 12, 31));
+  });
+
+  it("reads a datetime bound as its day and ignores one it cannot read", () => {
+    mount(null, { min: "2026-12-01T09:00:00Z", max: "end of year" });
+
+    expect(calendar().minValue).toEqual(new CalendarDate(2026, 12, 1));
+    expect(calendar().maxValue).toBeUndefined();
   });
 });
