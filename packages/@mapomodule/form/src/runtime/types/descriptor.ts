@@ -291,7 +291,11 @@ export interface DateDescriptor<
   };
 }
 
-/** Descriptor for a colour picker field. */
+/**
+ * Descriptor for a color field: a hex input with a swatch that opens a color
+ * picker, and a button that empties it. The value is `#rrggbb` in lower case,
+ * or `null` when empty; `#rgb` and hex without the `#` are read too.
+ */
 export interface ColorDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {

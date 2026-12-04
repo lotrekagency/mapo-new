@@ -14,7 +14,6 @@ Every field has a `type` that decides which component is rendered. Simple types 
 | `boolean`  | `UCheckbox`            |                                                |
 | `switch`   | `USwitch`              |                                                |
 | `slider`   | `USlider`              | attrs: `min`, `max`, `step`                    |
-| `color`    | `UInput type="color"`  |                                                |
 | `file`     | `UInput type="file"`   | attrs: `accept`, `maxSize`                     |
 | `select`   | `USelectMenu`          | requires `attrs` with `items` or `options`     |
 
@@ -92,6 +91,18 @@ The form still saves a value outside them, one the backend sent or a time typed 
 | `'second'`           | hours, minutes and seconds | `HH:MM:SS`    |
 
 `datetime` stores the units it does not show as zero: by the hour `2026-12-04T09:00:00`. Any other value counts as `'minute'`.
+
+## Color
+
+```ts
+{ key: 'accent', type: 'color' }  // '#00dc82', or null
+```
+
+`color` is a hex input with a swatch in front: the swatch opens Nuxt UI's color picker, and the button at the end empties the field. The value is `#rrggbb` in lower case, or `null` when empty.
+
+- Typing stores a color once its six digits are there, with or without the `#`. Three digits (`#0d8`) become six (`#00dd88`) when the input is left, and text that is not a color gives way to the stored value again.
+- A value the backend sent in another form (`#00DC82`, `red`) shows as it is, and is stored again only once edited.
+- The picker works with the pointer; from the keyboard, type the hex.
 
 ## FK and M2M (remote autocomplete)
 

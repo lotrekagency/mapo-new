@@ -228,6 +228,15 @@ describe("MapoDateTimeField", () => {
     expect(emitted).toEqual(["2026-12-25T14:30:00"]);
   });
 
+  it("names its clear button, which shows only an icon", () => {
+    mount("2026-12-04T14:30:00");
+
+    const clear = all(root).find(
+      (node) => node.type === "button" && node.props.icon === "i-lucide-x",
+    );
+    expect(clear!.props["aria-label"]).toBe("mapo.clear");
+  });
+
   it("shows the local time and stores a UTC instant with tz: utc", () => {
     const stored = new Date("2026-12-04T13:30:00Z");
     mount(stored.toISOString(), { tz: "utc" });

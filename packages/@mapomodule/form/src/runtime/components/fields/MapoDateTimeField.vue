@@ -227,6 +227,7 @@ function clear() {
             size="xs"
             icon="i-lucide-x"
             class="ml-auto"
+            :aria-label="t('mapo.clear')"
             @click="clear"
           />
         </div>

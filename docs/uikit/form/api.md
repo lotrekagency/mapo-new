@@ -207,6 +207,15 @@ Combined date + time picker with optional timezone handling (`naive` / `utc`): a
 | `max`         | `string`                         | —          | Latest value, like `min`; a day alone leaves that whole day.                                                                                     |
 | `granularity` | `'hour' \| 'minute' \| 'second'` | `'minute'` | Units of the time input; the others are stored as zero.                                                                                          |
 
+### MapoColorField
+
+Hex input (`UInput`) with a swatch in front that opens `UColorPicker` in a popover, and a clear button at the end. Stores `#rrggbb` in lower case, or `null` once emptied. Typing stores a color once its six digits are there; three digits become six, and text that is not a color gives way to the stored value, when the input is left. A value in another form (`#00DC82`, `red`) shows as it is and is stored again only once edited.
+
+| Prop         | Type              | Description                 |
+| ------------ | ----------------- | --------------------------- |
+| `modelValue` | `unknown`         | Hex color string or `null`. |
+| `descriptor` | `ColorDescriptor` | Field configuration.        |
+
 ---
 
 ### MapoSeoPreview
@@ -418,11 +427,11 @@ Single item inside a `MapoRepeater`. Handles both full-form and mini-card views.
 
 Thin wrappers around Nuxt UI primitives that integrate with the form registry system. They inherit all attributes and props from the underlying Nuxt UI component.
 
-| Component       | Wraps         | Registry keys                                       | Notes                                                                                                                       |
-| --------------- | ------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `NuiInput`      | `UInput`      | `'text'`, `'email'`, `'url'`, `'number'`, `'color'` | `number`/`email`/`url`/`color` set the native `type` via registry `attrs`.                                                  |
-| `NuiTextarea`   | `UTextarea`   | `'textarea'`                                        |                                                                                                                             |
-| `NuiSlider`     | `USlider`     | `'slider'`                                          |                                                                                                                             |
-| `NuiCheckbox`   | `UCheckbox`   | `'boolean'`                                         |                                                                                                                             |
-| `NuiSwitch`     | `USwitch`     | `'switch'`                                          |                                                                                                                             |
-| `NuiSelectMenu` | `USelectMenu` | `'select'`                                          | Accepts `items` (`{ label, value }` or strings) and legacy `options` (`{ text, value }`); shapes are normalised internally. |
+| Component       | Wraps         | Registry keys                            | Notes                                                                                                                       |
+| --------------- | ------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `NuiInput`      | `UInput`      | `'text'`, `'email'`, `'url'`, `'number'` | `number`/`email`/`url` set the native `type` via registry `attrs`.                                                          |
+| `NuiTextarea`   | `UTextarea`   | `'textarea'`                             |                                                                                                                             |
+| `NuiSlider`     | `USlider`     | `'slider'`                               |                                                                                                                             |
+| `NuiCheckbox`   | `UCheckbox`   | `'boolean'`                              |                                                                                                                             |
+| `NuiSwitch`     | `USwitch`     | `'switch'`                               |                                                                                                                             |
+| `NuiSelectMenu` | `USelectMenu` | `'select'`                               | Accepts `items` (`{ label, value }` or strings) and legacy `options` (`{ text, value }`); shapes are normalised internally. |

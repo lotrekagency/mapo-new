@@ -30,7 +30,7 @@ interface Model {
   website: string;
   age: number | null;
   bio: string;
-  accent: string;
+  accent: string | null;
   volume: number;
   agree: boolean;
   role: string;
@@ -60,9 +60,7 @@ const emptyModel = (): Model => ({
   website: "",
   age: null,
   bio: "",
-  // A native color input has no empty state: it shows black and the browser
-  // warns when the value is empty, so the empty model starts on black.
-  accent: "#000000",
+  accent: null,
   volume: 50,
   agree: false,
   role: "",

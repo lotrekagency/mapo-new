@@ -45,6 +45,7 @@ describe("matchRecipes", () => {
       "rich-text-editor",
     ],
     ["add an insert table button to the wysiwyg toolbar", "rich-text-editor"],
+    ["add a color picker field", "field-types"],
   ])("maps %j to the %j recipe", (query, expectedId) => {
     expect(matchRecipes(query)[0]?.id).toBe(expectedId);
   });
