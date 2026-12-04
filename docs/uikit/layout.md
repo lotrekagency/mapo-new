@@ -74,14 +74,19 @@ After the `topbar:right` content the topbar shows `MapoThemeToggle`, the light /
 
 ## Customizing from app.vue
 
-Slots are passed from `app.vue` via `<NuxtLayout>`. Note that `<NuxtLayout>` must be wrapped in `<UApp>` — without it Nuxt UI theming and overlays do not work.
+Slots are passed from `app.vue` via `<NuxtLayout>`. Note that `<NuxtLayout>` must be wrapped in `<UApp>` — without it Nuxt UI theming and overlays do not work. Its `locale` keeps Nuxt UI in the admin's language ([Nuxt UI components](/modules/i18n#nuxt-ui-components)).
 
 ```vue
 <!-- app/app.vue -->
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { en, it } from "@nuxt/ui/locale";
+
+const uiLocales = { en, it };
+const { locale } = useI18n();
+</script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocales[locale]">
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <template #sidebar:logo>

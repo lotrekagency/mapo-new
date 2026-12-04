@@ -282,11 +282,17 @@ export const RECIPES: Recipe[] = [
       "catalog",
       "useMapoT",
       "messages",
+      // Nuxt UI's own language: written lowercase so "UApp" adds no "app".
+      "uapp",
+      "calendar",
+      "month",
+      "weekday",
+      "english",
     ],
     doc: "howto/i18n.md",
     seeAlso: ["modules/i18n.md"],
     summary:
-      "Locale setup, overriding Mapo strings and adding your own catalogs.",
+      "Locale setup, overriding Mapo strings, adding your own catalogs and giving Nuxt UI's calendars and labels the same language.",
   },
   {
     id: "auth-permissions",

@@ -38,6 +38,8 @@ describe("matchRecipes", () => {
     ["limit the content languages to italian", "content-languages"],
     ["turn off dark mode and the theme toggle", "theming"],
     ["hide the language tabs on a single language site", "content-languages"],
+    ["the calendar of the date field stays in english", "i18n"],
+    ["pass the locale to UApp", "i18n"],
     [
       "let editors see and edit the html source of the editor",
       "rich-text-editor",
