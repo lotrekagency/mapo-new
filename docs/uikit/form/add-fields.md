@@ -52,7 +52,7 @@ Both are merged into the component `v-bind` (after registry defaults; `passthrou
 { key: 'start_time',   type: 'time' }      // HH:MM
 ```
 
-All three use Nuxt UI's date/time primitives at the right granularity. The model value is always an ISO string.
+`date` opens a calendar, `datetime` a calendar with hour and minute inputs, and `time` is a time input with hours and minutes only, on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours). The model value is always an ISO string.
 
 `datetime` accepts `attrs.tz`:
 
