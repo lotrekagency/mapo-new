@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { parseDate, CalendarDate } from "@internationalized/date";
+import type { CalendarDate } from "@internationalized/date";
 import type { DateDescriptor } from "../../types/index.js";
+import { formatDateLabel, readDate } from "../../utils/dates.js";
 
-/** Date-only field backed by `UCalendar` and serialised as `YYYY-MM-DD`. */
+/**
+ * Date-only field backed by `UCalendar` and serialised as `YYYY-MM-DD`. Its
+ * button writes the date the way the active language does (`04/12/2026` in
+ * Italian, `12/04/2026` in English). Days before `attrs.min` or after
+ * `attrs.max` cannot be picked.
+ */
 const props = defineProps<{
   modelValue: unknown;
   descriptor: DateDescriptor;
@@ -15,28 +21,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const open = ref(false);
 
-/** Parsed calendar value derived from the current ISO-like model string. */
-const calendarValue = computed<CalendarDate | undefined>(() => {
-  const v = props.modelValue as string | null | undefined;
-  if (!v) return undefined;
-  try {
-    // split() always returns at least one element.
-    return parseDate(String(v).split("T")[0]!);
-  } catch {
-    return undefined;
-  }
-});
+// The day of the model: `YYYY-MM-DD`, or the date part of an ISO datetime.
+const calendarValue = computed(() => readDate(props.modelValue));
 
 const displayLabel = computed(() => {
   const v = calendarValue.value;
   if (!v) return t("mapo.dateField.selectDate");
-  return `${String(v.day).padStart(2, "0")}/${String(v.month).padStart(2, "0")}/${v.year}`;
+  return formatDateLabel(v, locale.value);
 });
 
-const attrs = computed(() => props.descriptor.attrs ?? {});
+// Read like the model, so a datetime bound works and an unreadable one is
+// ignored instead of breaking the field.
+const minValue = computed(() => readDate(props.descriptor.attrs?.min));
+const maxValue = computed(() => readDate(props.descriptor.attrs?.max));
 
 function onDateSelect(date: unknown) {
   const d = date as CalendarDate | null;
@@ -73,8 +73,8 @@ function clear() {
       <div class="p-3 space-y-2">
         <UCalendar
           :model-value="calendarValue"
-          :min-value="attrs.min ? parseDate(attrs.min) : undefined"
-          :max-value="attrs.max ? parseDate(attrs.max) : undefined"
+          :min-value="minValue"
+          :max-value="maxValue"
           @update:model-value="onDateSelect"
         />
         <div class="flex justify-end border-t border-default pt-2">

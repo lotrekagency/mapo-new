@@ -1,7 +1,14 @@
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { en, it } from "@nuxt/ui/locale";
+
+// Nuxt UI's calendars, time inputs and built-in labels take their language
+// from <UApp>, not from vue-i18n: hand them the one the switcher sets.
+const uiLocales = { en, it };
+const { locale } = useI18n();
+</script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocales[locale]">
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <template #sidebar:logo>

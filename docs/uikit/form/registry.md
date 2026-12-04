@@ -195,7 +195,7 @@ A `class: 'w-full'` default is applied to **every** field via `attrs.All`.
 | `boolean`                              | `NuiCheckbox` (`<UCheckbox>`)     | —                                                         | —                                      |
 | `switch`                               | `NuiSwitch` (`<USwitch>`)         | —                                                         | —                                      |
 | `slider`                               | `NuiSlider` (`<USlider>`)         | —                                                         | —                                      |
-| `color`                                | `NuiInput`                        | `{ type: 'color' }`                                       | —                                      |
+| `color`                                | `MapoColorField`                  | —                                                         | —                                      |
 | `file`                                 | `NuiInput`                        | `{ type: 'file' }`                                        | —                                      |
 | `select`                               | `NuiSelectMenu` (`<USelectMenu>`) | `{ valueKey: 'value' }`                                   | —                                      |
 | `date`                                 | `MapoDateField`                   | —                                                         | —                                      |

@@ -108,6 +108,9 @@
       "selectDate": "Seleziona data",
       "selectDateTime": "Seleziona data e ora"
     },
+    "colorField": {
+      "pick": "Scegli un colore"
+    },
     "fileField": {
       "removeFile": "Rimuovi file"
     },

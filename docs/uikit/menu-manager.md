@@ -102,6 +102,10 @@ different backend.
 | `editor-form`        | `{ model, fields, errors, readonly }` | Replaces the node form entirely.                                    |
 | `editor-form-bottom` | `{ model, fields, errors, readonly }` | Content below the node form.                                        |
 
+The bindings are typed: `model` is the selected `MenuTreeNode`, `fields` the
+node form's descriptors, `errors` the node's backend errors by field path
+(`title`, `link.static`), and `readonly` a boolean.
+
 ## Drag & drop and nesting
 
 Grab a node by its handle and drop it anywhere in the tree — including _onto_
@@ -163,12 +167,19 @@ Pass `coreFields` instead when you want full control and none of the defaults.
 
 ### Replacing the form
 
-For a completely custom editor, take over the `editor-form` slot:
+For a completely custom editor, take over the `editor-form` slot. It edits the
+selected node in place: bind the node's properties, as Vue does not let
+`v-model` write a slot's own variable.
 
 ```vue
 <MapoMenuManager endpoint="/api/menus" :identifier="id">
   <template #editor-form="{ model, errors, readonly }">
-    <MyNodeEditor v-model="model" :errors="errors" :readonly="readonly" />
+    <UFormField label="Title" :error="errors.title?.[0]">
+      <UInput v-model="model.title" :disabled="readonly" />
+    </UFormField>
+    <UFormField label="URL" :error="errors['link.static']?.[0]">
+      <UInput v-model="model.link.static" :disabled="readonly" />
+    </UFormField>
   </template>
 </MapoMenuManager>
 ```

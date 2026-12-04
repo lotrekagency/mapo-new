@@ -182,7 +182,7 @@ The sync table is in [mcp-server § what to update](docs/contributing/mcp-server
 1. **Proposed commit title(s)**, one line each; say how to split the staged work if it should be several commits.
 2. **What to review**: what changed and where; what needs a visual or behavioural check (page, breakpoint, colour mode); what was **not** verified, and why.
 3. **To confirm**: the interpretations you made where the code, the docs or the request were ambiguous.
-4. **Open gaps**, by owner: follow-ups found out of scope (they go to §11, not into the diff); consumer impact (breaking changes, migration notes); configuration (CI, release, environment).
+4. **Open gaps**, by owner: follow-ups found out of scope (they go to §12, not into the diff); consumer impact (breaking changes, migration notes); configuration (CI, release, environment).
 5. **Temporary code**: every `TEMP(...)` marker added and what removes it.
 
 ---
@@ -224,6 +224,7 @@ What exists: [`docs/guide/feature-status.md`](docs/guide/feature-status.md). Kno
 3. `MapoConfirmDialog` has no accessible name: its title is a plain heading inside the modal content.
 4. `@mapomodule/uikit` registers `MapoMediaManagerDialog` twice (by name and as global), so every app build prints an override warning.
 5. Lint reports a few hundred warnings in `form` and `uikit` (no errors).
+6. Nothing sets `<html lang>`: `@mapomodule/i18n` switches the admin's language, but neither it, the layouts nor the apps write the language on the page, so screen readers read it with the browser's.
 
 ### Testing and CI
 

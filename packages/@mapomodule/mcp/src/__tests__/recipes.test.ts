@@ -38,11 +38,14 @@ describe("matchRecipes", () => {
     ["limit the content languages to italian", "content-languages"],
     ["turn off dark mode and the theme toggle", "theming"],
     ["hide the language tabs on a single language site", "content-languages"],
+    ["the calendar of the date field stays in english", "i18n"],
+    ["pass the locale to UApp", "i18n"],
     [
       "let editors see and edit the html source of the editor",
       "rich-text-editor",
     ],
     ["add an insert table button to the wysiwyg toolbar", "rich-text-editor"],
+    ["add a color picker field", "field-types"],
   ])("maps %j to the %j recipe", (query, expectedId) => {
     expect(matchRecipes(query)[0]?.id).toBe(expectedId);
   });

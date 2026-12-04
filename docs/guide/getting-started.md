@@ -61,15 +61,20 @@ All `mapo` keys are optional — they fall back to the [defaults defined in `MAP
 
 Nuxt 4 requires an explicit `app.vue`. Mapo needs two wrappers to work correctly:
 
-- **`<UApp>`** — provides Nuxt UI context (design tokens, toast, overlays). Without it theming and Nuxt UI components break.
+- **`<UApp>`** — provides Nuxt UI context (design tokens, toast, overlays). Without it theming and Nuxt UI components break. Its `locale` gives Nuxt UI the admin's language: the calendars and Nuxt UI's own labels do not read vue-i18n ([Nuxt UI components](../modules/i18n#nuxt-ui-components)).
 - **`<NuxtLayout>`** — activates the layout system. The `mapo-default` layout (sidebar + topbar) is only applied if this wrapper is present.
 
 ```vue
 <!-- app/app.vue -->
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { en, it } from "@nuxt/ui/locale";
+
+const uiLocales = { en, it };
+const { locale } = useI18n();
+</script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocales[locale]">
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <NuxtPage />
@@ -80,11 +85,11 @@ Nuxt 4 requires an explicit `app.vue`. Mapo needs two wrappers to work correctly
 
 ### Customizing logo and topbar
 
-Pass content into the layout via named slots on `<NuxtLayout>`. The full slot reference is in [Layout slots](../uikit/layout#slots).
+Pass content into the layout via named slots on `<NuxtLayout>`; the `<script setup>` stays as above. The full slot reference is in [Layout slots](../uikit/layout#slots).
 
 ```vue
 <template>
-  <UApp>
+  <UApp :locale="uiLocales[locale]">
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <template #sidebar:logo>

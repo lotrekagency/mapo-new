@@ -247,7 +247,7 @@ import type {
   SelectMode,
   MediaApiResponse,
   MediaAdapter,
-} from "@mapomodule/uikit/types/media";
+} from "mapomodule/types";
 
 interface MediaItem {
   id: number;
@@ -518,7 +518,7 @@ Use the `activator` slot — the dialog stays closed until `open()` is called:
 
 ```vue
 <script setup lang="ts">
-import type { MediaItem } from "@mapomodule/uikit/types/media";
+import type { MediaItem } from "mapomodule/types";
 
 const cover = ref<MediaItem | null>(null);
 

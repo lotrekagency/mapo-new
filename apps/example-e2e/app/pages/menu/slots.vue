@@ -9,7 +9,6 @@
  * Plus the `empty` slot for the right-pane placeholder.
  */
 import type { AnyFieldDescriptor } from "@mapomodule/form/types";
-import type { MenuTreeNode } from "@mapomodule/uikit/types";
 
 definePageMeta({
   layout: "mapo-default",
@@ -89,7 +88,7 @@ const coreFields: AnyFieldDescriptor[] = [
             color="info"
             variant="subtle"
             class="mb-4"
-            :title="`Nodo: ${(model as MenuTreeNode).title || 'senza titolo'}`"
+            :title="`Nodo: ${model.title || 'senza titolo'}`"
             description="Contenuto iniettato con lo slot #editor-form-top."
           />
         </template>
@@ -124,14 +123,14 @@ const coreFields: AnyFieldDescriptor[] = [
             />
             <UFormField label="Titolo" size="sm">
               <UInput
-                v-model="(model as MenuTreeNode).title"
+                v-model="model.title"
                 :disabled="readonly"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="URL statico" size="sm">
               <UInput
-                v-model="(model as MenuTreeNode).link.static as string"
+                v-model="model.link.static"
                 :disabled="readonly"
                 placeholder="/chi-siamo"
                 class="w-full"
