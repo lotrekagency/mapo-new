@@ -165,7 +165,7 @@ Emits: { 'update:modelValue': value }
 
 ### MapoDateField
 
-Date-only picker. Serializes as `YYYY-MM-DD`.
+Date-only picker. Serializes as `YYYY-MM-DD`. Its button writes the date the way the active language does: `04/12/2026` in Italian, `12/04/2026` in English.
 
 | Prop         | Type             | Description                |
 | ------------ | ---------------- | -------------------------- |
@@ -183,7 +183,7 @@ Time-only input (`UInputTime`): hours and minutes on a 24-hour clock, stored as 
 
 ### MapoDateTimeField
 
-Combined date + time picker with optional timezone handling (`naive` / `UTC`): a calendar with a time input below it (`UInputTime`, hours and minutes on a 24-hour clock, like the label of the trigger). Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. Seconds are not shown, so an edit drops them.
+Combined date + time picker with optional timezone handling (`naive` / `UTC`): a calendar with a time input below it (`UInputTime`, hours and minutes on a 24-hour clock, like the label of the trigger). The trigger writes the date the way the active language does, then the time: `04/12/2026 14:30` in Italian, `12/04/2026 14:30` in English. Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. Seconds are not shown, so an edit drops them.
 
 | Prop         | Type             | Description                                             |
 | ------------ | ---------------- | ------------------------------------------------------- |

@@ -54,6 +54,8 @@ Both are merged into the component `v-bind` (after registry defaults; `passthrou
 
 `date` opens a calendar, `time` is a time input with hours and minutes only, on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours), and `datetime` opens a calendar with the same time input below it, always on 24 hours. The model value is always an ISO string.
 
+The button of `date` and `datetime` writes the date the way the active language does — `04/12/2026` in Italian, `12/04/2026` in English — and `datetime` adds the time on 24 hours. The calendar's month and weekday names come from Nuxt UI's locale ([Nuxt UI components](/modules/i18n#nuxt-ui-components)).
+
 `datetime` accepts `attrs.tz`:
 
 - `'naive'` (default) — the input represents a wall-clock time without timezone. The backend persists the string verbatim. Round-trip safe.

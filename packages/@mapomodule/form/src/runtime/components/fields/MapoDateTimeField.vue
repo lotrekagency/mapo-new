@@ -9,11 +9,13 @@ import {
 } from "@internationalized/date";
 import { useI18n } from "vue-i18n";
 import type { DateDescriptor } from "../../types/index.js";
+import { formatDateLabel } from "../../utils/dates.js";
 
 /**
  * Datetime field: a calendar with a time input below it (`UInputTime`, hours
  * and minutes on a 24-hour clock), with configurable naive/UTC serialisation
- * semantics.
+ * semantics. Its button writes the date the way the active language does,
+ * then the time on 24 hours (`04/12/2026 14:30` in Italian).
  */
 const props = defineProps<{
   modelValue: unknown;
@@ -25,7 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const open = ref(false);
 
 // Timezone strategy configurable through `descriptor.attrs.tz`:
@@ -76,13 +78,13 @@ function emitFromCalendar(v: CalendarDateTime) {
   emit("update:modelValue", v.toString());
 }
 
-// Displayed label in the trigger button
+// The trigger's label: the date the way the active language writes it, then
+// the time on 24 hours, like the time input.
 const displayLabel = computed(() => {
   const v = calendarValue.value;
   if (!v) return t("mapo.dateField.selectDateTime");
-  const date = `${String(v.day).padStart(2, "0")}/${String(v.month).padStart(2, "0")}/${v.year}`;
   const time = `${String(v.hour).padStart(2, "0")}:${String(v.minute).padStart(2, "0")}`;
-  return `${date} ${time}`;
+  return `${formatDateLabel(v, locale.value)} ${time}`;
 });
 
 // The time input shows the hours and minutes of the stored value.

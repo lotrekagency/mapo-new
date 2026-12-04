@@ -15,13 +15,18 @@ import type { DateDescriptor } from "../runtime/types/index.js";
 // or of the date is merged into the stored value. The Nuxt UI components are
 // stand-ins; the popover renders its trigger and its content at once.
 
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+// The active language, read by the field when it renders: set it before mount.
+const i18n = vi.hoisted(() => ({ locale: { value: "en" } }));
+vi.mock("vue-i18n", () => ({
+  useI18n: () => ({ t: (key: string) => key, locale: i18n.locale }),
+}));
 
 interface HeadlessNode {
   type: string;
   parent: HeadlessNode | null;
   children: HeadlessNode[];
   props: Record<string, unknown>;
+  text?: string;
 }
 
 const headlessNode = (type: string): HeadlessNode => ({
@@ -31,13 +36,20 @@ const headlessNode = (type: string): HeadlessNode => ({
   props: {},
 });
 
+const textNode = (text: string): HeadlessNode => ({
+  ...headlessNode("#text"),
+  text,
+});
+
 const { createApp } = createRenderer<HeadlessNode, HeadlessNode>({
   createElement: (type) => headlessNode(type),
-  createText: () => headlessNode("#text"),
+  createText: (text) => textNode(text),
   createComment: () => headlessNode("#comment"),
-  setText: () => {},
-  setElementText: (node) => {
-    node.children = [];
+  setText: (node, text) => {
+    node.text = text;
+  },
+  setElementText: (node, text) => {
+    node.children = text ? [{ ...textNode(text), parent: node }] : [];
   },
   patchProp(node, key, _previous, next) {
     node.props[key] = next;
@@ -120,6 +132,10 @@ function mount(modelValue: unknown, attrs: DateDescriptor["attrs"] = {}) {
 }
 
 const find = (type: string) => all(root).find((node) => node.type === type);
+const textOf = (node: HeadlessNode): string =>
+  node.text ?? node.children.map(textOf).join("");
+// The trigger is the first button: the popover renders it before its content.
+const triggerLabel = () => textOf(find("button")!).trim();
 const timeInput = () => find("input-time");
 const timeShown = () => timeInput()!.props.value as Time | undefined;
 
@@ -134,9 +150,29 @@ function changeDate(value: unknown) {
 afterEach(() => {
   app?.unmount();
   app = undefined;
+  i18n.locale.value = "en";
 });
 
 describe("MapoDateTimeField", () => {
+  it("writes the date in the trigger the Italian way, the time on 24 hours", () => {
+    i18n.locale.value = "it";
+    mount("2026-12-04T14:30:00");
+
+    expect(triggerLabel()).toBe("04/12/2026 14:30");
+  });
+
+  it("writes the date in the trigger the English way", () => {
+    mount("2026-12-04T14:30:00");
+
+    expect(triggerLabel()).toBe("12/04/2026 14:30");
+  });
+
+  it("shows the placeholder in the trigger when there is no value", () => {
+    mount(null);
+
+    expect(triggerLabel()).toBe("mapo.dateField.selectDateTime");
+  });
+
   it("edits the time with a time input on 24 hours, not with number inputs", () => {
     mount("2026-12-04T14:30:00");
 
