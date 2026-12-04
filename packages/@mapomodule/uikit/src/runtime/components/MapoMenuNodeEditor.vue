@@ -3,7 +3,11 @@ import { ref, computed, watch, resolveComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCrud } from "@mapomodule/core/runtime/api/crud";
 import type { AnyFieldDescriptor } from "@mapomodule/form/types";
-import { findMenuNode, type MenuTreeNode } from "../types/menu.js";
+import {
+  findMenuNode,
+  type MenuNodeEditorSlotProps,
+  type MenuTreeNode,
+} from "../types/menu.js";
 
 /**
  * Right pane of `MapoMenuManager`: edits the selected node with a `MapoForm`.
@@ -46,19 +50,12 @@ const emit = defineEmits<{
 
 defineSlots<{
   /** Content above the form. Receives the slot bindings. */
-  "form-top"(props: SlotBindings): unknown;
+  "form-top"(props: MenuNodeEditorSlotProps): unknown;
   /** Replaces the whole form. Receives the slot bindings. */
-  form(props: SlotBindings): unknown;
+  form(props: MenuNodeEditorSlotProps): unknown;
   /** Content below the form. Receives the slot bindings. */
-  "form-bottom"(props: SlotBindings): unknown;
+  "form-bottom"(props: MenuNodeEditorSlotProps): unknown;
 }>();
-
-interface SlotBindings {
-  model: MenuTreeNode;
-  fields: AnyFieldDescriptor[];
-  errors: Record<string, string[]>;
-  readonly: boolean;
-}
 
 const { t } = useI18n();
 
@@ -209,7 +206,7 @@ const errors = computed<Record<string, string[]>>(() => {
   return flat;
 });
 
-const slotBindings = computed<SlotBindings>(() => ({
+const slotBindings = computed<MenuNodeEditorSlotProps>(() => ({
   model: props.modelValue,
   fields: fields.value,
   errors: errors.value,
