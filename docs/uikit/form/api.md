@@ -183,7 +183,7 @@ Time-only input (`UInputTime`): hours and minutes on a 24-hour clock, stored as 
 
 ### MapoDateTimeField
 
-Combined date + time picker with optional timezone handling (`naive` / `UTC`).
+Combined date + time picker with optional timezone handling (`naive` / `UTC`): a calendar with a time input below it (`UInputTime`, hours and minutes on a 24-hour clock, like the label of the trigger). Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. Seconds are not shown, so an edit drops them.
 
 | Prop         | Type             | Description                                             |
 | ------------ | ---------------- | ------------------------------------------------------- |

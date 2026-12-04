@@ -256,7 +256,8 @@ export interface FksDescriptor<
  * Descriptor for date (`type: 'date'`, stored as `YYYY-MM-DD`), time
  * (`type: 'time'`, stored as `HH:MM`) and datetime (`type: 'datetime'`, stored
  * as an ISO 8601 datetime) fields. `time` shows hours and minutes on a 24-hour
- * clock; `passthrough: { hourCycle: 12 }` shows 12 hours.
+ * clock; `passthrough: { hourCycle: 12 }` shows 12 hours. `datetime` opens a
+ * calendar with the same time input below it, always on 24 hours.
  */
 export interface DateDescriptor<
   T = Record<string, unknown>,
