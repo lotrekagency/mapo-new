@@ -275,6 +275,18 @@ export function parseMimeFilter(query: Record<string, unknown>): string | null {
 }
 
 /**
+ * The page size a list request asks for: `page_size` (Mapo's default adapter)
+ * or `items` (Camomilla's), when it is a positive number.
+ */
+export function parsePageSize(
+  query: Record<string, unknown>,
+): number | undefined {
+  const size = Number(query.page_size ?? query.items);
+  const isPageSize = Number.isInteger(size) && size > 0;
+  return isPageSize ? size : undefined;
+}
+
+/**
  * Build the explorer payload for a given folder (or root when `folder` is null).
  * Returns the canonical `{ media, folders, parent_folder }` shape.
  */

@@ -102,6 +102,16 @@ export interface MapoMediaOptions {
    * `delete_<model>`) in the editor. Default `"media"`.
    */
   permissionsModel?: string;
+  /**
+   * Media per page in the library, in the media page and in the picker dialog,
+   * until the user picks another size. Default 20.
+   */
+  pageSize?: number;
+  /**
+   * Page sizes the library offers, next to its pagination. `pageSize` is
+   * added when missing. Default `[20, 50, 100]`.
+   */
+  pageSizeOptions?: number[];
 }
 
 const MAPO_MEDIA_DEFAULTS = {
@@ -113,6 +123,8 @@ const MAPO_MEDIA_DEFAULTS = {
   maxVideoSize: 100,
   maxDefaultSize: 10,
   permissionsModel: "media",
+  pageSize: 20,
+  pageSizeOptions: [20, 50, 100],
 } satisfies Required<MapoMediaOptions>;
 
 export default defineNuxtModule<MapoUikitOptions>({
@@ -208,6 +220,9 @@ export default defineNuxtModule<MapoUikitOptions>({
         media.maxDefaultSize ?? MAPO_MEDIA_DEFAULTS.maxDefaultSize,
       permissionsModel:
         media.permissionsModel ?? MAPO_MEDIA_DEFAULTS.permissionsModel,
+      pageSize: media.pageSize ?? MAPO_MEDIA_DEFAULTS.pageSize,
+      pageSizeOptions:
+        media.pageSizeOptions ?? MAPO_MEDIA_DEFAULTS.pageSizeOptions,
     };
 
     const components = [

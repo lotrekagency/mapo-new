@@ -115,6 +115,7 @@ watch(
             :languages="languages"
             :default-lang="defaultLang"
             :initial-selection="selected"
+            :sync-url="false"
           />
         </div>
 

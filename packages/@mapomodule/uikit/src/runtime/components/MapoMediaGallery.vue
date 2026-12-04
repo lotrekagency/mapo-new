@@ -49,6 +49,19 @@ const isPickerMode = computed(
   () => store.selectMode === "single" || store.selectMode === "multi",
 );
 
+// The page size select sits next to the pagination, as in MapoList (whose
+// label it shares), and stays while there are media even when they fit in
+// one page.
+const pageSizeItems = computed(() =>
+  store.pageSizeOptions.map((size) => ({
+    label: t("mapo.listTable.perPage", { n: size }),
+    value: size,
+  })),
+);
+const hasManyPages = computed(() => store.pages > 1);
+const hasMedia = computed(() => store.medias.length > 0);
+const showsPaging = computed(() => hasMedia.value || hasManyPages.value);
+
 const multiSelection = computed<MediaItem[]>(() =>
   store.selectMode === "multi" && Array.isArray(store.selection)
     ? store.selection
@@ -327,15 +340,29 @@ function isDragged(media: MediaItem): boolean {
           </div>
         </div>
 
-        <!-- Pagination -->
-        <div v-if="store.pages > 1" class="flex justify-center pt-2">
-          <!-- The backend paginator only exposes page/pages (no item count), so the
-           page count is mapped 1:1 with items-per-page=1. -->
-          <UPagination
-            :page="store.page"
-            :total="store.pages"
-            :items-per-page="1"
-            @update:page="store.getRoot({ page: $event })"
+        <!-- Pagination and page size -->
+        <div
+          v-if="showsPaging"
+          class="flex flex-wrap items-center justify-end gap-3 pt-2"
+        >
+          <div class="flex flex-1 justify-center">
+            <!-- The backend paginator only exposes page/pages (no item count), so the
+             page count is mapped 1:1 with items-per-page=1. -->
+            <UPagination
+              v-if="hasManyPages"
+              :page="store.page"
+              :total="store.pages"
+              :items-per-page="1"
+              @update:page="store.getRoot({ page: $event })"
+            />
+          </div>
+          <USelect
+            :model-value="store.pageSize"
+            :items="pageSizeItems"
+            :aria-label="t('mapo.mediaGallery.pageSize')"
+            size="xs"
+            class="w-28"
+            @update:model-value="store.setPageSize(Number($event))"
           />
         </div>
       </div>

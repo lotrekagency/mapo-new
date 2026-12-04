@@ -119,7 +119,7 @@ File upload, gallery browsing, folder management, and a picker dialog. Full port
 
 | Feature                                               | Status | Notes                                                                                                               |
 | ----------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
-| `useMediaStore`                                       | ✅     | Pinia store: gallery items, folders, breadcrumb, pagination, selection, bulk edit, MIME lock                        |
+| `useMediaStore`                                       | ✅     | Pinia store: gallery items, folders, breadcrumb, pagination and page size, selection, bulk edit, MIME lock          |
 | `MapoMediaManager` / `MapoMediaManagerDialog`         | ✅     | Orchestrator shell + `UModal` picker (single/multi), pre-seedable selection                                         |
 | Gallery (`MapoMediaGallery`)                          | ✅     | CSS-grid, picker selection, bulk select-all/delete, pagination, Upload here + file drop, cards dragged to the tree  |
 | Folders (`MapoMediaFolders` / `MapoMediaBreadcrumbs`) | ✅     | Folder tree loaded branch by branch, MIME filters, inline create/rename/delete, move and drag and drop, breadcrumbs |

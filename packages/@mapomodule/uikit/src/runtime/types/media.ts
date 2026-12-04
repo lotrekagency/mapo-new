@@ -74,6 +74,11 @@ export interface MediaEndpoints {
  */
 export interface MediaListParamsContext {
   page?: number;
+  /**
+   * Media per page, as the user picked it in the gallery. The default adapter
+   * sends it as `page_size` (DRF); Camomilla's adapter as `items`.
+   */
+  pageSize?: number;
   search?: string;
   mime?: string | null;
   all?: boolean;
