@@ -1,21 +1,21 @@
 # All field types
 
-Every field has a `type` that decides which component is rendered. Simple types use Nuxt UI components directly (zero wrapper); complex types use dedicated Mapo components.
+Every field has a `type` that decides which component is rendered. Simple types render a Nuxt UI component through a thin wrapper; complex types use dedicated Mapo components.
 
 ## Simple types (Nuxt UI direct mapping)
 
-| `type`     | NUI component          | Notes                                          |
-| ---------- | ---------------------- | ---------------------------------------------- |
-| `text`     | `UInput`               | attrs: `placeholder`, `maxLength`, `minLength` |
-| `textarea` | `UTextarea`            | attrs: same as `text`, plus `rows`             |
-| `email`    | `UInput type="email"`  | attrs: same as `text`                          |
-| `url`      | `UInput type="url"`    | attrs: same as `text`                          |
-| `number`   | `UInput type="number"` | attrs: `min`, `max`, `step`, `placeholder`     |
-| `boolean`  | `UCheckbox`            |                                                |
-| `switch`   | `USwitch`              |                                                |
-| `slider`   | `USlider`              | attrs: `min`, `max`, `step`                    |
-| `file`     | `UInput type="file"`   | attrs: `accept`, `maxSize`                     |
-| `select`   | `USelectMenu`          | requires `attrs` with `items` or `options`     |
+| `type`     | NUI component                           | Notes                                                                  |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------------- |
+| `text`     | `UInput`                                | attrs: `placeholder`, `maxLength`, `minLength`                         |
+| `textarea` | `UTextarea`                             | attrs: same as `text`, plus `rows`                                     |
+| `email`    | `UInput type="email"`                   | attrs: same as `text`                                                  |
+| `url`      | `UInput type="url"`                     | attrs: same as `text`                                                  |
+| `number`   | `UInput type="number"`                  | attrs: `min`, `max`, `step`, `placeholder`                             |
+| `boolean`  | `UCheckbox`                             |                                                                        |
+| `switch`   | `USwitch`                               |                                                                        |
+| `slider`   | `USlider`                               | attrs: `min`, `max`, `step`                                            |
+| `file`     | `UInput type="file"` in `MapoFileField` | attrs: `accept`; shows the current file, with a button that removes it |
+| `select`   | `USelectMenu`                           | requires `attrs` with `items` or `options`                             |
 
 An emptied `number` field is stored as `null`, not as the empty string the input emits, so clearing a nullable numeric field saves on a DRF backend.
 

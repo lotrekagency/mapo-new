@@ -302,12 +302,21 @@ export interface ColorDescriptor<
   type: `${KnownFieldType.Color}`;
 }
 
-/** Descriptor for a file upload field. */
+/**
+ * Descriptor for a file field: the current file (its name, and a thumbnail for
+ * an image) with a button that removes it, and a file input. The value is the
+ * `File` picked, the URL the backend sent, or `null`.
+ */
 export interface FileDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.File}`;
-  attrs?: { accept?: string; maxSize?: number };
+  attrs?: {
+    /** File types the picker offers, forwarded to the `<input>` (e.g. `'image/*'`). */
+    accept?: string;
+    /** Accepted for compatibility, but the field does not read it: the size is neither checked nor shown. */
+    maxSize?: number;
+  };
 }
 
 /**

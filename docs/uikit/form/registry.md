@@ -187,24 +187,30 @@ If a `type` is not in the registry and the descriptor has no `is`, `MapoUnknownF
 
 A `class: 'w-full'` default is applied to **every** field via `attrs.All`.
 
-| Type                                   | mapping                           | attrs (per-type)                                          | accessor                               |
-| -------------------------------------- | --------------------------------- | --------------------------------------------------------- | -------------------------------------- |
-| `text`                                 | `NuiInput` (`<UInput>`)           | —                                                         | —                                      |
-| `textarea`                             | `NuiTextarea` (`<UTextarea>`)     | —                                                         | —                                      |
-| `number`                               | `NuiInput`                        | `{ type: 'number' }`                                      | stores an emptied input as `null`      |
-| `boolean`                              | `NuiCheckbox` (`<UCheckbox>`)     | —                                                         | —                                      |
-| `switch`                               | `NuiSwitch` (`<USwitch>`)         | —                                                         | —                                      |
-| `slider`                               | `NuiSlider` (`<USlider>`)         | —                                                         | —                                      |
-| `color`                                | `MapoColorField`                  | —                                                         | —                                      |
-| `file`                                 | `NuiInput`                        | `{ type: 'file' }`                                        | —                                      |
-| `select`                               | `NuiSelectMenu` (`<USelectMenu>`) | `{ valueKey: 'value' }`                                   | —                                      |
-| `date`                                 | `MapoDateField`                   | —                                                         | —                                      |
-| `time`                                 | `MapoTimeField`                   | —                                                         | —                                      |
-| `datetime`                             | `MapoDateTimeField`               | —                                                         | —                                      |
-| `fks`                                  | `MapoFksField`                    | `{ itemValue: 'id', returnObject: true }`                 | —                                      |
-| `m2m`                                  | `MapoFksField`                    | `{ itemValue: 'id', returnObject: true, multiple: true }` | —                                      |
-| `editor`                               | `MapoWygEditor`                   | —                                                         | —                                      |
-| `seo`                                  | `MapoSeoPreview`                  | —                                                         | normalises `url` ↔ `permalink` aliases |
-| `map`                                  | `MapoMapField` (SSR-safe)         | —                                                         | —                                      |
-| `repeater`                             | `MapoRepeater`                    | —                                                         | —                                      |
-| `media`, `media-m2m`, `enhanced-media` | _(unregistered)_                  | _Phase 6 — Media Manager_                                 | —                                      |
+| Type             | mapping                           | attrs (per-type)                                          | accessor                               |
+| ---------------- | --------------------------------- | --------------------------------------------------------- | -------------------------------------- |
+| `text`           | `NuiInput` (`<UInput>`)           | —                                                         | —                                      |
+| `textarea`       | `NuiTextarea` (`<UTextarea>`)     | —                                                         | —                                      |
+| `email`          | `NuiInput`                        | `{ type: 'email' }`                                       | —                                      |
+| `url`            | `NuiInput`                        | `{ type: 'url' }`                                         | —                                      |
+| `number`         | `NuiInput`                        | `{ type: 'number' }`                                      | stores an emptied input as `null`      |
+| `boolean`        | `NuiCheckbox` (`<UCheckbox>`)     | —                                                         | —                                      |
+| `switch`         | `NuiSwitch` (`<USwitch>`)         | —                                                         | —                                      |
+| `slider`         | `NuiSlider` (`<USlider>`)         | —                                                         | —                                      |
+| `color`          | `MapoColorField`                  | —                                                         | —                                      |
+| `file`           | `MapoFileField`                   | —                                                         | —                                      |
+| `select`         | `NuiSelectMenu` (`<USelectMenu>`) | `{ labelKey: 'text', valueKey: 'value' }`                 | —                                      |
+| `date`           | `MapoDateField`                   | —                                                         | —                                      |
+| `time`           | `MapoTimeField`                   | —                                                         | —                                      |
+| `datetime`       | `MapoDateTimeField`               | —                                                         | —                                      |
+| `fks`            | `MapoFksField`                    | `{ itemValue: 'id', returnObject: true }`                 | —                                      |
+| `m2m`            | `MapoFksField`                    | `{ itemValue: 'id', returnObject: true, multiple: true }` | —                                      |
+| `editor`         | `MapoWygEditor`                   | —                                                         | —                                      |
+| `seo`            | `MapoSeoPreview`                  | —                                                         | normalises `url` ↔ `permalink` aliases |
+| `map`            | `MapoMapField` (SSR-safe)         | —                                                         | —                                      |
+| `repeater`       | `MapoRepeater`                    | —                                                         | —                                      |
+| `media`          | `MapoMediaField`                  | —                                                         | —                                      |
+| `media-m2m`      | `MapoMediaM2mField`               | —                                                         | —                                      |
+| `enhanced-media` | `MapoEnhancedMediaField`          | —                                                         | —                                      |
+
+The three media types open the Media Manager of `@mapomodule/uikit`; without that package they render a notice instead of the picker.

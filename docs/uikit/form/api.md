@@ -240,10 +240,10 @@ File upload field with current-file preview, remove button, and optional image t
 
 #### `descriptor.attrs`
 
-| Key       | Type     | Default | Description                                                           |
-| --------- | -------- | ------- | --------------------------------------------------------------------- |
-| `accept`  | `string` | —       | MIME type filter forwarded to the `<input>` (e.g. `'image/*'`).       |
-| `maxSize` | `number` | —       | Maximum file size in bytes (UI hint only — not enforced client-side). |
+| Key       | Type     | Default | Description                                                                                  |
+| --------- | -------- | ------- | -------------------------------------------------------------------------------------------- |
+| `accept`  | `string` | —       | MIME type filter forwarded to the `<input>` (e.g. `'image/*'`).                              |
+| `maxSize` | `number` | —       | Accepted by the type, but the field does not read it: the size is neither checked nor shown. |
 
 When `modelValue` is a URL string ending in an image extension (`.jpg`, `.png`, `.webp`, etc.) a thumbnail is shown alongside the filename.
 
