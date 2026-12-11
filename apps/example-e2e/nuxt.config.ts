@@ -103,6 +103,10 @@ export default defineNuxtConfig({
       // true } })`): the mock searches its fixtures, so it costs nothing and
       // finds this app's own pages; a cloud provider would search the web.
       search: "pages",
+      // Write, the second tab of Magic Fill, off unless the app turns it on:
+      // on every detail page here, where the mock writes the lines
+      // "Label: value" of the request (/ai/magic-fill-write).
+      write: true,
       // Magic Fill uploads a source's media into "Website images" of the mock
       // library (server/api/media/_store.ts) at first; the operator picks
       // another folder for a session.

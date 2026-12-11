@@ -348,7 +348,7 @@ function warnings(
   const wantsWrite = answers.wants?.includes("generate-content") === true;
   if (wantsWrite && answers.dataMayLeave === false) {
     found.push(
-      "Write sends the record's values and the request to the provider, and the model may add what it knows: with data that must stay home, keep personal data out with the `mapo-ai:source` hook, or turn it off with `mapo.ai.write: false`.",
+      "Write sends the record's values and the request to the provider, and the model may add what it knows: with data that must stay home, keep personal data out with the `mapo-ai:source` hook, or leave `mapo.ai.write` off.",
     );
   }
   if (wantsSearch && answers.dataMayLeave === false) {
@@ -441,6 +441,11 @@ function configBlock(answers: AiSetupAnswers): string {
   if (answers.wants?.includes("web-search")) {
     lines.push(
       '      search: true, // Find in Magic Fill, each search billed; "pages" offers it only where definePageMeta({ magicFill: { search: true } })',
+    );
+  }
+  if (answers.wants?.includes("generate-content")) {
+    lines.push(
+      "      write: true, // Write in Magic Fill: the texts the operator asks for, each fact with its source, waiting for the operator",
     );
   }
   if (answers.magicFill === "own-panel") {
@@ -582,7 +587,7 @@ function formsSection(answers: AiSetupAnswers): string {
   }
   if (answers.wants?.includes("generate-content")) {
     lines.push(
-      "- **Write**: the second tab of Magic Fill's panel, on by default: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, every fact with its source; it searches the web as it writes where Find is offered. Every text waits for the operator. `ai: { write: false }` keeps a field from it; `mapo.ai.write: false`, the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
+      "- **Write**: the second tab of Magic Fill's panel, on with `write: true` in `mapo.ai`: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, every fact with its source; it searches the web as it writes where Find is offered. Every text waits for the operator. `ai: { write: false }` keeps a field from it; the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
     );
   }
   if (answers.wants?.includes("media")) {

@@ -166,12 +166,16 @@ describe("mapo_ai_setup: the plan", () => {
     );
     expect(output).toContain("- **Write**:");
     expect(output).toContain("`ai: { write: false }`");
-    expect(output).not.toContain("turn it off with `mapo.ai.write: false`");
+    // Write is off by default: the plan turns it on in the config.
+    expect(output).toContain("write: true, // Write in Magic Fill");
+    expect(output).not.toContain("leave `mapo.ai.write` off");
 
     const home = run({ wants: ["generate-content"], dataMayLeave: false });
-    expect(home).toContain("turn it off with `mapo.ai.write: false`");
-    // Without the need, no line about it.
-    expect(run({ wants: ["fill-record"] })).not.toContain("- **Write**:");
+    expect(home).toContain("leave `mapo.ai.write` off");
+    // Without the need, no line about it, and Write stays off.
+    const without = run({ wants: ["fill-record"] });
+    expect(without).not.toContain("- **Write**:");
+    expect(without).not.toContain("write: true");
   });
 
   it("names the environment's variables, never with a value", () => {

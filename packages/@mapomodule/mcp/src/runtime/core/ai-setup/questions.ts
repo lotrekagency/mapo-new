@@ -58,7 +58,7 @@ export const AI_QUESTIONS: AiQuestion[] = [
       {
         label: "Write the texts of a record",
         detail:
-          "A description, an excerpt, SEO texts, from the operator's request and the record: Write, in Magic Fill's panel, on by default. Every fact says its source; every text waits for the operator.",
+          "A description, an excerpt, SEO texts, from the operator's request and the record: Write, in Magic Fill's panel, which the app turns on. Every fact says its source; every text waits for the operator.",
         pass: 'wants: ["generate-content"]',
       },
       {

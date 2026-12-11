@@ -157,7 +157,7 @@ const fields: FieldDescriptor<Article>[] = [
 | A page         | `definePageMeta({ magicFill: false })`                                 |
 | A `MapoDetail` | The `extensions` prop, listing the keys it shows: not Magic Fill's two |
 
-Write is on wherever Magic Fill is: `write: false` in `mapo.ai` turns it off in the whole app, `definePageMeta({ magicFill: { write: false } })` on a page, and the AI's admins can turn it off for everyone from the AI settings. An app that takes no instructions from the operator (`limits.maxInstructionsChars: 0`) has no Write either.
+Write is off unless the app turns it on: `write: true` in `mapo.ai` offers it on every Magic Fill, and a page leaves it out with `definePageMeta({ magicFill: { write: false } })`. The AI's admins can turn it off for everyone from the AI settings, never on. An app that takes no instructions from the operator (`limits.maxInstructionsChars: 0`) has no Write either.
 
 Find is off unless the app turns it on: `search: true` in `mapo.ai` offers it in every panel, and a page leaves it out with `definePageMeta({ magicFill: { search: false } })`; `search: "pages"` offers it only on the pages that ask for it, with `definePageMeta({ magicFill: { search: true } })`: the meta says where the panel offers Find, and is no gate, since the gateway answers a search from any page. The AI's admins can turn it off for everyone from the AI settings, and links off turn it off too.
 

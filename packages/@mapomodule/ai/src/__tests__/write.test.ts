@@ -403,12 +403,14 @@ describe("the prompt of write", () => {
 });
 
 describe("the option of write", () => {
-  it("is on by default, off with false, and off with what it cannot read", () => {
+  it("is off by default, on with true, and off with what it cannot read", () => {
     const warnings: string[] = [];
     const read = (write: unknown) =>
       readRunOptions({ write }, (message) => warnings.push(message)).write;
 
-    expect(read(undefined)).toBe(true);
+    expect(read(undefined)).toBe(false);
+    expect(read(true)).toBe(true);
+    expect(read("true")).toBe(true);
     expect(read("false")).toBe(false);
     expect(read(false)).toBe(false);
     expect(read("yes")).toBe(false);

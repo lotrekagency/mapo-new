@@ -177,6 +177,7 @@ beforeEach(() => {
       admin: {},
       providers: { mock: { timeout: 5 } },
       search: true,
+      write: true,
       web: { deny: ["kept-out.example"] },
     },
   };

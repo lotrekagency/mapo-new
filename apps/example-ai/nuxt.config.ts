@@ -141,6 +141,10 @@ export default defineNuxtConfig({
       // (the prices above say 10 dollars a thousand); an admin turns it off
       // for everyone in "How the AI works".
       search: true,
+      // Write, the second tab of Magic Fill (the tour's stop 14), off unless
+      // the app turns it on: each call costs as an Extract does, and an
+      // admin turns it off for everyone in "How the AI works".
+      write: true,
       // The backend's users and groups, which the settings page searches
       // when an admin assigns a key (server/api/users, server/api/groups).
       settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" },

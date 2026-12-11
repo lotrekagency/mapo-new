@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Tests: Write, the second tab of Magic Fill's panel (task `write` of the
 // gateway), on the article with the mock. Write is on wherever Magic Fill
-// is (`mapo.ai.write`, true by default): the operator says what to write,
+// is (`mapo.ai.write: true` in nuxt.config.ts): the operator says what to write,
 // ticks the fields and sends the record's values as material. The slug
 // says `ai: { write: false }`, so Write never lists it, while Extract may
 // still fill it. The request below names the fixture "article-write"

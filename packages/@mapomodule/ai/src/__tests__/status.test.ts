@@ -240,7 +240,6 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
-      write: true,
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
@@ -292,7 +291,7 @@ describe("GET /_mapo/ai/status", () => {
     ).toBeUndefined();
   });
 
-  it("says that run writes texts unless the app turns it off or takes no instructions", async () => {
+  it("says that run writes texts only where the app turns it on and takes instructions", async () => {
     const write = async (mapoAi: Record<string, unknown>) => {
       runtime.config.mapoAi = { admin: {}, secret: SECRET, ...mapoAi };
       const body = await (
@@ -303,10 +302,11 @@ describe("GET /_mapo/ai/status", () => {
       return body.write;
     };
 
-    expect(await write({})).toBe(true);
+    expect(await write({})).toBeUndefined();
+    expect(await write({ write: true })).toBe(true);
     expect(await write({ write: false })).toBeUndefined();
     expect(
-      await write({ limits: { maxInstructionsChars: 0 } }),
+      await write({ write: true, limits: { maxInstructionsChars: 0 } }),
     ).toBeUndefined();
   });
 
@@ -343,7 +343,6 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
-      write: true,
     });
   });
 
@@ -403,7 +402,6 @@ describe("GET /_mapo/ai/status", () => {
       media: true,
       mediaFiles: true,
       mediaFolder: null,
-      write: true,
     });
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });

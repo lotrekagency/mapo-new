@@ -475,12 +475,13 @@ export interface MapoAiOptions {
    * Writing a record's texts (`run` with `task: "write"`, Write in Magic
    * Fill): the model writes the texts the operator asks for, from the
    * operator's request, the record's values and the source, each fact it
-   * states with its source; nothing goes into the form by itself. On by
-   * default; `false` turns it off. The AI's admins may turn it off for
-   * everyone. It is off when the app takes no instructions
+   * states with its source; nothing goes into the form by itself. Off by
+   * default; `true` turns it on. The AI's admins may turn it off for
+   * everyone, never on. It is off when the app takes no instructions
    * (`limits.maxInstructionsChars: 0`). `NUXT_MAPO_AI_WRITE` changes it at
    * runtime.
-   * @default true
+   * @default false
+   * @example true
    */
   write?: boolean;
   /**

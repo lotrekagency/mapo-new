@@ -49,7 +49,7 @@ const RUN_DEFAULTS = {
   prices: { currency: "USD", providers: {} },
   mediaFolder: null,
   search: false,
-  write: true,
+  write: false,
 };
 
 /** What the mocked `@nuxt/kit` collects from the module's setup. */

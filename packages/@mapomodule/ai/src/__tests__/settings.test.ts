@@ -541,18 +541,20 @@ describe("the admins' settings of how the AI works", () => {
   });
 
   it("lets the admins turn writing texts off and back to the app's, never on", () => {
+    // The app turns it on: the admins may turn it off, and back.
+    const writing = { ...app, write: true };
     const off = withSettingsInput(
       emptyAdminSettings(),
       readSettingsInput({ write: false, instructions: { write: " Warm. " } }),
-      app,
+      writing,
       { at, by },
     );
 
     expect(off.blocks).toEqual(["instructions", "write"]);
     expect(off.record.write).toBe(false);
     expect(off.record.instructions.write).toBe("Warm.");
-    expect(withAdminSettings(app, off.record).write).toBe(false);
-    expect(settingsAnswer(app, off.record, []).write).toEqual({
+    expect(withAdminSettings(writing, off.record).write).toBe(false);
+    expect(settingsAnswer(writing, off.record, []).write).toEqual({
       app: true,
       admin: false,
       value: false,
@@ -560,14 +562,14 @@ describe("the admins' settings of how the AI works", () => {
     const back = withSettingsInput(
       off.record,
       readSettingsInput({ write: true }),
-      app,
+      writing,
       { at, by },
     );
     expect(back.record).not.toHaveProperty("write");
-    expect(withAdminSettings(app, back.record).write).toBe(true);
-    // `true` never turns on what the app turns off.
-    const closed = { ...app, write: false };
-    expect(withAdminSettings(closed, back.record).write).toBe(false);
+    expect(withAdminSettings(writing, back.record).write).toBe(true);
+    // `true` never turns on what the app leaves off, as it does by default.
+    expect(app.write).toBe(false);
+    expect(withAdminSettings(app, back.record).write).toBe(false);
   });
 
   it("opens a record saved before writing texts existed, with no instructions for it", () => {

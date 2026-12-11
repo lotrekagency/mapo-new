@@ -201,8 +201,8 @@ export interface MapoAiRunOptions {
    */
   search: boolean | "pages";
   /**
-   * Whether `run` writes a record's texts (`write`, Write): `true`, the
-   * default; `false` turns it off. The admins may turn it off, never on.
+   * Whether `run` writes a record's texts (`write`, Write): `false`, the
+   * default; `true` turns it on. The admins may turn it off, never on.
    */
   write: boolean;
 }
@@ -325,12 +325,12 @@ export function readRunOptions(
 }
 
 /**
- * `mapo.ai.write`: `true`, the default, or `false`, the texts `"true"` and
+ * `mapo.ai.write`: `false`, the default, or `true`, the texts `"true"` and
  * `"false"` too, as the environment writes them (`NUXT_MAPO_AI_WRITE`).
- * Anything else turns it off: a value that cannot be read never spends.
+ * Anything else leaves it off: a value that cannot be read never spends.
  */
 function writeOf(value: unknown, warn: (message: string) => void): boolean {
-  if (value === undefined || value === null) return true;
+  if (value === undefined || value === null) return false;
   if (value === true || value === "true") return true;
   if (value === false || value === "false") return false;
   warn("mapo.ai.write is not true or false, so writing texts is off.");
