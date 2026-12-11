@@ -67,6 +67,12 @@ describe("resolveFieldAttrs", () => {
     expect(attrs.class).toBe("w-full");
   });
 
+  it("gives color no native type: its field keeps a text input for the hex", () => {
+    const d = { key: "accent", type: "color" } as FieldDescriptor;
+    const attrs = resolveFieldAttrs(d, defaultRegistry);
+    expect(attrs).toEqual({ class: "w-full" });
+  });
+
   it("descriptor.attrs wins over registry", () => {
     const d = {
       key: "n",

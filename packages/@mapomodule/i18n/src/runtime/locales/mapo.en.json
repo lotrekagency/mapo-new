@@ -108,6 +108,9 @@
       "selectDate": "Select date",
       "selectDateTime": "Select date and time"
     },
+    "colorField": {
+      "pick": "Pick a color"
+    },
     "fileField": {
       "removeFile": "Remove file"
     },
@@ -280,7 +283,8 @@
       "deleteTitle": "Delete selected media",
       "deleteSelectedLabel": "Delete selected",
       "deleteSelected": "You are going to delete {number} assets. Do you want to continue?",
-      "deleteSuccess": "{number} assets deleted!"
+      "deleteSuccess": "{number} assets deleted!",
+      "pageSize": "Media per page"
     },
     "mediaManager": {
       "root": "Media",

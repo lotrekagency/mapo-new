@@ -1,15 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import {
-  parseDateTime,
   CalendarDateTime,
+  Time,
   today,
   getLocalTimeZone,
+  toCalendarDate,
 } from "@internationalized/date";
+import type { CalendarDate } from "@internationalized/date";
 import { useI18n } from "vue-i18n";
 import type { DateDescriptor } from "../../types/index.js";
+import {
+  atGranularity,
+  formatDateLabel,
+  formatTime,
+  readDateTime,
+  readDateTimeBound,
+  timeBoundOn,
+  timeGranularity,
+  timeInputLocale,
+} from "../../utils/dates.js";
+import type { TimeUnits, TzMode } from "../../utils/dates.js";
 
-/** Datetime field with configurable naive/UTC serialisation semantics. */
+/**
+ * Datetime field: a calendar with a time input below it (`UInputTime`, on a
+ * 24-hour clock; `attrs.granularity` picks hours, minutes or seconds), with
+ * configurable naive/UTC serialisation semantics. Days before `attrs.min` or
+ * after `attrs.max` cannot be picked, and a bound with a time also bounds the
+ * time on its day. Its button writes the date the way the active language
+ * does, then the time on 24 hours (`04/12/2026 14:30` in Italian).
+ */
 const props = defineProps<{
   modelValue: unknown;
   descriptor: DateDescriptor;
@@ -20,7 +40,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const open = ref(false);
 
 // Timezone strategy configurable through `descriptor.attrs.tz`:
@@ -28,91 +48,131 @@ const open = ref(false);
 //     The backend preserves the string as-is. Round-trip safe.
 //   - `utc`: the input is interpreted/emitted as ISO with a `Z` suffix.
 //     Explicit local ↔ UTC conversion; the backend stores UTC.
-type TzMode = "naive" | "utc";
 const tzMode = computed<TzMode>(() => props.descriptor.attrs?.tz ?? "naive");
 
-// ISO string → CalendarDateTime
-const calendarValue = computed<CalendarDateTime | undefined>(() => {
-  const v = props.modelValue as string | null | undefined;
-  if (!v) return undefined;
-  try {
-    if (tzMode.value === "utc") {
-      // Interpret the input as UTC and convert it to local wall-time for the UI.
-      const d = new Date(v);
-      if (Number.isNaN(d.getTime())) return undefined;
-      return new CalendarDateTime(
-        d.getFullYear(),
-        d.getMonth() + 1,
-        d.getDate(),
-        d.getHours(),
-        d.getMinutes(),
-        d.getSeconds(),
-      );
-    }
-    // `naive`: strip any stray Z/offset suffix and parse as wall-time.
-    // split() always returns at least one element.
-    const clean = v
-      .replace(/Z$/, "")
-      .replace(/[+-]\d{2}:\d{2}$/, "")
-      .split(".")[0]!;
-    return parseDateTime(clean);
-  } catch {
-    return undefined;
-  }
+const granularity = computed(() =>
+  timeGranularity(props.descriptor.attrs?.granularity),
+);
+const timeLocale = computed(() => timeInputLocale(granularity.value));
+
+// ISO string → CalendarDateTime, local wall-time in `utc` mode.
+const calendarValue = computed(() =>
+  readDateTime(props.modelValue, tzMode.value),
+);
+
+// The calendar works on days. Handed a CalendarDateTime, its days would carry
+// the value's time, and the day of `max` would count as past in the afternoon.
+const calendarDay = computed(() => {
+  const value = calendarValue.value;
+  return value ? toCalendarDate(value) : undefined;
 });
+
+// `min` and `max` are read like the value: a day bounds the days, a datetime
+// bounds the time on its day as well.
+const minBound = computed(() =>
+  readDateTimeBound(props.descriptor.attrs?.min, tzMode.value),
+);
+const maxBound = computed(() =>
+  readDateTimeBound(props.descriptor.attrs?.max, tzMode.value),
+);
+const minTime = computed(() =>
+  timeBoundOn(calendarValue.value, minBound.value),
+);
+const maxTime = computed(() =>
+  timeBoundOn(calendarValue.value, maxBound.value),
+);
 
 function emitFromCalendar(v: CalendarDateTime) {
   if (tzMode.value === "utc") {
     // Local wall-time → UTC ISO instant.
-    const d = new Date(v.year, v.month - 1, v.day, v.hour, v.minute, 0, 0);
+    const d = new Date(
+      v.year,
+      v.month - 1,
+      v.day,
+      v.hour,
+      v.minute,
+      v.second,
+      0,
+    );
     emit("update:modelValue", d.toISOString());
     return;
   }
   emit("update:modelValue", v.toString());
 }
 
-// Displayed label in the trigger button
+// The trigger's label: the date the way the active language writes it, then
+// the time on 24 hours, like the time input.
 const displayLabel = computed(() => {
   const v = calendarValue.value;
   if (!v) return t("mapo.dateField.selectDateTime");
-  const date = `${String(v.day).padStart(2, "0")}/${String(v.month).padStart(2, "0")}/${v.year}`;
-  const time = `${String(v.hour).padStart(2, "0")}:${String(v.minute).padStart(2, "0")}`;
-  return `${date} ${time}`;
+  return `${formatDateLabel(v, locale.value)} ${formatTime(v, granularity.value)}`;
 });
 
-// Separate refs for the time picker
-const timeHour = computed(() => calendarValue.value?.hour ?? 0);
-const timeMinute = computed(() => calendarValue.value?.minute ?? 0);
+// The time input shows the time of the stored value, at its granularity.
+const timeValue = computed<Time | undefined>(() => {
+  const v = calendarValue.value;
+  if (!v) return undefined;
+  return new Time(v.hour, v.minute, v.second);
+});
+
+// A day at a time, with the units the time input does not show at zero.
+function atTime(
+  day: CalendarDate | CalendarDateTime,
+  time: TimeUnits,
+): CalendarDateTime {
+  const units = atGranularity(time, granularity.value);
+  return new CalendarDateTime(
+    day.year,
+    day.month,
+    day.day,
+    units.hour,
+    units.minute,
+    units.second,
+  );
+}
 
 function onDateSelect(date: unknown) {
-  const d = date as CalendarDateTime | null;
+  const d = date as CalendarDate | null;
   if (!d) {
     emit("update:modelValue", null);
     return;
   }
   // Preserve existing time when changing date
-  const h = calendarValue.value?.hour ?? 0;
-  const m = calendarValue.value?.minute ?? 0;
-  const merged = new CalendarDateTime(d.year, d.month, d.day, h, m);
-  emitFromCalendar(merged);
+  const current = calendarValue.value;
+  emitFromCalendar(
+    atTime(d, {
+      hour: current?.hour ?? 0,
+      minute: current?.minute ?? 0,
+      second: current?.second ?? 0,
+    }),
+  );
 }
 
-function onTimeChange(part: "hour" | "minute", val: string) {
-  const n = Math.max(
-    0,
-    Math.min(part === "hour" ? 23 : 59, parseInt(val) || 0),
+// Where a time set before any date goes: today, at midnight.
+function todayAtMidnight(): CalendarDateTime {
+  const t = today(getLocalTimeZone());
+  return new CalendarDateTime(t.year, t.month, t.day, 0, 0);
+}
+
+// The time input writes its model once the units it shows are all filled. An
+// emptied segment (`undefined`) leaves the stored value as it is until the
+// time is complete again; the clear button empties the whole field.
+function onTimeChange(value: unknown) {
+  const time = value as
+    | { hour?: unknown; minute?: unknown; second?: unknown }
+    | null
+    | undefined;
+  const hour = time?.hour;
+  const minute = time?.minute;
+  const second = time?.second;
+  const hasHour = typeof hour === "number";
+  const hasMinute = typeof minute === "number";
+  if (!hasHour || !hasMinute) return;
+  const hasSecond = typeof second === "number";
+  const base = calendarValue.value ?? todayAtMidnight();
+  emitFromCalendar(
+    atTime(base, { hour, minute, second: hasSecond ? second : 0 }),
   );
-  const base =
-    calendarValue.value ??
-    (() => {
-      const t = today(getLocalTimeZone());
-      return new CalendarDateTime(t.year, t.month, t.day, 0, 0);
-    })();
-  const merged =
-    part === "hour"
-      ? new CalendarDateTime(base.year, base.month, base.day, n, base.minute)
-      : new CalendarDateTime(base.year, base.month, base.day, base.hour, n);
-  emitFromCalendar(merged);
 }
 
 function clear() {
@@ -143,42 +203,31 @@ function clear() {
     <template #content>
       <div class="p-3 space-y-3">
         <UCalendar
-          :model-value="calendarValue"
+          :model-value="calendarDay"
+          :min-value="minBound?.day"
+          :max-value="maxBound?.day"
           @update:model-value="onDateSelect"
         />
 
-        <!-- Time picker -->
+        <!-- Time input: on 24 hours, like the label of the trigger -->
         <div class="flex items-center gap-2 border-t border-default pt-3">
           <UIcon name="i-lucide-clock" class="text-dimmed shrink-0" />
-          <div class="flex items-center gap-1">
-            <UInput
-              type="number"
-              :model-value="timeHour"
-              min="0"
-              max="23"
-              class="w-14 text-center"
-              @update:model-value="
-                (v: unknown) => onTimeChange('hour', String(v))
-              "
-            />
-            <span class="text-muted font-medium">:</span>
-            <UInput
-              type="number"
-              :model-value="timeMinute"
-              min="0"
-              max="59"
-              class="w-14 text-center"
-              @update:model-value="
-                (v: unknown) => onTimeChange('minute', String(v))
-              "
-            />
-          </div>
+          <UInputTime
+            :model-value="timeValue"
+            :hour-cycle="24"
+            :granularity="granularity"
+            :locale="timeLocale"
+            :min-value="minTime"
+            :max-value="maxTime"
+            @update:model-value="onTimeChange"
+          />
           <UButton
             variant="ghost"
             color="neutral"
             size="xs"
             icon="i-lucide-x"
             class="ml-auto"
+            :aria-label="t('mapo.clear')"
             @click="clear"
           />
         </div>

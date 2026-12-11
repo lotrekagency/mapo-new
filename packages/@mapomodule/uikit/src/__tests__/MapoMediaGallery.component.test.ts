@@ -77,18 +77,31 @@ const passthrough = (name: string): Component => ({
   },
 });
 
-const stubs: Record<string, Component> = Object.fromEntries(
-  [
-    "MapoDropArea",
-    "UButton",
-    "UCheckbox",
-    "USkeleton",
-    "UPagination",
-    "UIcon",
-    "MapoMediaPreview",
-    "MapoMediaFolderPicker",
-  ].map((name) => [name, passthrough(name)]),
-);
+// The page size select keeps its props on its node, so the tests can read
+// the sizes it offers and pick one.
+const selectStub: Component = {
+  name: "USelect",
+  inheritAttrs: false,
+  setup(_props: unknown, { attrs }: SetupContext) {
+    return () => h("div", { ...attrs, "data-stub": "USelect" });
+  },
+};
+
+const stubs: Record<string, Component> = {
+  ...Object.fromEntries(
+    [
+      "MapoDropArea",
+      "UButton",
+      "UCheckbox",
+      "USkeleton",
+      "UPagination",
+      "UIcon",
+      "MapoMediaPreview",
+      "MapoMediaFolderPicker",
+    ].map((name) => [name, passthrough(name)]),
+  ),
+  USelect: selectStub,
+};
 
 const media = (id: number): MediaItem => ({
   id,
@@ -122,6 +135,8 @@ const all = (node: HeadlessNode): HeadlessNode[] => [
 ];
 // The cards, in the order of `store.medias`: the elements a drag starts from.
 const cards = () => all(root).filter((node) => "onDragstart" in node.props);
+const pageSizeSelect = () =>
+  all(root).find((node) => node.props["data-stub"] === "USelect");
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 let app: App<HeadlessNode> | undefined;
@@ -207,5 +222,36 @@ describe("MapoMediaGallery dragging cards", () => {
 
     dragCard(0);
     expect(useMediaStore().dragged).toBeNull();
+  });
+});
+
+describe("MapoMediaGallery page size", () => {
+  it("offers the page sizes, on the size on screen", async () => {
+    await mountGallery();
+
+    const select = pageSizeSelect();
+    const items = select?.props.items as { value: number }[];
+    expect(items.map((item) => item.value)).toEqual([20, 50, 100]);
+    expect(select?.props["model-value"]).toBe(20);
+  });
+
+  it("reloads the library with the size picked", async () => {
+    const store = useMediaStore();
+    const setPageSize = vi.spyOn(store, "setPageSize").mockResolvedValue();
+    await mountGallery();
+
+    const pick = pageSizeSelect()?.props["onUpdate:modelValue"] as (
+      value: unknown,
+    ) => void;
+    pick(50);
+
+    expect(setPageSize).toHaveBeenCalledWith(50);
+  });
+
+  it("has no select in an empty folder", async () => {
+    useMediaStore().medias = [];
+    await mountGallery();
+
+    expect(pageSizeSelect()).toBeUndefined();
   });
 });

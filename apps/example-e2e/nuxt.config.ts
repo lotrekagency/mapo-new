@@ -33,6 +33,13 @@ export default defineNuxtConfig({
       // NUXT_PUBLIC_MAPO_UIKIT_CONTENT_LANGUAGES='["it"]': the language tabs of
       // the articles, the menus and the media editor go away (see /i18n).
       contentLanguages: [],
+      // The mock library holds a dozen media, fewer than the default page
+      // (20): smaller sizes let /media/gallery and the pickers page through
+      // it. Default: pageSize 20, pageSizeOptions [20, 50, 100].
+      media: {
+        pageSize: 4,
+        pageSizeOptions: [4, 8, 20],
+      },
     },
 
     i18n: {

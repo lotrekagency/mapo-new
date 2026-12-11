@@ -36,6 +36,8 @@ Mapo v2 is published on the `next` dist-tag while it is in beta.
 | `media.maxImageSize`      | `10`                   | Upload limit for images, in MB                                                                |
 | `media.maxVideoSize`      | `100`                  | Upload limit for videos, in MB                                                                |
 | `media.permissionsModel`  | `"media"`              | Django model whose permissions gate editing and deleting in the media editor                  |
+| `media.pageSize`          | `20`                   | Media per page in the library, until the user picks another size                              |
+| `media.pageSizeOptions`   | `[20, 50, 100]`        | Page sizes the library offers next to its pagination                                          |
 
 ## What you get
 

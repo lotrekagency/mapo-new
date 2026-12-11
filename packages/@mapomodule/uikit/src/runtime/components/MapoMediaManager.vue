@@ -2,7 +2,12 @@
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { debounce } from "@mapomodule/utils";
+import { useRoute, useRouter } from "#app";
 import { useMediaStore } from "../stores/media.js";
+import {
+  pageSizeFromQuery,
+  queryWithPageSize,
+} from "../utils/mediaPageSize.js";
 import type { SelectMode } from "../types/media.js";
 
 const props = withDefaults(
@@ -26,6 +31,13 @@ const props = withDefaults(
       | import("../types/media.js").MediaItem
       | import("../types/media.js").MediaItem[]
       | null;
+    /**
+     * Keep the page size in the page URL as `?page_size=`, as `MapoList`
+     * does: written when it is not the default, read back on load, so a
+     * reload or the back button keep it. Turn it off where the manager does
+     * not own the URL, e.g. inside a modal (`MapoMediaManagerDialog` does).
+     */
+    syncUrl?: boolean;
   }>(),
   {
     selectionMode: "none",
@@ -34,6 +46,7 @@ const props = withDefaults(
     languages: undefined,
     defaultLang: undefined,
     initialSelection: null,
+    syncUrl: true,
   },
 );
 
@@ -49,6 +62,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const store = useMediaStore();
+const route = useRoute();
+const router = useRouter();
 // string (not a union) because UTabs' v-model emits string | number
 const activeTab = ref<string>("gallery");
 const tabItems = computed(() => [
@@ -83,6 +98,19 @@ watch(
   },
 );
 
+// The page size picked in the gallery goes to the URL. The watcher stops
+// before `reset()` runs on unmount, so leaving the page does not touch the
+// URL of the next one.
+watch(
+  () => store.pageSize,
+  (size) => {
+    if (!props.syncUrl) return;
+    router.replace({
+      query: queryWithPageSize(route.query, size, store.defaultPageSize),
+    });
+  },
+);
+
 onMounted(async () => {
   store.setSelectionMode(props.selectionMode);
   if (props.initialSelection) store.setSelection(props.initialSelection);
@@ -94,6 +122,13 @@ onMounted(async () => {
   if (props.defaultLang) store.setLang(props.defaultLang);
   // The editor and the uploader read the languages from the store.
   store.setLanguages(props.languages);
+  if (props.syncUrl) {
+    store.pageSize = pageSizeFromQuery(
+      route.query.page_size,
+      store.pageSizeOptions,
+      store.defaultPageSize,
+    );
+  }
   await store.getRoot({ page: 1 });
 });
 

@@ -22,6 +22,7 @@ import {
   folderPath,
 } from "../utils/mediaFolders.js";
 import type { MediaDrag } from "../utils/mediaDrag.js";
+import { pageSizeChoices } from "../utils/mediaPageSize.js";
 import type {
   MediaItem,
   MediaFolder,
@@ -38,11 +39,20 @@ export const useMediaStore = defineStore("mapo-media", () => {
   const runtimeConfig = useRuntimeConfig();
   const mediaConfig = (runtimeConfig.public.mapoMedia ?? {}) as {
     endpoints?: Partial<MediaEndpoints>;
+    pageSize?: number;
+    pageSizeOptions?: number[];
   };
   const endpoints: MediaEndpoints = {
     media: mediaConfig.endpoints?.media ?? "/api/media",
     folders: mediaConfig.endpoints?.folders ?? "/api/media-folders",
   };
+  /** Media per page until the user picks another size (`mapo.uikit.media.pageSize`). */
+  const defaultPageSize = mediaConfig.pageSize ?? 20;
+  /** Page sizes the gallery offers, the default among them. */
+  const pageSizeOptions = pageSizeChoices(
+    mediaConfig.pageSizeOptions ?? [20, 50, 100],
+    defaultPageSize,
+  );
 
   /**
    * Absolute-from-origin URL for the upload POST.
@@ -83,6 +93,11 @@ export const useMediaStore = defineStore("mapo-media", () => {
   const folderChildren = ref<Record<string, MediaFolder[]>>({});
   const page = ref(1);
   const pages = ref(1);
+  /**
+   * Media per page, sent with every list request. The gallery's select
+   * changes it (`setPageSize`); the manager restores it from the page URL.
+   */
+  const pageSize = ref(defaultPageSize);
   const mimeType = ref<string | null>(null);
   /**
    * Mime constraint imposed by the host (e.g. an `image/*` picker field).
@@ -283,6 +298,7 @@ export const useMediaStore = defineStore("mapo-media", () => {
         a.buildListParams ?? defaultMediaAdapter.buildListParams
       )({
         page: params.page ?? page.value,
+        pageSize: pageSize.value,
         search: _currentSearch.value || undefined,
         mime: mimeType.value,
         all: all || undefined,
@@ -331,6 +347,12 @@ export const useMediaStore = defineStore("mapo-media", () => {
         ? await crud.detail(id, { params })
         : await crud.list(params as never);
     setFolderChildren(id, parseExplorer(raw).folders);
+  }
+
+  /** Show `size` media per page, from the first page of the same view. */
+  async function setPageSize(size: number): Promise<void> {
+    pageSize.value = size;
+    await getRoot({ page: 1 });
   }
 
   async function navigateToFolder(folder: MediaFolder | null): Promise<void> {
@@ -744,6 +766,8 @@ export const useMediaStore = defineStore("mapo-media", () => {
     folderChildren.value = {};
     page.value = 1;
     pages.value = 1;
+    // The next manager starts from the default, or from its page URL.
+    pageSize.value = defaultPageSize;
     mimeType.value = null;
     lockedMime.value = null;
     loading.value = false;
@@ -771,6 +795,7 @@ export const useMediaStore = defineStore("mapo-media", () => {
     folderChildren,
     page,
     pages,
+    pageSize,
     mimeType,
     lockedMime,
     loading,
@@ -782,6 +807,9 @@ export const useMediaStore = defineStore("mapo-media", () => {
     movingFolderId,
     dragged,
     languages,
+    // config (read-only, from `mapo.uikit.media`; not reactive, not in $state)
+    defaultPageSize,
+    pageSizeOptions,
     // getters
     activeLanguages,
     initialLanguage,
@@ -791,6 +819,7 @@ export const useMediaStore = defineStore("mapo-media", () => {
     // actions
     getRoot,
     deriveLanguages,
+    setPageSize,
     navigateToFolder,
     loadFolderChildren,
     openEditor,

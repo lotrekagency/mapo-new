@@ -15,13 +15,13 @@ export const defaultRegistry: FieldRegistry = {
     boolean: () => import("../components/fields/nui/NuiCheckbox.vue"),
     switch: () => import("../components/fields/nui/NuiSwitch.vue"),
     slider: () => import("../components/fields/nui/NuiSlider.vue"),
-    color: () => import("../components/fields/nui/NuiInput.vue"),
     file: () => import("../components/fields/MapoFileField.vue"),
 
     // ─── Nuxt UI with specific config ────────────────────────────────────────
     select: () => import("../components/fields/nui/NuiSelectMenu.vue"),
 
     // ─── Custom Mapo components (non-trivial logic) ───────────────────────────
+    color: () => import("../components/fields/MapoColorField.vue"),
     date: () => import("../components/fields/MapoDateField.vue"),
     time: () => import("../components/fields/MapoTimeField.vue"),
     datetime: () => import("../components/fields/MapoDateTimeField.vue"),
@@ -55,9 +55,6 @@ export const defaultRegistry: FieldRegistry = {
     },
     url: {
       type: "url",
-    },
-    color: {
-      type: "color",
     },
     select: {
       // NUI v3 uses `labelKey`/`valueKey`; descriptor uses `{ text, value }` convention.

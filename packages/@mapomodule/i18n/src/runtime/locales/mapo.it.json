@@ -108,6 +108,9 @@
       "selectDate": "Seleziona data",
       "selectDateTime": "Seleziona data e ora"
     },
+    "colorField": {
+      "pick": "Scegli un colore"
+    },
     "fileField": {
       "removeFile": "Rimuovi file"
     },
@@ -280,7 +283,8 @@
       "deleteTitle": "Elimina media selezionati",
       "deleteSelectedLabel": "Elimina selezionati",
       "deleteSelected": "Stai per eliminare {number} elementi. Vuoi continuare?",
-      "deleteSuccess": "{number} elementi eliminati!"
+      "deleteSuccess": "{number} elementi eliminati!",
+      "pageSize": "Media per pagina"
     },
     "mediaManager": {
       "root": "Media",
