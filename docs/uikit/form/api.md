@@ -165,7 +165,7 @@ Emits: { 'update:modelValue': value }
 
 ### MapoDateField
 
-Date-only picker. Serializes as `YYYY-MM-DD`.
+Date-only picker. Serializes as `YYYY-MM-DD`. Its button writes the date the way the active language does: `04/12/2026` in Italian, `12/04/2026` in English. Days before `attrs.min` or after `attrs.max` cannot be picked; a bound may also be an ISO datetime, whose day counts.
 
 | Prop         | Type             | Description                |
 | ------------ | ---------------- | -------------------------- |
@@ -174,16 +174,24 @@ Date-only picker. Serializes as `YYYY-MM-DD`.
 
 ### MapoTimeField
 
-Time-only input (`UInputTime`): hours and minutes on a 24-hour clock, stored as `HH:MM`, or `null` once the input is emptied. It reads `HH:MM`, `HH:MM:SS` and `HH:MM:SS.ffffff` (the way Django REST Framework returns a `TimeField`), and the time part of an ISO datetime. Seconds are not shown, so an edit drops them. `passthrough: { hourCycle: 12 }` shows a 12-hour clock; the stored value stays on 24 hours.
+Time-only input (`UInputTime`) on a 24-hour clock: hours and minutes by default, stored as `HH:MM`, or `null` once the input is emptied. It reads `HH:MM`, `HH:MM:SS` and `HH:MM:SS.ffffff` (the way Django REST Framework returns a `TimeField`), and the time part of an ISO datetime. The units the input does not show are not kept: by the minute, an edit drops the seconds. `passthrough: { hourCycle: 12 }` shows a 12-hour clock; the stored value stays on 24 hours.
 
 | Prop         | Type             | Description            |
 | ------------ | ---------------- | ---------------------- |
 | `modelValue` | `unknown`        | Time string or `null`. |
 | `descriptor` | `DateDescriptor` | Field configuration.   |
 
+#### `descriptor.attrs`
+
+| Key           | Type                             | Default    | Description                                                        |
+| ------------- | -------------------------------- | ---------- | ------------------------------------------------------------------ |
+| `min`         | `string`                         | —          | Earliest time, `HH:MM` or `HH:MM:SS`: an earlier one shows in red. |
+| `max`         | `string`                         | —          | Latest time, like `min`.                                           |
+| `granularity` | `'hour' \| 'minute' \| 'second'` | `'minute'` | Units of the input, stored as `HH:00`, `HH:MM` or `HH:MM:SS`.      |
+
 ### MapoDateTimeField
 
-Combined date + time picker with optional timezone handling (`naive` / `UTC`): a calendar with a time input below it (`UInputTime`, hours and minutes on a 24-hour clock, like the label of the trigger). Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. Seconds are not shown, so an edit drops them.
+Combined date + time picker with optional timezone handling (`naive` / `utc`): a calendar with a time input below it (`UInputTime` on a 24-hour clock, hours and minutes by default, like the label of the trigger). The trigger writes the date the way the active language does, then the time: `04/12/2026 14:30` in Italian, `12/04/2026 14:30` in English. Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. The units the time input does not show are stored as zero: by the minute, an edit drops the seconds.
 
 | Prop         | Type             | Description                                             |
 | ------------ | ---------------- | ------------------------------------------------------- |
@@ -192,9 +200,21 @@ Combined date + time picker with optional timezone handling (`naive` / `UTC`): a
 
 #### `descriptor.attrs`
 
-| Key  | Type               | Default   | Description             |
-| ---- | ------------------ | --------- | ----------------------- |
-| `tz` | `'naive' \| 'UTC'` | `'naive'` | Timezone handling mode. |
+| Key           | Type                             | Default    | Description                                                                                                                                      |
+| ------------- | -------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tz`          | `'naive' \| 'utc'`               | `'naive'`  | Timezone handling mode.                                                                                                                          |
+| `min`         | `string`                         | —          | Earliest value: a day, whose earlier days cannot be picked, or an ISO datetime that also bounds the time on its day. Read like the value (`tz`). |
+| `max`         | `string`                         | —          | Latest value, like `min`; a day alone leaves that whole day.                                                                                     |
+| `granularity` | `'hour' \| 'minute' \| 'second'` | `'minute'` | Units of the time input; the others are stored as zero.                                                                                          |
+
+### MapoColorField
+
+Hex input (`UInput`) with a swatch in front that opens `UColorPicker` in a popover, and a clear button at the end. Stores `#rrggbb` in lower case, or `null` once emptied. Typing stores a color once its six digits are there; three digits become six, and text that is not a color gives way to the stored value, when the input is left. A value in another form (`#00DC82`, `red`) shows as it is and is stored again only once edited.
+
+| Prop         | Type              | Description                 |
+| ------------ | ----------------- | --------------------------- |
+| `modelValue` | `unknown`         | Hex color string or `null`. |
+| `descriptor` | `ColorDescriptor` | Field configuration.        |
 
 ---
 
@@ -220,10 +240,10 @@ File upload field with current-file preview, remove button, and optional image t
 
 #### `descriptor.attrs`
 
-| Key       | Type     | Default | Description                                                           |
-| --------- | -------- | ------- | --------------------------------------------------------------------- |
-| `accept`  | `string` | —       | MIME type filter forwarded to the `<input>` (e.g. `'image/*'`).       |
-| `maxSize` | `number` | —       | Maximum file size in bytes (UI hint only — not enforced client-side). |
+| Key       | Type     | Default | Description                                                                                  |
+| --------- | -------- | ------- | -------------------------------------------------------------------------------------------- |
+| `accept`  | `string` | —       | MIME type filter forwarded to the `<input>` (e.g. `'image/*'`).                              |
+| `maxSize` | `number` | —       | Accepted by the type, but the field does not read it: the size is neither checked nor shown. |
 
 When `modelValue` is a URL string ending in an image extension (`.jpg`, `.png`, `.webp`, etc.) a thumbnail is shown alongside the filename.
 
@@ -407,11 +427,11 @@ Single item inside a `MapoRepeater`. Handles both full-form and mini-card views.
 
 Thin wrappers around Nuxt UI primitives that integrate with the form registry system. They inherit all attributes and props from the underlying Nuxt UI component.
 
-| Component       | Wraps         | Registry keys                                       | Notes                                                                                                                       |
-| --------------- | ------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `NuiInput`      | `UInput`      | `'text'`, `'email'`, `'url'`, `'number'`, `'color'` | `number`/`email`/`url`/`color` set the native `type` via registry `attrs`.                                                  |
-| `NuiTextarea`   | `UTextarea`   | `'textarea'`                                        |                                                                                                                             |
-| `NuiSlider`     | `USlider`     | `'slider'`                                          |                                                                                                                             |
-| `NuiCheckbox`   | `UCheckbox`   | `'boolean'`                                         |                                                                                                                             |
-| `NuiSwitch`     | `USwitch`     | `'switch'`                                          |                                                                                                                             |
-| `NuiSelectMenu` | `USelectMenu` | `'select'`                                          | Accepts `items` (`{ label, value }` or strings) and legacy `options` (`{ text, value }`); shapes are normalised internally. |
+| Component       | Wraps         | Registry keys                            | Notes                                                                                                                       |
+| --------------- | ------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `NuiInput`      | `UInput`      | `'text'`, `'email'`, `'url'`, `'number'` | `number`/`email`/`url` set the native `type` via registry `attrs`.                                                          |
+| `NuiTextarea`   | `UTextarea`   | `'textarea'`                             |                                                                                                                             |
+| `NuiSlider`     | `USlider`     | `'slider'`                               |                                                                                                                             |
+| `NuiCheckbox`   | `UCheckbox`   | `'boolean'`                              |                                                                                                                             |
+| `NuiSwitch`     | `USwitch`     | `'switch'`                               |                                                                                                                             |
+| `NuiSelectMenu` | `USelectMenu` | `'select'`                               | Accepts `items` (`{ label, value }` or strings) and legacy `options` (`{ text, value }`); shapes are normalised internally. |

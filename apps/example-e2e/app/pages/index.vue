@@ -59,7 +59,7 @@ const sections = [
       {
         label: "Custom Fields",
         to: "/form/custom-fields",
-        desc: "defineFormField, registry, accessor, unknown type fallback",
+        desc: "Registry contents, a built-in type, unknown type fallback",
       },
       {
         label: "Focus Mode",

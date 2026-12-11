@@ -16,6 +16,7 @@ import type { AnyFieldDescriptor } from "@mapomodule/form/types";
 import {
   findMenuNode,
   type MapoMenu,
+  type MenuNodeEditorSlotProps,
   type MenuTreeNode,
 } from "../types/menu.js";
 import MapoMenuTreeview from "./MapoMenuTreeview.vue";
@@ -98,11 +99,11 @@ defineSlots<{
   /** Rendered when no node is selected (right pane placeholder). */
   empty(): unknown;
   /** Content above the node editor form. */
-  "editor-form-top"(props: Record<string, unknown>): unknown;
+  "editor-form-top"(props: MenuNodeEditorSlotProps): unknown;
   /** Replaces the node editor form. */
-  "editor-form"(props: Record<string, unknown>): unknown;
+  "editor-form"(props: MenuNodeEditorSlotProps): unknown;
   /** Content below the node editor form. */
-  "editor-form-bottom"(props: Record<string, unknown>): unknown;
+  "editor-form-bottom"(props: MenuNodeEditorSlotProps): unknown;
 }>();
 
 const { t } = useI18n();

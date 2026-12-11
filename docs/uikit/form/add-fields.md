@@ -1,22 +1,21 @@
 # All field types
 
-Every field has a `type` that decides which component is rendered. Simple types use Nuxt UI components directly (zero wrapper); complex types use dedicated Mapo components.
+Every field has a `type` that decides which component is rendered. Simple types render a Nuxt UI component through a thin wrapper; complex types use dedicated Mapo components.
 
 ## Simple types (Nuxt UI direct mapping)
 
-| `type`     | NUI component          | Notes                                          |
-| ---------- | ---------------------- | ---------------------------------------------- |
-| `text`     | `UInput`               | attrs: `placeholder`, `maxLength`, `minLength` |
-| `textarea` | `UTextarea`            | attrs: same as `text`, plus `rows`             |
-| `email`    | `UInput type="email"`  | attrs: same as `text`                          |
-| `url`      | `UInput type="url"`    | attrs: same as `text`                          |
-| `number`   | `UInput type="number"` | attrs: `min`, `max`, `step`, `placeholder`     |
-| `boolean`  | `UCheckbox`            |                                                |
-| `switch`   | `USwitch`              |                                                |
-| `slider`   | `USlider`              | attrs: `min`, `max`, `step`                    |
-| `color`    | `UInput type="color"`  |                                                |
-| `file`     | `UInput type="file"`   | attrs: `accept`, `maxSize`                     |
-| `select`   | `USelectMenu`          | requires `attrs` with `items` or `options`     |
+| `type`     | NUI component                           | Notes                                                                  |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------------- |
+| `text`     | `UInput`                                | attrs: `placeholder`, `maxLength`, `minLength`                         |
+| `textarea` | `UTextarea`                             | attrs: same as `text`, plus `rows`                                     |
+| `email`    | `UInput type="email"`                   | attrs: same as `text`                                                  |
+| `url`      | `UInput type="url"`                     | attrs: same as `text`                                                  |
+| `number`   | `UInput type="number"`                  | attrs: `min`, `max`, `step`, `placeholder`                             |
+| `boolean`  | `UCheckbox`                             |                                                                        |
+| `switch`   | `USwitch`                               |                                                                        |
+| `slider`   | `USlider`                               | attrs: `min`, `max`, `step`                                            |
+| `file`     | `UInput type="file"` in `MapoFileField` | attrs: `accept`; shows the current file, with a button that removes it |
+| `select`   | `USelectMenu`                           | requires `attrs` with `items` or `options`                             |
 
 An emptied `number` field is stored as `null`, not as the empty string the input emits, so clearing a nullable numeric field saves on a DRF backend.
 
@@ -52,7 +51,9 @@ Both are merged into the component `v-bind` (after registry defaults; `passthrou
 { key: 'start_time',   type: 'time' }      // HH:MM
 ```
 
-`date` opens a calendar, `time` is a time input with hours and minutes only, on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours), and `datetime` opens a calendar with the same time input below it, always on 24 hours. The model value is always an ISO string.
+`date` opens a calendar, `time` is a time input, hours and minutes by default ([Bounds and units](#bounds-and-units)), on a 24-hour clock (`passthrough: { hourCycle: 12 }` shows 12 hours), and `datetime` opens a calendar with the same time input below it, always on 24 hours. The model value is always an ISO string.
+
+The button of `date` and `datetime` writes the date the way the active language does — `04/12/2026` in Italian, `12/04/2026` in English — and `datetime` adds the time on 24 hours. The calendar's month and weekday names come from Nuxt UI's locale ([Nuxt UI components](/modules/i18n#nuxt-ui-components)).
 
 `datetime` accepts `attrs.tz`:
 
@@ -60,6 +61,48 @@ Both are merged into the component `v-bind` (after registry defaults; `passthrou
 - `'utc'` — the input is interpreted and emitted as ISO with the `Z` suffix. Local ↔ UTC conversion happens explicitly; the backend stores UTC.
 
 Pick one strategy per field and stay consistent with the backend.
+
+### Bounds and units
+
+```ts
+{ key: 'deadline', type: 'date', attrs: { min: '2026-12-01', max: '2026-12-31' } }
+{ key: 'check_in', type: 'time', attrs: { min: '14:00', max: '20:00', granularity: 'hour' } }
+{ key: 'launch_at', type: 'datetime', attrs: {
+  min: '2026-12-01T09:00',  // from 9:00 on December 1st
+  max: '2026-12-31',        // to the end of December 31st
+  granularity: 'second',
+}}
+```
+
+`attrs.min` and `attrs.max` bound the value:
+
+- `date` — the days outside cannot be picked.
+- `time` — `HH:MM` or `HH:MM:SS`; a time outside is shown in red.
+- `datetime` — the days outside cannot be picked. A bound with a time also bounds the time on its own day, shown in red when outside; a day alone leaves that whole day. They are read like the field's value, so with `tz: 'utc'` a datetime bound is an instant.
+
+The form still saves a value outside them, one the backend sent or a time typed out of range: the backend stays the one that validates.
+
+`attrs.granularity` picks the units of the time input of `time` and `datetime`:
+
+| Value                | Shows                      | `time` stores |
+| -------------------- | -------------------------- | ------------- |
+| `'hour'`             | hours                      | `HH:00`       |
+| `'minute'` (default) | hours and minutes          | `HH:MM`       |
+| `'second'`           | hours, minutes and seconds | `HH:MM:SS`    |
+
+`datetime` stores the units it does not show as zero: by the hour `2026-12-04T09:00:00`. Any other value counts as `'minute'`.
+
+## Color
+
+```ts
+{ key: 'accent', type: 'color' }  // '#00dc82', or null
+```
+
+`color` is a hex input with a swatch in front: the swatch opens Nuxt UI's color picker, and the button at the end empties the field. The value is `#rrggbb` in lower case, or `null` when empty.
+
+- Typing stores a color once its six digits are there, with or without the `#`. Three digits (`#0d8`) become six (`#00dd88`) when the input is left, and text that is not a color gives way to the stored value again.
+- A value the backend sent in another form (`#00DC82`, `red`) shows as it is, and is stored again only once edited.
+- The picker works with the pointer; from the keyboard, type the hex.
 
 ## FK and M2M (remote autocomplete)
 

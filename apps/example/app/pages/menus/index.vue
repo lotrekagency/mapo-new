@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ListColumn } from "@mapomodule/uikit/types";
+import type { ListColumn } from "mapomodule/types";
 
 definePageMeta({
   layout: "mapo-default",

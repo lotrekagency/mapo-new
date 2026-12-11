@@ -267,27 +267,56 @@ export interface DateDescriptor<
     | `${KnownFieldType.Time}`
     | `${KnownFieldType.Datetime}`;
   attrs?: {
+    /**
+     * The earliest value. `date`: a day (`YYYY-MM-DD`); earlier days cannot be
+     * picked. `time`: `HH:MM` or `HH:MM:SS`; an earlier time is shown in red.
+     * `datetime`: a day, or an ISO datetime that also bounds the time on its
+     * day, read like the field's value (see `tz`).
+     */
     min?: string;
+    /**
+     * The latest value, like `min`. On `datetime` a day alone leaves the whole
+     * day: with `"2026-12-31"` any time that day is allowed.
+     */
     max?: string;
-    granularity?: string;
+    /**
+     * The smallest unit of the time input of `time` and `datetime`: `"hour"`
+     * (stored as `HH:00`), `"minute"` (default, `HH:MM`) or `"second"`
+     * (`HH:MM:SS`). `datetime` stores the units it does not show as zero. Any
+     * other value counts as `"minute"`.
+     */
+    granularity?: "hour" | "minute" | "second" | (string & {});
     /** Timezone strategy for datetime parsing/serialisation. Default: `"naive"`. */
     tz?: "naive" | "utc";
   };
 }
 
-/** Descriptor for a colour picker field. */
+/**
+ * Descriptor for a color field: a hex input with a swatch that opens a color
+ * picker, and a button that empties it. The value is `#rrggbb` in lower case,
+ * or `null` when empty; `#rgb` and hex without the `#` are read too.
+ */
 export interface ColorDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.Color}`;
 }
 
-/** Descriptor for a file upload field. */
+/**
+ * Descriptor for a file field: the current file (its name, and a thumbnail for
+ * an image) with a button that removes it, and a file input. The value is the
+ * `File` picked, the URL the backend sent, or `null`.
+ */
 export interface FileDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.File}`;
-  attrs?: { accept?: string; maxSize?: number };
+  attrs?: {
+    /** File types the picker offers, forwarded to the `<input>` (e.g. `'image/*'`). */
+    accept?: string;
+    /** Accepted for compatibility, but the field does not read it: the size is neither checked nor shown. */
+    maxSize?: number;
+  };
 }
 
 /**

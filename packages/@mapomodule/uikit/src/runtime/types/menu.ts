@@ -4,6 +4,8 @@
  * of recursively nested nodes, optionally translated per language.
  */
 
+import type { AnyFieldDescriptor } from "@mapomodule/form/types";
+
 /** Link carried by a menu node: relational (a CMS page) or static (raw URL). */
 export interface MenuNodeLink {
   /** `"RE"` = relational (page picked from the backend), `"ST"` = static URL. */
@@ -36,6 +38,22 @@ export interface MenuTreeNode {
   /** Per-field backend validation errors attached by the manager. */
   errors?: Record<string, string[]>;
   [key: string]: unknown;
+}
+
+/**
+ * What the node editor's slots receive: `editor-form-top`, `editor-form` and
+ * `editor-form-bottom` on `MapoMenuManager`, `form-top`, `form` and
+ * `form-bottom` on `MapoMenuNodeEditor`.
+ */
+export interface MenuNodeEditorSlotProps {
+  /** The selected node. A slot edits it in place (`model.title`). */
+  model: MenuTreeNode;
+  /** The node form's fields: the core ones, then the additional ones. */
+  fields: AnyFieldDescriptor[];
+  /** The node's backend validation errors, by field path (`title`, `link.static`). */
+  errors: Record<string, string[]>;
+  /** True when the menu cannot be edited. */
+  readonly: boolean;
 }
 
 /** Per-language node tree used when the menu is translatable. */

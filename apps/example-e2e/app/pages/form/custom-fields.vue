@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Tests: custom field registry — defineFormField(), type resolution, default attrs,
-// custom accessor (get/set transformation), lazy loading, unknown type fallback,
-// override: true for re-registration, MapoUnknownField for missing types.
-// E2E plan: e2e/form/custom-fields.md
+// The field registry as this app sees it: the types it registers, a built-in
+// type resolved to its component, and the MapoUnknownField fallback for a type
+// the registry does not know. This app registers no type of its own: an app
+// adds one with defineFormField() from a plugin (docs/uikit/form/custom-fields.md).
+// E2E plan: e2e/form/custom-fields.md; its tests on a registered custom type
+// (default attrs, accessor) need the plugin from the plan's setup.
 import type { AnyFieldDescriptor } from "@mapomodule/form/types";
 
 definePageMeta({
@@ -23,35 +25,34 @@ interface Model {
 const model = ref<Model>({ color: "#3b82f6", rating: 3, unknown_type: "" });
 const errors = ref<Record<string, string[]>>({});
 
-// Tests 1.2: field with registered type renders custom component
-// Tests 1.3: field with unregistered type renders MapoUnknownField with warning
+// A registered type renders its component; a type the registry does not know
+// renders MapoUnknownField (test 1.3).
 const fields: AnyFieldDescriptor<Model>[] = [
   {
     key: "color",
-    type: "color", // registered in apps/example plugin
-    label: "Color (custom registered type)",
-    attrs: { palette: ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"] },
+    type: "color", // built in: MapoColorField
+    label: "Color (built-in type)",
   },
   {
     key: "rating",
-    type: "rating", // registered with custom accessor
-    label: "Rating (custom accessor — transforms to number)",
+    type: "rating", // an app type that no plugin registers here
+    label: "Rating (not registered: shows the fallback)",
     attrs: { max: 5 },
   },
   {
     key: "unknown_type",
-    type: "totally_unknown_field_type", // Tests 1.3: should render MapoUnknownField
-    label: "Unknown type (should show fallback)",
+    type: "totally_unknown_field_type",
+    label: "Unknown type (shows the fallback)",
   },
 ];
 
-// Tests 2.1: same type without explicit attrs → should use registered defaults
+// Without attrs a field gets the registry's default attrs for its type:
+// `color` has none of its own, only the `class: "w-full"` every field gets.
 const fieldsDefaultAttrs: AnyFieldDescriptor<Model>[] = [
   {
     key: "color",
     type: "color",
-    label: "Color (no attrs → uses registry defaults)",
-    // No attrs.palette — should use the defaults from defineFormField registration
+    label: "Color (no attrs: registry defaults only)",
   },
 ];
 </script>
@@ -90,17 +91,18 @@ const fieldsDefaultAttrs: AnyFieldDescriptor<Model>[] = [
       </div>
     </UCard>
 
-    <!-- Tests 1.2–1.3, 3.1–3.2: known + unknown types rendered -->
+    <!-- Test 1.3: a registered type and two unknown ones -->
     <UCard>
       <template #header>
         <span class="font-semibold text-sm text-highlighted">
-          Custom types (tests 1.2, 1.3, 3.1)
+          Registered and unknown types (test 1.3)
         </span>
       </template>
       <p class="text-xs text-muted mb-3">
-        "color" and "rating" should render custom components.
-        "totally_unknown_field_type" should render
-        <code>MapoUnknownField</code> fallback.
+        "color" is built in and renders <code>MapoColorField</code>. "rating"
+        and "totally_unknown_field_type" are not registered, so they render the
+        <code>MapoUnknownField</code> fallback. An app registers its own types
+        with <code>defineFormField()</code> from a plugin.
       </p>
       <MapoForm
         v-model="model"
@@ -110,16 +112,17 @@ const fieldsDefaultAttrs: AnyFieldDescriptor<Model>[] = [
       />
     </UCard>
 
-    <!-- Tests 2.1: default attrs from registry -->
+    <!-- Default attrs from the registry -->
     <UCard>
       <template #header>
         <span class="font-semibold text-sm text-highlighted"
-          >Default attrs from registry (test 2.1)</span
+          >Default attrs from the registry</span
         >
       </template>
       <p class="text-xs text-muted mb-3">
-        No <code>attrs.palette</code> passed — should use defaults registered in
-        <code>defineFormField</code>.
+        No <code>attrs</code> passed: the field gets the registry's defaults for
+        its type. <code>color</code> has none of its own, only the
+        <code>class: 'w-full'</code> every field gets.
       </p>
       <MapoForm
         v-model="model"
@@ -129,12 +132,10 @@ const fieldsDefaultAttrs: AnyFieldDescriptor<Model>[] = [
       />
     </UCard>
 
-    <!-- Live model — tests 3.1: accessor transforms value to number -->
+    <!-- Live model -->
     <UCard>
       <template #header>
-        <span class="font-semibold text-sm text-highlighted"
-          >Live model (rating should be numeric — test 3.1)</span
-        >
+        <span class="font-semibold text-sm text-highlighted">Live model</span>
       </template>
       <pre class="text-xs overflow-auto">{{
         JSON.stringify(model, null, 2)

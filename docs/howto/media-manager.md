@@ -38,7 +38,7 @@ Use `MapoMediaManagerDialog` with the `activator` slot:
 
 ```vue
 <script setup lang="ts">
-import type { MediaItem } from "@mapomodule/uikit/types/media";
+import type { MediaItem } from "mapomodule/types";
 
 const selected = ref<MediaItem | null>(null);
 const open = ref(false);
