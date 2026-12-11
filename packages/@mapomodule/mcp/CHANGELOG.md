@@ -1,3 +1,9 @@
+# @mapomodule/mcp [1.0.0-beta.8](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-beta.7...@mapomodule/mcp@1.0.0-beta.8) (2026-12-11)
+
+### Features
+
+- **form:** add a color field with a picker ([cacea50](https://github.com/lotrekagency/mapo-new/commit/cacea50847b9a0609446888464b91b83040bd372))
+
 # @mapomodule/mcp [1.0.0-beta.7](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-beta.6...@mapomodule/mcp@1.0.0-beta.7) (2026-12-01)
 
 ### Features
