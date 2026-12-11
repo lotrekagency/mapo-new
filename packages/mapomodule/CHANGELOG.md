@@ -1,3 +1,12 @@
+# mapomodule [2.0.0-beta.27](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-beta.26...mapomodule@2.0.0-beta.27) (2026-12-11)
+
+### Dependencies
+
+- **@mapomodule/form:** upgraded to 2.0.0-beta.20
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.10
+- **@mapomodule/mcp:** upgraded to 1.0.0-beta.8
+- **@mapomodule/uikit:** upgraded to 2.0.0-beta.23
+
 # mapomodule [2.0.0-beta.26](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-beta.25...mapomodule@2.0.0-beta.26) (2026-12-01)
 
 ### Features
