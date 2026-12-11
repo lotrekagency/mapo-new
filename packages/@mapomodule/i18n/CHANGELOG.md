@@ -1,3 +1,10 @@
+# @mapomodule/i18n [2.0.0-beta.10](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-beta.9...@mapomodule/i18n@2.0.0-beta.10) (2026-12-11)
+
+### Features
+
+- **form:** add a color field with a picker ([cacea50](https://github.com/lotrekagency/mapo-new/commit/cacea50847b9a0609446888464b91b83040bd372))
+- **uikit:** let the media library choose how many media a page shows ([e24e016](https://github.com/lotrekagency/mapo-new/commit/e24e0168c05613b615a2761a5d7e15943098ca43))
+
 # @mapomodule/i18n [2.0.0-beta.9](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-beta.8...@mapomodule/i18n@2.0.0-beta.9) (2026-12-01)
 
 ### Bug Fixes
