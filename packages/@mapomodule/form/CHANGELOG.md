@@ -1,3 +1,21 @@
+# @mapomodule/form [2.0.0-beta.20](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-beta.19...@mapomodule/form@2.0.0-beta.20) (2026-12-11)
+
+### Bug Fixes
+
+- **form:** declare the Nuxt UI version its time fields need ([46b9044](https://github.com/lotrekagency/mapo-new/commit/46b9044e10fd787c4d0c2d860955712c1b702691))
+- **form:** edit the datetime field's time with the time input ([52d077a](https://github.com/lotrekagency/mapo-new/commit/52d077aebfab510b8e162508cf1ae6f845043ec9))
+- **form:** show only hours and minutes in the time field ([d9c4562](https://github.com/lotrekagency/mapo-new/commit/d9c4562b7296dc640f4a338402c17d113006a14f))
+- **form:** show the date fields' dates in the active language's format ([b166a3f](https://github.com/lotrekagency/mapo-new/commit/b166a3f399a24588032eabad671aab9c268b1e09))
+
+### Features
+
+- **form:** add a color field with a picker ([cacea50](https://github.com/lotrekagency/mapo-new/commit/cacea50847b9a0609446888464b91b83040bd372))
+- **form:** honour min, max and granularity in the time and datetime fields ([52e2ed0](https://github.com/lotrekagency/mapo-new/commit/52e2ed0b59f9bfdef8ec4b3602754ff7c59640d9))
+
+### Dependencies
+
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.10
+
 # @mapomodule/form [2.0.0-beta.19](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-beta.18...@mapomodule/form@2.0.0-beta.19) (2026-12-01)
 
 ### Bug Fixes
