@@ -10,7 +10,8 @@ import { mediaMetadataPatch } from "../utils/mediaMetadata.js";
 /**
  * Default media adapter — plain REST semantics.
  *
- * - List/detail params: passes `page`, `search`, `all`, and `mime` as-is.
+ * - List/detail params: passes `page`, `search`, `all`, and `mime` as-is,
+ *   and `pageSize` as `page_size` (DRF's name, the one `MapoList` sends).
  * - Response: assumes the backend already returns the canonical
  *   `{ media: { items, paginator }, folders, parent_folder }` shape.
  * - Detail params: passes `language_code` when a language is active.
@@ -23,6 +24,7 @@ export const defaultMediaAdapter: Required<MediaAdapter> = {
   buildListParams(ctx: MediaListParamsContext): Record<string, unknown> {
     const params: Record<string, unknown> = {};
     if (ctx.page != null) params.page = ctx.page;
+    if (ctx.pageSize != null) params.page_size = ctx.pageSize;
     if (ctx.search) params.search = ctx.search;
     if (ctx.all) params.all = true;
     if (ctx.mime) params.mime = ctx.mime;

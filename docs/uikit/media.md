@@ -105,6 +105,8 @@ Explorer payload shape:
 }
 ```
 
+The gallery's list and detail calls carry the page (`page`) and the page size (`page_size`) it shows; the adapter can rename them (Camomilla's sends `items`). A backend that ignores `page_size` keeps its own page size, and the gallery's select then has no effect; so does a custom `buildListParams` that does not forward `ctx.pageSize`.
+
 A `parent_folder` without an `id` counts as the root too: Camomilla answers the root with an empty folder (`{ "title": "", "updir": null }`) instead of `null`.
 
 A folder's `parent` is an id. A parent given as an object is read by its `id`: Camomilla serializes `updir` as the whole parent folder, and an adapter may pass it on as it is.
@@ -142,17 +144,21 @@ export default defineNuxtConfig({
         maxVideoSize: 100, // MB, default 100
         maxDefaultSize: 10, // MB for any other type, default 10
         permissionsModel: "media", // Django model for change/delete checks in the editor
+        pageSize: 20, // media per page until the user picks another size, default 20
+        pageSizeOptions: [20, 50, 100], // sizes offered next to the pagination; pageSize is added when missing
       },
     },
   },
 });
 ```
 
+The page size applies to the whole library: the media page, the picker dialog and the media fields of a form, which open the dialog.
+
 ---
 
 ## Backend adapters
 
-Backend-specific request/response transforms (filter syntax, response shape, language params) are handled by a **media adapter** — not hard-coded into the store. The store speaks **canonical** params (`page`, `search`, `mime`, `all`); the adapter maps them to the target backend.
+Backend-specific request/response transforms (filter syntax, response shape, language params) are handled by a **media adapter** — not hard-coded into the store. The store speaks **canonical** params (`page`, `pageSize`, `search`, `mime`, `all`); the adapter maps them to the target backend.
 
 The adapter is injected as `$mapoMediaAdapter` by a Nuxt plugin (functions are not serializable through `runtimeConfig`, so this mirrors the `$mapoFormRegistry` pattern). The default adapter applies plain REST semantics:
 
@@ -161,6 +167,7 @@ interface MediaAdapter {
   /** Map canonical list params to backend query params. */
   buildListParams?(ctx: {
     page?;
+    pageSize?; // default adapter: page_size
     search?;
     mime?;
     all?;
@@ -198,6 +205,7 @@ Every method is optional; the default adapter applies plain REST semantics.
 `@mapomodule/mapo-integrations-camomilla` auto-registers an adapter that speaks Camomilla's dialect:
 
 - mime filter → `fltr=mime_type=<value>`
+- page size → `items` (Camomilla's paginator reads no `page_size`; its media folders view shows 18 media per page when none is asked, and sets no upper limit)
 - detail params → `language_code`
 - folder create/update payload → `{ title, slug, updir }` (instead of `{ name, parent }`)
 - folder reads normalized back to the canonical `{ name, parent, path }` (the store reads a nested `parent` by its id)
@@ -218,6 +226,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   Object.assign(nuxtApp.$mapoMediaAdapter, {
     buildListParams: (ctx) => ({
       page: ctx.page,
+      per_page: ctx.pageSize, // backend uses `per_page` instead of `page_size`
       q: ctx.search, // backend uses `q` instead of `search`
       type: ctx.mime?.replace("/*", ""), // backend uses `type=image`
     }),
@@ -291,23 +300,26 @@ Auto-imported Pinia store available throughout the app.
 
 ### State
 
-| Property         | Type                               | Description                                                                                    |
-| ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `medias`         | `MediaItem[]`                      | Media in the current folder/page                                                               |
-| `folders`        | `MediaFolder[]`                    | Folders in the current directory                                                               |
-| `folderChildren` | `Record<string, MediaFolder[]>`    | Subfolders seen so far, by folder id (`root` on top): the tree                                 |
-| `parentFolders`  | `MediaFolder[]`                    | Path from the root to the folder on screen, read from the folder cache                         |
-| `page` / `pages` | `number`                           | Pagination                                                                                     |
-| `mimeType`       | `string \| null`                   | Active MIME filter                                                                             |
-| `lockedMime`     | `string \| null`                   | MIME constraint imposed by a picker — `setMimeType` cannot widen past it                       |
-| `loading`        | `boolean`                          | Fetch in progress                                                                              |
-| `editMedia`      | `MediaItem \| null`                | Media open in the editor                                                                       |
-| `selection`      | `MediaItem \| MediaItem[] \| null` | Current picker selection                                                                       |
-| `editList`       | `number[]`                         | IDs flagged for bulk operations                                                                |
-| `selectMode`     | `SelectMode`                       | Selection mode                                                                                 |
-| `queuedUploads`  | `File[]`                           | Files handed to the uploader by the gallery, queued when it opens                              |
-| `movingFolderId` | `number \| null`                   | Folder `moveFolder` is moving; the tree disables its row actions meanwhile                     |
-| `dragged`        | `MediaDrag \| null`                | What is being dragged in the manager: `{ kind: "media", ids }` or `{ kind: "folder", folder }` |
+| Property          | Type                               | Description                                                                                    |
+| ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `medias`          | `MediaItem[]`                      | Media in the current folder/page                                                               |
+| `folders`         | `MediaFolder[]`                    | Folders in the current directory                                                               |
+| `folderChildren`  | `Record<string, MediaFolder[]>`    | Subfolders seen so far, by folder id (`root` on top): the tree                                 |
+| `parentFolders`   | `MediaFolder[]`                    | Path from the root to the folder on screen, read from the folder cache                         |
+| `page` / `pages`  | `number`                           | Pagination                                                                                     |
+| `pageSize`        | `number`                           | Media per page, sent with every list request; back to `defaultPageSize` on `reset()`           |
+| `defaultPageSize` | `number`                           | Read-only config: `mapo.uikit.media.pageSize` (default 20)                                     |
+| `pageSizeOptions` | `number[]`                         | Read-only config: `mapo.uikit.media.pageSizeOptions` with the default, ascending               |
+| `mimeType`        | `string \| null`                   | Active MIME filter                                                                             |
+| `lockedMime`      | `string \| null`                   | MIME constraint imposed by a picker — `setMimeType` cannot widen past it                       |
+| `loading`         | `boolean`                          | Fetch in progress                                                                              |
+| `editMedia`       | `MediaItem \| null`                | Media open in the editor                                                                       |
+| `selection`       | `MediaItem \| MediaItem[] \| null` | Current picker selection                                                                       |
+| `editList`        | `number[]`                         | IDs flagged for bulk operations                                                                |
+| `selectMode`      | `SelectMode`                       | Selection mode                                                                                 |
+| `queuedUploads`   | `File[]`                           | Files handed to the uploader by the gallery, queued when it opens                              |
+| `movingFolderId`  | `number \| null`                   | Folder `moveFolder` is moving; the tree disables its row actions meanwhile                     |
+| `dragged`         | `MediaDrag \| null`                | What is being dragged in the manager: `{ kind: "media", ids }` or `{ kind: "folder", folder }` |
 
 ### Getters
 
@@ -325,6 +337,7 @@ Auto-imported Pinia store available throughout the app.
 const store = useMediaStore()
 
 await store.getRoot({ page?, search?, mime?, all? })  // fetch current folder
+await store.setPageSize(50)                           // 50 media per page, from page 1 of the same view
 await store.navigateToFolder(folder | null)           // null = root; uses detail(folderId)
 await store.loadFolderChildren(folderId | null)       // load a tree branch without navigating
 await store.openEditor(media)                          // fetch detail + open drawer
@@ -376,8 +389,11 @@ Main shell. Mounts the store and calls `reset()` on `onUnmounted`.
 | `languages`        | `string[]`                         | —        | Metadata languages (default: the endpoint's `lang_info`)       |
 | `defaultLang`      | `string`                           | —        | Language the editor opens on and uploads write into            |
 | `initialSelection` | `MediaItem \| MediaItem[] \| null` | `null`   | Pre-seed the picker selection (e.g. the field's current value) |
+| `syncUrl`          | `boolean`                          | `true`   | Keep the page size in the page URL (`?page_size=`)             |
 
 Emits `update:selection` with `MediaItem | MediaItem[] | null` in picker mode. When `mime` is set it is treated as a **hard lock** (`lockMimeType`): the folders panel only offers the matching filter. When `defaultLang` is set, media detail fetches send it as `language_code`.
+
+The page size picked in the gallery goes to the page URL as `?page_size=`, as `MapoList` does: written when it is not the default, dropped when it is, read back when the page loads, so a reload or the back button keep it. A size the library does not offer (`pageSizeOptions`) falls back to the default. Set `syncUrl` to `false` where the manager does not own the URL, such as a modal of your own: `MapoMediaManagerDialog` does, so a picker keeps the size only while it is open.
 
 Slots: `actions` — custom buttons rendered in a footer bar below the content (v1 parity).
 
@@ -385,7 +401,7 @@ In `multi` mode the gallery shows a **selection strip** above the grid: click a 
 
 ### `<MapoMediaGallery>`
 
-The grid of the folder on screen, with the selection strip (pickers), the bulk bar and pagination. Its first row tells where uploads land, the folder on screen, and has **Upload here**, which opens the file picker; files dragged in from the computer can be dropped anywhere on the gallery. Either way the files wait in `store.queuedUploads` and the gallery emits `upload`. The manager then opens the Upload tab, which queues them for the folder on screen, with title, alt text and description to fill in before uploading.
+The grid of the folder on screen, with the selection strip (pickers), the bulk bar and pagination. Next to the pagination a select sets how many media a page shows (`store.setPageSize`), among `mapo.uikit.media.pageSizeOptions`; it stays while the folder has media, even when they fit in one page, and the library reloads from the first page. Its first row tells where uploads land, the folder on screen, and has **Upload here**, which opens the file picker; files dragged in from the computer can be dropped anywhere on the gallery. Either way the files wait in `store.queuedUploads` and the gallery emits `upload`. The manager then opens the Upload tab, which queues them for the folder on screen, with title, alt text and description to fill in before uploading.
 
 A card dragged onto a folder of the tree, the root included, moves there through `store.moveMedia`, as **Move to…** does; a card of the bulk selection takes the whole selection with it, and the dragged cards are dimmed while the drag lasts. Cards drag under the same rule as **Move to…**: in the manager (not in a picker), with the `change` permission.
 
