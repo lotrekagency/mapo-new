@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRenderer, h } from "vue";
+import type { App, Component } from "vue";
+import {
+  CalendarDate,
+  Time,
+  getLocalTimeZone,
+  today,
+} from "@internationalized/date";
+
+import MapoDateTimeField from "../runtime/components/fields/MapoDateTimeField.vue";
+import type { DateDescriptor } from "../runtime/types/index.js";
+
+// The datetime field's time input: what it shows, and how a change of the time
+// or of the date is merged into the stored value. The Nuxt UI components are
+// stand-ins; the popover renders its trigger and its content at once.
+
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+
+interface HeadlessNode {
+  type: string;
+  parent: HeadlessNode | null;
+  children: HeadlessNode[];
+  props: Record<string, unknown>;
+}
+
+const headlessNode = (type: string): HeadlessNode => ({
+  type,
+  parent: null,
+  children: [],
+  props: {},
+});
+
+const { createApp } = createRenderer<HeadlessNode, HeadlessNode>({
+  createElement: (type) => headlessNode(type),
+  createText: () => headlessNode("#text"),
+  createComment: () => headlessNode("#comment"),
+  setText: () => {},
+  setElementText: (node) => {
+    node.children = [];
+  },
+  patchProp(node, key, _previous, next) {
+    node.props[key] = next;
+  },
+  insert(child, parent, anchor) {
+    child.parent = parent;
+    const at = anchor ? parent.children.indexOf(anchor) : -1;
+    parent.children.splice(at < 0 ? parent.children.length : at, 0, child);
+  },
+  remove(child) {
+    child.parent?.children.splice(child.parent.children.indexOf(child), 1);
+    child.parent = null;
+  },
+  parentNode: (node) => node.parent,
+  nextSibling: (node) =>
+    node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+});
+
+/** A stand-in that keeps its model and reports a change through `onChange`. */
+const modelStub = (type: string, extraProps: string[] = []): Component => ({
+  props: ["modelValue", ...extraProps],
+  emits: ["update:modelValue"],
+  setup:
+    (props, { emit }) =>
+    () =>
+      h(type, {
+        ...props,
+        value: props.modelValue,
+        onChange: (value: unknown) => emit("update:modelValue", value),
+      }),
+});
+
+const stubs: Record<string, Component> = {
+  UPopover: {
+    setup:
+      (_, { slots }) =>
+      () =>
+        h("popover", [slots.default?.(), slots.content?.()]),
+  },
+  UButton: {
+    setup:
+      (_, { slots }) =>
+      () =>
+        h("button", slots.default?.()),
+  },
+  UIcon: { render: () => h("icon") },
+  UCalendar: modelStub("calendar"),
+  UInputTime: modelStub("input-time", ["hourCycle"]),
+  UInput: modelStub("number-input"),
+};
+
+const all = (node: HeadlessNode): HeadlessNode[] => [
+  node,
+  ...node.children.flatMap(all),
+];
+
+let app: App<HeadlessNode> | undefined;
+let root: HeadlessNode;
+let emitted: (string | null)[];
+
+function mount(modelValue: unknown, attrs: DateDescriptor["attrs"] = {}) {
+  root = headlessNode("root");
+  emitted = [];
+  const descriptor: DateDescriptor = {
+    key: "published_at",
+    type: "datetime",
+    attrs,
+  };
+  const host: Component = {
+    render: () =>
+      h(MapoDateTimeField, {
+        modelValue,
+        descriptor,
+        "onUpdate:modelValue": (value: string | null) => emitted.push(value),
+      }),
+  };
+  app = createApp(host);
+  for (const [name, stub] of Object.entries(stubs)) app.component(name, stub);
+  app.mount(root);
+}
+
+const find = (type: string) => all(root).find((node) => node.type === type);
+const timeInput = () => find("input-time");
+const timeShown = () => timeInput()!.props.value as Time | undefined;
+
+function changeTime(value: unknown) {
+  (timeInput()!.props.onChange as (value: unknown) => void)(value);
+}
+
+function changeDate(value: unknown) {
+  (find("calendar")!.props.onChange as (value: unknown) => void)(value);
+}
+
+afterEach(() => {
+  app?.unmount();
+  app = undefined;
+});
+
+describe("MapoDateTimeField", () => {
+  it("edits the time with a time input on 24 hours, not with number inputs", () => {
+    mount("2026-12-04T14:30:00");
+
+    expect(timeShown()).toBeInstanceOf(Time);
+    expect(timeShown()).toMatchObject({ hour: 14, minute: 30 });
+    expect(timeInput()!.props.hourCycle).toBe(24);
+    expect(find("number-input")).toBeUndefined();
+  });
+
+  it("shows an empty time input when there is no value", () => {
+    mount(null);
+
+    expect(timeShown()).toBeUndefined();
+  });
+
+  it("keeps the date when the time changes", () => {
+    mount("2026-12-04T14:30:00");
+
+    changeTime(new Time(9, 5));
+
+    expect(emitted).toEqual(["2026-12-04T09:05:00"]);
+  });
+
+  it("puts a time set before any date on today's date", () => {
+    mount(null);
+
+    changeTime(new Time(9, 5));
+
+    expect(emitted).toEqual([`${today(getLocalTimeZone())}T09:05:00`]);
+  });
+
+  it("leaves the stored value as it is while the time is incomplete", () => {
+    mount("2026-12-04T14:30:00");
+
+    changeTime(undefined);
+
+    expect(emitted).toEqual([]);
+  });
+
+  it("keeps the time when the date changes", () => {
+    mount("2026-12-04T14:30:00");
+
+    changeDate(new CalendarDate(2026, 12, 25));
+
+    expect(emitted).toEqual(["2026-12-25T14:30:00"]);
+  });
+
+  it("shows the local time and stores a UTC instant with tz: utc", () => {
+    const stored = new Date("2026-12-04T13:30:00Z");
+    mount(stored.toISOString(), { tz: "utc" });
+
+    expect(timeShown()).toMatchObject({
+      hour: stored.getHours(),
+      minute: stored.getMinutes(),
+    });
+
+    changeTime(new Time(9, 5));
+
+    const local = new Date(
+      stored.getFullYear(),
+      stored.getMonth(),
+      stored.getDate(),
+      9,
+      5,
+    );
+    expect(emitted).toEqual([local.toISOString()]);
+  });
+});

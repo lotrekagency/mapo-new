@@ -174,7 +174,7 @@ Date-only picker. Serializes as `YYYY-MM-DD`.
 
 ### MapoTimeField
 
-Time-only picker. Emits `HH:MM` format.
+Time-only input (`UInputTime`): hours and minutes on a 24-hour clock, stored as `HH:MM`, or `null` once the input is emptied. It reads `HH:MM`, `HH:MM:SS` and `HH:MM:SS.ffffff` (the way Django REST Framework returns a `TimeField`), and the time part of an ISO datetime. Seconds are not shown, so an edit drops them. `passthrough: { hourCycle: 12 }` shows a 12-hour clock; the stored value stays on 24 hours.
 
 | Prop         | Type             | Description            |
 | ------------ | ---------------- | ---------------------- |
@@ -183,7 +183,7 @@ Time-only picker. Emits `HH:MM` format.
 
 ### MapoDateTimeField
 
-Combined date + time picker with optional timezone handling (`naive` / `UTC`).
+Combined date + time picker with optional timezone handling (`naive` / `UTC`): a calendar with a time input below it (`UInputTime`, hours and minutes on a 24-hour clock, like the label of the trigger). Changing the date keeps the time and changing the time keeps the date; a time set before any date goes on today's date. While the time input has an empty segment the stored value does not change; the clear button empties the field. Seconds are not shown, so an edit drops them.
 
 | Prop         | Type             | Description                                             |
 | ------------ | ---------------- | ------------------------------------------------------- |

@@ -3,13 +3,18 @@ import { computed, ref } from "vue";
 import {
   parseDateTime,
   CalendarDateTime,
+  Time,
   today,
   getLocalTimeZone,
 } from "@internationalized/date";
 import { useI18n } from "vue-i18n";
 import type { DateDescriptor } from "../../types/index.js";
 
-/** Datetime field with configurable naive/UTC serialisation semantics. */
+/**
+ * Datetime field: a calendar with a time input below it (`UInputTime`, hours
+ * and minutes on a 24-hour clock), with configurable naive/UTC serialisation
+ * semantics.
+ */
 const props = defineProps<{
   modelValue: unknown;
   descriptor: DateDescriptor;
@@ -80,9 +85,12 @@ const displayLabel = computed(() => {
   return `${date} ${time}`;
 });
 
-// Separate refs for the time picker
-const timeHour = computed(() => calendarValue.value?.hour ?? 0);
-const timeMinute = computed(() => calendarValue.value?.minute ?? 0);
+// The time input shows the hours and minutes of the stored value.
+const timeValue = computed<Time | undefined>(() => {
+  const v = calendarValue.value;
+  if (!v) return undefined;
+  return new Time(v.hour, v.minute);
+});
 
 function onDateSelect(date: unknown) {
   const d = date as CalendarDateTime | null;
@@ -97,22 +105,26 @@ function onDateSelect(date: unknown) {
   emitFromCalendar(merged);
 }
 
-function onTimeChange(part: "hour" | "minute", val: string) {
-  const n = Math.max(
-    0,
-    Math.min(part === "hour" ? 23 : 59, parseInt(val) || 0),
+// Where a time set before any date goes: today, at midnight.
+function todayAtMidnight(): CalendarDateTime {
+  const t = today(getLocalTimeZone());
+  return new CalendarDateTime(t.year, t.month, t.day, 0, 0);
+}
+
+// The time input writes its model once hours and minutes are both filled. An
+// emptied segment (`undefined`) leaves the stored value as it is until the
+// time is complete again; the clear button empties the whole field.
+function onTimeChange(value: unknown) {
+  const time = value as { hour?: unknown; minute?: unknown } | null | undefined;
+  const hour = time?.hour;
+  const minute = time?.minute;
+  const hasHour = typeof hour === "number";
+  const hasMinute = typeof minute === "number";
+  if (!hasHour || !hasMinute) return;
+  const base = calendarValue.value ?? todayAtMidnight();
+  emitFromCalendar(
+    new CalendarDateTime(base.year, base.month, base.day, hour, minute),
   );
-  const base =
-    calendarValue.value ??
-    (() => {
-      const t = today(getLocalTimeZone());
-      return new CalendarDateTime(t.year, t.month, t.day, 0, 0);
-    })();
-  const merged =
-    part === "hour"
-      ? new CalendarDateTime(base.year, base.month, base.day, n, base.minute)
-      : new CalendarDateTime(base.year, base.month, base.day, base.hour, n);
-  emitFromCalendar(merged);
 }
 
 function clear() {
@@ -147,32 +159,14 @@ function clear() {
           @update:model-value="onDateSelect"
         />
 
-        <!-- Time picker -->
+        <!-- Time input: on 24 hours, like the label of the trigger -->
         <div class="flex items-center gap-2 border-t border-default pt-3">
           <UIcon name="i-lucide-clock" class="text-dimmed shrink-0" />
-          <div class="flex items-center gap-1">
-            <UInput
-              type="number"
-              :model-value="timeHour"
-              min="0"
-              max="23"
-              class="w-14 text-center"
-              @update:model-value="
-                (v: unknown) => onTimeChange('hour', String(v))
-              "
-            />
-            <span class="text-muted font-medium">:</span>
-            <UInput
-              type="number"
-              :model-value="timeMinute"
-              min="0"
-              max="59"
-              class="w-14 text-center"
-              @update:model-value="
-                (v: unknown) => onTimeChange('minute', String(v))
-              "
-            />
-          </div>
+          <UInputTime
+            :model-value="timeValue"
+            :hour-cycle="24"
+            @update:model-value="onTimeChange"
+          />
           <UButton
             variant="ghost"
             color="neutral"
