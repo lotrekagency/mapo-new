@@ -1,3 +1,19 @@
+# @mapomodule/uikit [2.0.0-beta.23](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/uikit@2.0.0-beta.22...@mapomodule/uikit@2.0.0-beta.23) (2026-12-11)
+
+### Bug Fixes
+
+- **uikit:** make the documented media type imports resolve ([f8722e8](https://github.com/lotrekagency/mapo-new/commit/f8722e8f4a886a0dd47df8c7358c1158ee677ed7))
+- **uikit:** type the menu manager's editor slots ([f25fa32](https://github.com/lotrekagency/mapo-new/commit/f25fa32e1660e88548b6657d3d29f006a045bc55))
+
+### Features
+
+- **uikit:** let the media library choose how many media a page shows ([e24e016](https://github.com/lotrekagency/mapo-new/commit/e24e0168c05613b615a2761a5d7e15943098ca43))
+
+### Dependencies
+
+- **@mapomodule/form:** upgraded to 2.0.0-beta.20
+- **@mapomodule/i18n:** upgraded to 2.0.0-beta.10
+
 # @mapomodule/uikit [2.0.0-beta.22](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/uikit@2.0.0-beta.21...@mapomodule/uikit@2.0.0-beta.22) (2026-12-01)
 
 ### Bug Fixes
