@@ -12,13 +12,16 @@ import {
   useMapoAiMagicFill,
 } from "../composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../composables/useMapoAiMagicFill";
+import type { MapoAiMediaLibrary } from "../composables/magicFillMedia";
 
 const props = defineProps<{
   /** The detail it fills: the context of `MapoDetail`, from `useMapoDetail()`. */
   detail: MapoAiMagicFillDetail;
+  /** The app's media library, where the media of a source go up: the plugin of Magic Fill gives uikit's. */
+  library?: MapoAiMediaLibrary;
 }>();
 
-const magic = useMapoAiMagicFill(props.detail);
+const magic = useMapoAiMagicFill(props.detail, { library: props.library });
 const { t, available, choices, phase, open } = magic;
 const presence = joinMagicFill(magic, "action");
 onBeforeUnmount(presence.leave);
@@ -49,5 +52,6 @@ function openPanel(): void {
       {{ t("mapo.ai.magicFill.noProvider") }}
     </p>
     <MapoAiMagicFillPanel v-if="rendersPanel" :detail="detail" />
+    <MapoAiMagicFillCleanup v-if="rendersPanel" :detail="detail" />
   </div>
 </template>

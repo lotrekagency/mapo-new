@@ -230,7 +230,7 @@ function relationFieldOf(
 }
 
 /** The fields of a repeater's items: its own, and each template's with its key. */
-function itemFieldsOf(
+export function itemFieldsOf(
   descriptor: Record<string, unknown>,
 ): [readonly unknown[], string | undefined][] {
   const lists: [readonly unknown[], string | undefined][] = [];

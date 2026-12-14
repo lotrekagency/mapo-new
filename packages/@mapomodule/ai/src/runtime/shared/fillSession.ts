@@ -2,31 +2,37 @@
  * The session of a form's fill as a draft keeps it: what `snapshot()` of
  * `useMapoAiFill()` writes and `resume()` reads back. Only what the session
  * knows of the form: the AI's values with their quotes, what became of
- * each, what undoing puts back, and who answered. Never the source, the
- * files or the operator's instructions. It comes back from the browser's
- * storage, so it is read as outside data.
+ * each, what undoing puts back, who answered, and the media of the source
+ * the answers named (never their files). Never the source, the files or the
+ * operator's instructions. It comes back from the browser's storage, so it
+ * is read as outside data.
  */
 
 import type {
   MapoAiFillAction,
   MapoAiFillReview,
   MapoAiModelWrite,
+  MapoAiWrittenMeta,
 } from "./fill";
 import { holdsRelation, isSafePath, readMapoAiFieldOutcome } from "./fill";
 import { isRecord } from "./guards";
+import { readMapoAiMediaSession } from "./mediaFill";
+import type { MapoAiMediaSession } from "./mediaFill";
 import { MAPO_AI_RELATION_CANDIDATES_MAX, isScalar } from "./relations";
 import type { MapoAiRelationCandidate, MapoAiRelationMatch } from "./relations";
 import type { AiFieldOutcome } from "./sanitize";
+import { readMapoAiWrittenMeta } from "./write";
 
 /**
  * The format of a kept session: a draft of another one is not read, but
  * for the first, which kept no related records (its relations were the
- * operator's to set).
+ * operator's to set), the second, which kept no media, and the third,
+ * which kept no text written (`write`).
  */
-export const MAPO_AI_FILL_SESSION_FORMAT = 2;
+export const MAPO_AI_FILL_SESSION_FORMAT = 4;
 
 /** Formats the reader takes. */
-const READABLE_FORMATS: ReadonlySet<unknown> = new Set([1, 2]);
+const READABLE_FORMATS: ReadonlySet<unknown> = new Set([1, 2, 3, 4]);
 
 /** An answer that joined a session: who gave it, and when. */
 export interface MapoAiFillAnswer {
@@ -73,6 +79,8 @@ export interface MapoAiFillSessionField {
   held?: string;
   /** What was found for the related records its value names, and what became of them. */
   relations?: MapoAiRelationMatch[];
+  /** For a text the AI wrote: its facts with their sources, and the checks. */
+  written?: MapoAiWrittenMeta;
   /** Its writes, oldest first: what `restore()` and `undo()` put back. */
   writes: MapoAiFillSessionWrite[];
 }
@@ -84,6 +92,8 @@ export interface MapoAiFillSession {
   rounds: number;
   answers: MapoAiFillAnswer[];
   fields: MapoAiFillSessionField[];
+  /** The media of the source its answers named, those uploaded, the folder. */
+  media?: MapoAiMediaSession;
 }
 
 /** Every action, as a record: a new one does not compile until it is named here. */
@@ -132,7 +142,14 @@ export function readMapoAiFillSession(
     paths.add(field.path);
     fields.push(field);
   }
-  return { format: MAPO_AI_FILL_SESSION_FORMAT, rounds, answers, fields };
+  const media = readMapoAiMediaSession(value.media);
+  return {
+    format: MAPO_AI_FILL_SESSION_FORMAT,
+    rounds,
+    answers,
+    fields,
+    ...(media ? { media } : {}),
+  };
 }
 
 /**
@@ -224,6 +241,10 @@ function fieldOf(
   }
   if (!isFlagged || !isReviewed || !isHeld || !outcome) return undefined;
   const relations = relationsOf(value.relations, path);
+  const written =
+    value.written === undefined
+      ? undefined
+      : readMapoAiWrittenMeta(value.written);
   // A value that names records, without what was found for them, is the
   // operator's to set: it waits no more for Apply, which would write the
   // names themselves.
@@ -242,6 +263,7 @@ function fieldOf(
     round,
     ...(typeof held === "string" ? { held } : {}),
     ...(relations ? { relations } : {}),
+    ...(written ? { written } : {}),
     writes: writesOf(value.writes) ?? [],
   };
 }

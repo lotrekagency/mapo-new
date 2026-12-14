@@ -3,8 +3,15 @@ import { MAPO_AI_CONTRACT_VERSION } from "../../shared/gateway";
 import type { MapoAiStatus } from "../../shared/gateway";
 import { readMapoAiCaller } from "../auth/nitro";
 import { mapoAiLinksAreOn } from "../links/nitro";
+import {
+  mapoAiMediaAreOn,
+  mapoAiMediaFilesAreOn,
+  mapoAiMediaFolder,
+} from "../media/nitro";
 import { mapoAiReaderStatuses } from "../readers/nitro";
+import { mapoAiSearchMode } from "../search/nitro";
 import { mapoAiPreference, mapoAiUserPolicy } from "../run/nitro";
+import { writeIsOn } from "../run/run";
 import { providerStatuses } from "../run/policy";
 import { mapoAiStorageState } from "../storage/nitro";
 
@@ -12,8 +19,12 @@ import { mapoAiStorageState } from "../storage/nitro";
  * `GET /_mapo/ai/status`: what the gateway offers the signed-in user: the
  * providers `run` may call for them, with their models and, for those that
  * call with a key, where their key comes from (never the key); the
- * defaults, the limits, the formats `read` takes and whether `read/link`
- * reads the pages of links; to the AI's admins
+ * defaults, the limits, the formats `read` takes, whether `read/link`
+ * reads the pages of links, whether sources give their media and `media`
+ * fetches them, whether `media/check` checks the operator's files, the
+ * folder of the media library Magic Fill uploads into at first, where
+ * `search` finds a record's pages on the web, and whether `run` writes a
+ * record's texts; to the AI's admins
  * also the state of its storage. Like every route of the gateway it
  * answers 401 without a session, and 503 when the admins' keys are stored
  * and cannot be read.
@@ -44,5 +55,11 @@ export default defineEventHandler(async (event): Promise<MapoAiStatus> => {
   status.limits = { ...policy.options.limits };
   status.readers = mapoAiReaderStatuses(event);
   status.links = mapoAiLinksAreOn(event);
+  status.media = mapoAiMediaAreOn(event);
+  status.mediaFiles = mapoAiMediaFilesAreOn(event);
+  status.mediaFolder = mapoAiMediaFolder(event);
+  const search = mapoAiSearchMode(policy);
+  if (search) status.search = search;
+  if (writeIsOn(policy.options)) status.write = true;
   return status;
 });

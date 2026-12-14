@@ -20,6 +20,11 @@ export interface MapoAiFetchRequest {
   readonly signal: AbortSignal;
   /** The operator's languages, as their browser asks for them (`accept-language`). */
   readonly languages?: string;
+  /**
+   * The types the gateway takes, as an `Accept` header: a source's medium
+   * asks for media, a page for pages. A fetcher may leave it out.
+   */
+  readonly accept?: string;
 }
 
 /** A page fetched. */

@@ -2,8 +2,10 @@
  * Finding a quote of the AI in the source, and a value in a quote.
  *
  * Text is compared after the differences a copy may bring: case, Unicode
- * forms, typographic quotes, dashes and spaces, and the words a PDF splits
- * at the end of a line. Dates, times and links are read from the quote as
+ * forms, typographic quotes, dashes and spaces, the borders of a table's
+ * cells, and the words a PDF splits at the end of a line. The marks of a
+ * PDF's pages are the reader's words, never searched: they say on which
+ * page a quote stands. Dates, times and links are read from the quote as
  * the source writes them.
  */
 import { markdownToText } from "./markdown";
@@ -15,6 +17,9 @@ const PLAIN_FORMS: readonly [RegExp, string][] = [
   [/[\u2010-\u2015\u2212]/g, "-"],
   [/\u2026/g, "..."],
   [/\u00AD/g, ""],
+  // A table's cell borders, as the readers of sheets write them: a quote
+  // across cells is found whether the AI copies them or not.
+  [/\|/g, " "],
 ];
 
 function plainForms(text: string): string {
@@ -30,19 +35,33 @@ function collapse(text: string): string {
 
 /**
  * Text as it is compared: Unicode compatibility forms, plain quotes and
- * dashes, one space for any run of white space, lower case.
+ * dashes, a space for a cell's border (`|`), one space for any run of
+ * white space, lower case.
  */
 export function normalizeText(text: string): string {
   return collapse(plainForms(text));
 }
 
+/** The line the reader of PDFs writes before a page's text. */
+export function pageMarkOf(page: number): string {
+  return `[Page ${page}]`;
+}
+
+/** A page's mark on a line of its own, with the page's number. */
+const PAGE_MARK = /^\[Page (\d+)\][ \t]*$/gm;
+
+/** The text without its pages' marks: a quote that runs from a page to the next is found. */
+function withoutPageMarks(text: string): string {
+  return text.replace(PAGE_MARK, "");
+}
+
 /**
- * The source as it is searched, in two readings of a word split at the end
- * of a line (`lavo-\nri`): joined (`lavori`) and with the hyphen
- * (`lavo-ri`, for compounds such as `ex-\nministro`).
+ * The source as it is searched, without its pages' marks, in two readings
+ * of a word split at the end of a line (`lavo-\nri`): joined (`lavori`)
+ * and with the hyphen (`lavo-ri`, for compounds such as `ex-\nministro`).
  */
 export function searchableSource(source: string): string[] {
-  const plain = plainForms(source);
+  const plain = plainForms(withoutPageMarks(source));
   const joined = plain.replace(/(\p{L})-[ \t]*\r?\n\s*(\p{L})/gu, "$1$2");
   const hyphenated = plain.replace(/(\p{L})-[ \t]*\r?\n\s*(\p{L})/gu, "$1-$2");
   return [...new Set([collapse(joined), collapse(hyphenated)])];
@@ -132,6 +151,76 @@ export function isQuoted(
     }
     return true;
   });
+}
+
+/** A part of the source as it is searched: its name, and each of its pages when it marks them. */
+export interface SearchablePart {
+  name?: string;
+  readings: string[];
+  pages: { page: number; readings: string[] }[];
+}
+
+/** Where a quote found in the source stands: its part, by name, and the page of a PDF. */
+export interface QuoteAt {
+  part?: string;
+  page?: number;
+}
+
+/** A part as the reader of PDFs writes it: a page's mark on its first line. */
+const STARTS_WITH_PAGE = /^\[Page \d+\][ \t]*(?:\r?\n|$)/;
+
+/**
+ * The parts of a source as they are searched, each with its pages: the
+ * text after each mark of a page, up to the next one. Only a part that
+ * starts with a mark, as the reader of PDFs writes it, has pages: a line
+ * `[Page 99]` inside a pasted text or a web page names no page.
+ */
+export function searchableParts(
+  parts: readonly { name?: string; text: string }[],
+): SearchablePart[] {
+  return parts.map((part) => {
+    const hasPages = STARTS_WITH_PAGE.test(part.text);
+    const marks = hasPages ? [...part.text.matchAll(PAGE_MARK)] : [];
+    const pages = marks.map((mark, at) => {
+      const start = (mark.index ?? 0) + mark[0].length;
+      const end = marks[at + 1]?.index ?? part.text.length;
+      return {
+        page: Number(mark[1]),
+        readings: searchableSource(part.text.slice(start, end)),
+      };
+    });
+    return {
+      ...(part.name ? { name: part.name } : {}),
+      readings: searchableSource(part.text),
+      pages,
+    };
+  });
+}
+
+/**
+ * Where a quote the source holds stands: the first part that holds it
+ * whole, by its name, and the first of its pages that does. A quote across
+ * two parts has no place, one across two pages its part alone; a part
+ * without a name and without pages gives none.
+ *
+ * @param parts The source's parts from `searchableParts()`.
+ * @param oneWord When a quote of one word or number counts, as `isQuoted()` reads it.
+ */
+export function quoteAt(
+  parts: readonly SearchablePart[],
+  quote: string,
+  oneWord: OneWordQuotes,
+): QuoteAt | undefined {
+  const part = parts.find((one) => isQuoted(one.readings, quote, oneWord));
+  if (!part) return undefined;
+  const page = part.pages.find((one) =>
+    isQuoted(one.readings, quote, oneWord),
+  )?.page;
+  const at: QuoteAt = {
+    ...(part.name ? { part: part.name } : {}),
+    ...(page !== undefined ? { page } : {}),
+  };
+  return at.part !== undefined || at.page !== undefined ? at : undefined;
 }
 
 /**

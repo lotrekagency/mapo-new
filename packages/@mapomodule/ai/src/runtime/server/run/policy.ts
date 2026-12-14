@@ -18,6 +18,7 @@ import type {
   MapoAiRefusalReason,
   MapoAiRunRequest,
 } from "../../shared/gateway";
+import { providerSearches } from "../providers/search";
 import type { MapoAiProvider } from "../providers/types";
 import type { MapoAiRunOptions } from "./options";
 
@@ -183,7 +184,10 @@ export function chooseProvider(
   const isDefaultProvider = id === defaults.provider;
   const model =
     requested?.model ??
-    (isDefaultProvider ? defaults.models[task] : usable.models[0]);
+    // Writing texts takes the model that fills a record, unless one is asked.
+    (isDefaultProvider
+      ? defaults.models[task === "write" ? "fill" : task]
+      : usable.models[0]);
   if (model === undefined || !usable.models.includes(model)) {
     throw createError({
       statusCode: 403,
@@ -201,13 +205,14 @@ export function chooseProvider(
   return { usable, model };
 }
 
-/** The usable providers as `status` lists them. */
+/** The usable providers as `status` lists them, with those that search said. */
 export function providerStatuses(policy: MapoAiPolicy): MapoAiProviderStatus[] {
   return policy.providers.map(({ provider, models, key }) => ({
     id: provider.id,
     ...(provider.label ? { label: provider.label } : {}),
     models: [...models],
     ...(key ? { key: structuredClone(key) } : {}),
+    ...(providerSearches(provider) ? { search: true as const } : {}),
   }));
 }
 

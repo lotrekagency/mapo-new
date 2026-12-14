@@ -43,12 +43,18 @@ const leaveGuards = vi.hoisted(() => [] as LeaveGuard[]);
 // One app instance for every call, as in an app: the extensions live on it.
 const nuxtApp = vi.hoisted(() => ({ $mapoFormRegistry: {} }));
 
+// The app's `mapo.uikit` runtime config, changed by the content-language tests.
+const runtimeConfig = vi.hoisted(() => ({
+  public: { mapoUikit: { contentLanguages: [] as string[] } },
+}));
+
 vi.mock("#app", () => ({
   useRouter: () => router,
   onBeforeRouteLeave: (guard: LeaveGuard) => {
     leaveGuards.push(guard);
   },
   useNuxtApp: () => nuxtApp,
+  useRuntimeConfig: () => runtimeConfig,
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@mapomodule/core/runtime/api/crud", () => ({ useCrud: () => crud }));
@@ -197,6 +203,10 @@ const MapoForm: Component = {
   },
 };
 
+// The language switch the detail renders, with what it was given.
+let langSwitch: { readonly langs: string[]; readonly value: string } | null =
+  null;
+
 const stubs: Record<string, Component> = {
   UButton,
   UCard: passthrough("UCard"),
@@ -204,7 +214,24 @@ const stubs: Record<string, Component> = {
   UIcon: passthrough("UIcon"),
   UModal: passthrough("UModal"),
   MapoForm,
-  MapoDetailLangSwitch: passthrough("MapoDetailLangSwitch"),
+  MapoDetailLangSwitch: {
+    name: "MapoDetailLangSwitch",
+    props: { modelValue: String, langs: Array },
+    setup(props: { modelValue?: string; langs?: string[] }) {
+      langSwitch = {
+        get langs() {
+          return props.langs ?? [];
+        },
+        get value() {
+          return props.modelValue ?? "";
+        },
+      };
+      onUnmounted(() => {
+        langSwitch = null;
+      });
+      return () => h("div");
+    },
+  },
   MapoDetailExtensions,
 };
 
@@ -248,6 +275,7 @@ const finishNavigation = (failure?: Error) => {
 const record = { id: 5, title: "News" };
 
 beforeEach(() => {
+  runtimeConfig.public.mapoUikit.contentLanguages = [];
   router.back.mockReset();
   router.replace.mockReset();
   router.afterEach.mockReset();
@@ -1093,6 +1121,90 @@ describe("MapoDetail draft parts", () => {
     expect(stored.has(key)).toBe(false);
   });
 
+  it("tells the parts what a discarded draft held, once, and a part that comes later then", async () => {
+    stored.set(
+      key,
+      JSON.stringify({
+        model: { title: "Draft" },
+        savedAt: Date.now(),
+        parts: { notes: { n: 2 }, plain: { p: 1 }, later: { m: 3 } },
+      }),
+    );
+    const found = vi.fn();
+    const seen = mountDrafting({ onDraftFound: found });
+    await settle();
+    vi.useFakeTimers();
+    const detail = seen.detail!;
+    const restored = vi.fn();
+    const notes = vi.fn();
+    const fresh = vi.fn();
+    detail.draft!.part("notes", {
+      save: () => undefined,
+      restore: restored,
+      discard: notes,
+    });
+    detail.draft!.part("fresh", {
+      save: () => undefined,
+      restore: restored,
+      discard: fresh,
+    });
+    // A part without `discard` is left alone.
+    detail.draft!.part("plain", { save: () => undefined, restore: restored });
+
+    const [, , , discard] = found.mock.calls[0]!;
+    discard();
+    discard();
+    expect(stored.has(key)).toBe(false);
+    expect(notes).toHaveBeenCalledTimes(1);
+    expect(notes).toHaveBeenCalledWith({ n: 2 });
+    // The draft holds nothing for it: nothing to discard.
+    expect(fresh).not.toHaveBeenCalled();
+
+    const later = vi.fn();
+    detail.draft!.part("later", {
+      save: () => undefined,
+      restore: restored,
+      discard: later,
+    });
+    expect(later).toHaveBeenCalledWith({ m: 3 });
+    expect(restored).not.toHaveBeenCalled();
+  });
+
+  it("discards the draft when a part throws, and tells a later part nothing once the record is saved", async () => {
+    stored.set(
+      key,
+      JSON.stringify({
+        model: { title: "Draft" },
+        savedAt: Date.now(),
+        parts: { broken: { b: 1 }, later: { m: 3 } },
+      }),
+    );
+    const found = vi.fn();
+    const seen = mountDrafting({ onDraftFound: found });
+    await settle();
+    vi.useFakeTimers();
+    const detail = seen.detail!;
+    detail.draft!.part("broken", {
+      save: () => undefined,
+      restore: () => {},
+      discard: () => {
+        throw new Error("a broken extension");
+      },
+    });
+
+    found.mock.calls[0]![3]();
+    expect(stored.has(key)).toBe(false);
+
+    await detail.save();
+    const later = vi.fn();
+    detail.draft!.part("later", {
+      save: () => undefined,
+      restore: () => {},
+      discard: later,
+    });
+    expect(later).not.toHaveBeenCalled();
+  });
+
   it("keeps nothing with drafts off", async () => {
     const seen = mountWithProbe({ fields });
     await settle();
@@ -1103,5 +1215,40 @@ describe("MapoDetail draft parts", () => {
     draft.touch();
     await autosave();
     expect(stored.size).toBe(0);
+  });
+});
+
+describe("MapoDetail content languages", () => {
+  it("keeps only the app's content languages, and hides a single one", async () => {
+    runtimeConfig.public.mapoUikit.contentLanguages = ["it"];
+    mountDetail({}, { languages: ["it", "en"] });
+    await settle();
+
+    expect(langSwitch).toBeNull();
+  });
+
+  it("follows the app's order, so its first language is the starting one", async () => {
+    runtimeConfig.public.mapoUikit.contentLanguages = ["en", "it"];
+    mountDetail({}, { languages: ["it", "en"] });
+    await settle();
+
+    expect(langSwitch?.langs).toEqual(["en", "it"]);
+    expect(langSwitch?.value).toBe("en");
+  });
+
+  it("never adds a language the page does not declare", async () => {
+    runtimeConfig.public.mapoUikit.contentLanguages = ["it", "de"];
+    mountDetail({}, { languages: ["it", "en"] });
+    await settle();
+
+    expect(langSwitch).toBeNull();
+  });
+
+  it("lets forceLanguages bypass it", async () => {
+    runtimeConfig.public.mapoUikit.contentLanguages = ["it"];
+    mountDetail({}, { languages: ["it", "en"], forceLanguages: ["it", "en"] });
+    await settle();
+
+    expect(langSwitch?.langs).toEqual(["it", "en"]);
   });
 });

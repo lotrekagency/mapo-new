@@ -93,9 +93,33 @@ export default defineNuxtConfig({
       settings: { path: false },
       // Links are on, and the gateway refuses the server's own addresses:
       // in development it may read this app's own pages, as the AI panels'
-      // sample link does (app/components/ai/AiSourceFile.vue). Another
-      // port: NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
+      // sample link does (app/components/ai/AiSourceFile.vue), and fetch the
+      // media of those pages, as /ai/media does with the museum's page
+      // (public/ai-files/media/). Another port:
+      // NUXT_MAPO_AI_WEB_ALLOW='["localhost:3100"]'.
       ...(isDevelopment ? { web: { allow: ["localhost:3000"] } } : {}),
+      // Find, the web search of Magic Fill, only on the pages that ask for
+      // it (/ai/magic-fill-search, `definePageMeta({ magicFill: { search:
+      // true } })`): the mock searches its fixtures, so it costs nothing and
+      // finds this app's own pages; a cloud provider would search the web.
+      search: "pages",
+      // Write, the second tab of Magic Fill, off unless the app turns it on:
+      // on every detail page here, where the mock writes the lines
+      // "Label: value" of the request (/ai/magic-fill-write).
+      write: true,
+      // Magic Fill uploads a source's media into "Website images" of the mock
+      // library (server/api/media/_store.ts) at first; the operator picks
+      // another folder for a session.
+      mediaFolder: 1,
+    },
+
+    uikit: {
+      // Content languages editors may switch between, in order. Empty: every
+      // page keeps the languages it declares (it and en here). For a backoffice
+      // in one language, start the dev server with
+      // NUXT_PUBLIC_MAPO_UIKIT_CONTENT_LANGUAGES='["it"]': the language tabs of
+      // the articles, the menus and the media editor go away (see /i18n).
+      contentLanguages: [],
     },
 
     i18n: {

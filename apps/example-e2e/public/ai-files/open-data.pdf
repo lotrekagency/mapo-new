@@ -1,0 +1,76 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Length 508 >>
+stream
+BT /F1 16 Tf 72 740 Td (Ten years of open data) Tj ET
+BT /F1 11 Tf 72 720 Td (City of Example - Open data report) Tj ET
+BT /F1 11 Tf 72 700 Td (Title: Ten years of open data) Tj ET
+BT /F1 11 Tf 72 680 Td (Subtitle: How a city opened its records to everyone) Tj ET
+BT /F1 11 Tf 72 660 Td (The city council published its first open dataset in 2016: the timetables) Tj ET
+BT /F1 11 Tf 72 640 Td (of its buses. Ten years later, more than 400 datasets are online.) Tj ET
+BT /F1 11 Tf 72 620 Td (Page 1 of 3) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 611 >>
+stream
+BT /F1 11 Tf 72 740 Td (City of Example - Open data report) Tj ET
+BT /F1 11 Tf 72 720 Td (Excerpt: The city council published its first open dataset in 2016.) Tj ET
+BT /F1 11 Tf 72 700 Td (What went online, year by year:) Tj ET
+BT /F1 11 Tf 72 680 Td (Year) Tj 150 0 Td (Datasets) Tj 150 0 Td (The first of its kind) Tj ET
+BT /F1 11 Tf 72 660 Td (2016) Tj 150 0 Td (1) Tj 150 0 Td (Bus timetables) Tj ET
+BT /F1 11 Tf 72 640 Td (2020) Tj 150 0 Td (120) Tj 150 0 Td (Air quality) Tj ET
+BT /F1 11 Tf 72 620 Td (2026) Tj 150 0 Td (400) Tj 150 0 Td (Building permits) Tj ET
+BT /F1 11 Tf 72 600 Td (Page 2 of 3) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 407 >>
+stream
+BT /F1 11 Tf 72 740 Td (City of Example - Open data report) Tj ET
+BT /F1 11 Tf 72 720 Td (Category: Technology) Tj ET
+BT /F1 11 Tf 72 700 Td (Reading time: 6) Tj ET
+BT /F1 11 Tf 72 680 Td (Internal: check the figures with the press office before publishing.) Tj ET
+BT /F1 11 Tf 72 660 Td (The telescope of the city's observatory, photographed for the report) Tj ET
+BT /F1 11 Tf 72 640 Td (Page 3 of 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [70 655 420 675] /Border [0 0 0] /A << /S /URI /URI (http://localhost:3000/ai-files/media/telescopio.png) >> >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 1 0 R >> >> /Annots [8 0 R] >>
+endobj
+10 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000106 00000 n 
+0000000175 00000 n 
+0000000734 00000 n 
+0000000860 00000 n 
+0000001522 00000 n 
+0000001648 00000 n 
+0000002106 00000 n 
+0000002270 00000 n 
+0000002412 00000 n 
+trailer
+<< /Size 11 /Root 10 0 R >>
+startxref
+2462
+%%EOF

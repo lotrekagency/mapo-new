@@ -24,11 +24,14 @@ import { MAPO_AI_GATEWAY_PATH } from "./gateway";
 import type {
   MapoAiFillRequest,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunResponse,
+  MapoAiSearchPage,
   MapoAiSourcePart,
   MapoAiUsage,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { mediaPlaceholdersOf } from "./media";
 import {
   hasFoundRelation,
   isExactMatch,
@@ -51,9 +54,12 @@ import type {
   AiItemOutcome,
   AiItemValue,
   AiQuote,
+  AiQuoteAt,
   AiScalar,
   AiSingleValue,
   AiValue,
+  AiWriteChecks,
+  AiWrittenFact,
 } from "./sanitize";
 
 // ─── The request ─────────────────────────────────────────────────────────────
@@ -82,6 +88,11 @@ export interface MapoAiFillInput<T = Record<string, unknown>> {
   provider?: { id?: string; model?: string };
   /** What the AI should know about the record. */
   entity?: MapoAiFillEntity;
+  /**
+   * The media of the source, as its parts mark them: a media field picks
+   * among them, and rich text keeps their places (`run`'s `media`).
+   */
+  media?: readonly MapoAiRunMedium[];
 }
 
 /**
@@ -143,6 +154,9 @@ export function mapoAiFillRequest<T>(
   if (input.language) request.language = input.language;
   if (instructions) request.instructions = instructions;
   if (input.provider) request.provider = { ...input.provider };
+  if (input.media?.length) {
+    request.media = input.media.map((medium) => ({ ...medium }));
+  }
   return request;
 }
 
@@ -161,10 +175,35 @@ function entityFacts(entity: MapoAiFillEntity = {}): MapoAiFillEntity {
 
 // ─── The answer ──────────────────────────────────────────────────────────────
 
-/** The answer of `run` to a fill request: what the AI proposes, or its refusal. */
+/**
+ * The answer of `run` to a request of `write`, as a fill reads it: each
+ * text written is a value to confirm (`result`), with its facts and checks
+ * by field key (`written`); the media fields that ask for the library
+ * (`library`); the pages the call's search returned (`sources`).
+ */
+export interface MapoAiWrittenResponse {
+  task: "write";
+  status: "answered";
+  provider: { id: string; model: string };
+  prompt: number;
+  usage: MapoAiUsage;
+  /** The answer as a fill's: every text written is a value that waits, never verified. */
+  result: AiFillResult;
+  /** By field key: the facts and the checks of each text written. */
+  written: Record<string, MapoAiWrittenMeta>;
+  /** By field key: the words to search the app's media library for. */
+  library: Record<string, string>;
+  /** The pages the call's web search returned, when it searched. */
+  sources?: MapoAiSearchPage[];
+}
+
+/** The answer of `run` to a fill request, or to a request of `write`: what the AI proposes, or its refusal. */
 export type MapoAiFillResponse =
   | Extract<MapoAiRunResponse, { task: "fill"; status: "answered" }>
-  | (Extract<MapoAiRunResponse, { status: "refused" }> & { task: "fill" });
+  | (Extract<MapoAiRunResponse, { status: "refused" }> & {
+      task: "fill" | "write";
+    })
+  | MapoAiWrittenResponse;
 
 /** Deepest nesting of lists read in an answer; the contract allows less. */
 const MAX_DEPTH = 16;
@@ -206,6 +245,35 @@ export function readMapoAiFillResponse(
   if (value.status !== "answered") return undefined;
   const result = fillResultOf(value.result);
   return result ? { ...base, status: "answered", result } : undefined;
+}
+
+/**
+ * The provider, the prompt and the usage of an answer of `run`, read as
+ * outside data; `undefined` when one cannot be read. Not public: the
+ * answer of `write` is read this way too.
+ */
+export function readMapoAiRunBase(value: Record<string, unknown>):
+  | {
+      provider: { id: string; model: string };
+      prompt: number;
+      usage: MapoAiUsage;
+    }
+  | undefined {
+  const provider = providerOf(value.provider);
+  const usage = usageOf(value.usage);
+  const prompt = value.prompt;
+  if (!provider || !usage || typeof prompt !== "number") return undefined;
+  return { provider, prompt, usage };
+}
+
+/** Where a quote stands, read as outside data. Not public: a written fact's too. */
+export function readMapoAiQuoteAt(value: unknown): AiQuoteAt | undefined {
+  return quoteAtOf(value);
+}
+
+/** The warnings of an answer, those that cannot be read left out. Not public. */
+export function readMapoAiWarnings(value: unknown): AiAnswerWarning[] {
+  return Array.isArray(value) ? value.filter(isWarning) : [];
 }
 
 function providerOf(value: unknown): { id: string; model: string } | undefined {
@@ -312,6 +380,7 @@ function filledOf(
     outcome.dropped = dropped;
   }
   if (value.tooFew === true) outcome.tooFew = true;
+  if (value.media === true) outcome.media = true;
   // A list of items comes with the outcome of each item, which says what
   // the item holds: without them, nothing tells a related record inside.
   const isItemList = Array.isArray(written) && !written.every(isSingle);
@@ -362,9 +431,23 @@ function quotesOf(value: unknown): AiQuote[] | undefined {
     const isWhere = typeof where === "string";
     const isFound = typeof found === "boolean";
     if (!isQuote || !isWhere || !isFound) return undefined;
-    quotes.push({ quote, where, found });
+    const at = found ? quoteAtOf(raw.at) : undefined;
+    quotes.push({ quote, where, found, ...(at ? { at } : {}) });
   }
   return quotes;
+}
+
+/** Where the gateway found a quote, as outside data: a part's name, a page from 1. */
+function quoteAtOf(value: unknown): AiQuoteAt | undefined {
+  if (!isRecord(value)) return undefined;
+  const { part, page } = value;
+  const isPart = typeof part === "string" && part.trim() !== "";
+  const isPage = Number.isInteger(page) && Number(page) > 0;
+  if (!isPart && !isPage) return undefined;
+  return {
+    ...(isPart ? { part } : {}),
+    ...(isPage ? { page: Number(page) } : {}),
+  };
 }
 
 function discardReason(reason: string): AiDiscardReason {
@@ -496,6 +579,25 @@ export interface MapoAiFillEntry {
    * to set (`manual`).
    */
   relations?: MapoAiRelationMatch[];
+  /**
+   * For a text the AI wrote (`write`, Write): the facts it states, each
+   * with its source, and what the code's checks found. Such a value is
+   * never verified: it always waits for the operator.
+   */
+  written?: MapoAiWrittenMeta;
+}
+
+/** What `write` says of a text it wrote: its facts with their sources, and the checks. */
+export interface MapoAiWrittenMeta {
+  facts: AiWrittenFact[];
+  checks: AiWriteChecks;
+  /**
+   * For a media field the source gave no medium for: the words the AI
+   * gave to search the app's media library for. Its value is
+   * `MAPO_AI_LIBRARY_REF`, which the medium the operator picks takes the
+   * place of.
+   */
+  library?: string;
 }
 
 /** The form an answer is applied to, as the plan reads it. */
@@ -598,6 +700,23 @@ export function planMapoAiFill(
 }
 
 /**
+ * Whether an outcome names media of the source: its own value (a media
+ * field, rich text with a medium's placeholder) or a value of one of its
+ * items. Such a value never goes in by itself.
+ */
+export function holdsMapoAiMedia(outcome: AiFieldOutcome): boolean {
+  if (outcome.status !== "filled") return false;
+  if (outcome.media === true) return true;
+  const isRich =
+    typeof outcome.value === "string" &&
+    mediaPlaceholdersOf(outcome.value).length > 0;
+  if (isRich) return true;
+  return (outcome.items ?? []).some((item) =>
+    Object.values(item.fields).some(holdsMapoAiMedia),
+  );
+}
+
+/**
  * The value a field takes from an outcome: the AI's, or, for one that
  * names related records, the records found in their place
  * (`relationValueOf()`). `undefined` for nothing to write.
@@ -651,9 +770,14 @@ function actionOf(
     isResolved || isItemList(outcome) || hasFoundRelation(relations);
   if (!canWrite) return "manual";
   // Only into an empty field: a list's items are no exception. A record
-  // found under another name, or not found, waits.
+  // found under another name, or not found, waits; so does a value that
+  // names media of the source, which the operator uploads first.
   const isDirect =
-    outcome.verified && !field.holdsValue && field.shown && isResolved;
+    outcome.verified &&
+    !field.holdsValue &&
+    field.shown &&
+    isResolved &&
+    !holdsMapoAiMedia(outcome);
   return isDirect ? "apply" : "confirm";
 }
 
@@ -771,19 +895,37 @@ export function isUnprovenValue(outcome: AiFieldOutcome): boolean {
 
 /**
  * The first quote of a value that was found in the source, on itself or
- * on one of its items; `undefined` when none was.
+ * on one of its items, with where it stands; `undefined` when none was.
  */
-export function foundQuoteOf(outcome: AiFieldOutcome): string | undefined {
+export function firstFoundQuote(outcome: AiFieldOutcome): AiQuote | undefined {
   if (outcome.status !== "filled") return undefined;
-  const own = outcome.quotes.find((one) => one.found)?.quote;
-  if (own !== undefined) return own;
+  const own = outcome.quotes.find((one) => one.found);
+  if (own) return own;
   for (const item of outcome.items ?? []) {
     for (const inner of Object.values(item.fields)) {
-      const quote = foundQuoteOf(inner);
-      if (quote !== undefined) return quote;
+      const quote = firstFoundQuote(inner);
+      if (quote) return quote;
     }
   }
   return undefined;
+}
+
+/**
+ * Where a quote stands, as the operator reads it: the part's name, the
+ * page of a PDF, or both (`programma.pdf, page 3`); `""` without either.
+ *
+ * @param t The app's translation, for the word of a page.
+ */
+export function mapoAiQuotePlace(
+  at: AiQuoteAt | undefined,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  const part = at?.part ? mapoAiValueText(at.part, 60) : "";
+  const page = at?.page;
+  if (part && page)
+    return t("mapo.ai.fill.quotePlace.partPage", { part, page });
+  if (page) return t("mapo.ai.fill.quotePlace.page", { page });
+  return part;
 }
 
 function quotesSomething(outcome: AiFieldOutcome): boolean {
@@ -1159,7 +1301,7 @@ export function mapoAiValueText(value: unknown, max = 120): string {
 }
 
 function valueText(value: unknown): string {
-  if (typeof value === "string") return value.replace(/<[^>]*>/g, " ");
+  if (typeof value === "string") return markupText(value);
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
   if (isCoordinates(value)) return `${value.lat}, ${value.lng}`;
@@ -1170,4 +1312,42 @@ function valueText(value: unknown): string {
   }
   if (!Array.isArray(value) || !value.every(isSingle)) return "";
   return value.map(valueText).join(", ");
+}
+
+/**
+ * A text as it reads: rich text's words, its tags out and its entities
+ * read (`&#39;` is an apostrophe), any other text as it is. For display
+ * only: the result is never HTML.
+ */
+function markupText(value: string): string {
+  const isMarkup = /<[a-z/][^>]*>/i.test(value);
+  if (!isMarkup) return value;
+  return value.replace(/<[^>]*>/g, " ").replace(ENTITY, entityText);
+}
+
+const ENTITY = /&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi;
+
+/** The named entities `markdownToHtml()` and an editor write. */
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+function entityText(whole: string, name: string): string {
+  const named = name.toLowerCase();
+  if (!name.startsWith("#")) {
+    return Object.hasOwn(NAMED_ENTITIES, named)
+      ? NAMED_ENTITIES[named]!
+      : whole;
+  }
+  const isHex = name[1] === "x" || name[1] === "X";
+  const code = isHex
+    ? parseInt(name.slice(2), 16)
+    : parseInt(name.slice(1), 10);
+  const isChar = code > 0 && code <= 0x10ffff;
+  return isChar ? String.fromCodePoint(code) : whole;
 }

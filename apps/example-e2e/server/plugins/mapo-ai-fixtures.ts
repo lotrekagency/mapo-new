@@ -9,8 +9,14 @@
 // gateway's checks like any answer: a value whose quote is not in the
 // source comes back to check, one that breaks a rule of its field comes
 // back discarded. The sources are in shared/aiArticleSamples.ts.
-import { NO_SOURCE, NOTE, RELEASE, UPDATE } from "#shared/aiArticleSamples";
-import { LIBRARY } from "#shared/aiPageSamples";
+import {
+  NO_SOURCE,
+  NOTE,
+  RELEASE,
+  UPDATE,
+  WRITE,
+} from "#shared/aiArticleSamples";
+import { LIBRARY, MUSEUM } from "#shared/aiPageSamples";
 
 /** Every field of the article form (app/utils/aiArticleForm.ts), empty. */
 const EMPTY = {
@@ -32,8 +38,129 @@ function quote(field: string, words: string) {
   return { field, quote: words, where: "" };
 }
 
+/**
+ * Where this app answers its own pages, for the mock's web search: the
+ * first host the gateway opens to links (`mapo.ai.web.allow`,
+ * `localhost:3000` in development, `NUXT_MAPO_AI_WEB_ALLOW` on another
+ * port), so the pages it finds can be read as links.
+ */
+function ownOrigin(): string {
+  const config = useRuntimeConfig().mapoAi as
+    | { web?: { allow?: unknown } }
+    | undefined;
+  const allow = config?.web?.allow;
+  const host =
+    Array.isArray(allow) && typeof allow[0] === "string"
+      ? allow[0]
+      : "localhost:3000";
+  return `http://${host}`;
+}
+
 export default defineNitroPlugin(() => {
+  const origin = ownOrigin();
   registerMapoAiMockFixtures([
+    {
+      // Find, on /ai/magic-fill-search: a record whose title carries
+      // "#mock:fixture=event-search". The mock's search returns this app's
+      // two pages about an "Autumn festival" (public/ai-files/search/): the
+      // city's own and a namesake in another town. The model proposes both,
+      // with why, and an address of its own, which the gateway drops: only a
+      // page the search returned comes back. None is ticked.
+      name: "event-search",
+      answer: {
+        pages: [
+          {
+            url: `${origin}/ai-files/search/autumn-festival.html`,
+            why: "The city magazine's page of this festival, with its dates and programme.",
+          },
+          {
+            url: `${origin}/ai-files/search/autumn-festival-lakeside.html`,
+            why: "A festival with the same name, in another town.",
+          },
+          {
+            url: "https://invented.example/autumn-festival",
+            why: "A page the search never returned.",
+          },
+        ],
+      },
+      search: {
+        queries: ["autumn festival 2026 old town", "autumn festival programme"],
+        results: [
+          {
+            url: `${origin}/ai-files/search/autumn-festival.html`,
+            title: "Autumn festival 2026 | City Magazine",
+            date: "2026-09-20",
+          },
+          {
+            url: `${origin}/ai-files/search/autumn-festival-lakeside.html`,
+            title: "Autumn festival | Lakeside Tourist Board",
+          },
+        ],
+      },
+    },
+    {
+      // Write, on /ai/magic-fill-write: the texts of the article, as a model
+      // writes them for the request of WRITE with its material pasted. Each
+      // fact has a source: the request and the material, verified by their
+      // words; what the model knows, with an address, never verified; a page
+      // of a search the call never ran, and words the material does not
+      // have, both left to check. The code's checks flag the excerpt, longer
+      // than the 500 characters the backend takes (kept, unticked), a
+      // number no fact and no part of the material gives (how many people
+      // look through the telescopes at a time), a placeholder and the
+      // passage the body copies from the material.
+      name: "article-write",
+      answer: {
+        values: {
+          excerpt:
+            "On 2 October the city museum opens its dome for the Night of the Planets, an evening for the whole family under the autumn sky. From 9 pm the planetarium tells the stars of the season, one constellation after another, in words a child follows; then the astronomers of the local club take everyone out to the telescopes in the courtyard, to see the Moon's craters, Saturn's rings and the star clusters of the season up close. Entry is free for children, and the evening goes on until midnight, as long as the sky stays clear and the families want to look.",
+          body: [
+            `The **Night of the Planets** is back ${WRITE.date}.`,
+            "",
+            `${WRITE.copied.charAt(0).toUpperCase()}${WRITE.copied.slice(1)}.`,
+            "",
+            "Tickets cost 12 euros, and up to 40 people at a time look through the telescopes. The planetarium has been open since 1998, and the evening is presented by [curator's name].",
+          ].join("\n"),
+        },
+        facts: [
+          {
+            fields: ["body"],
+            fact: "The evening is on 2 October",
+            source: "material",
+            quote: WRITE.date,
+            url: "",
+          },
+          {
+            fields: ["body"],
+            fact: "The dome opens at 9 pm",
+            source: "material",
+            quote: WRITE.dome,
+            url: "",
+          },
+          {
+            fields: ["body"],
+            fact: "The planetarium has been open since 1998",
+            source: "knowledge",
+            quote: "",
+            url: "https://museum.example/history",
+          },
+          {
+            fields: ["body"],
+            fact: "Tickets cost 12 euros",
+            source: "search",
+            quote: "",
+            url: "https://news.example/night-of-the-planets",
+          },
+          {
+            fields: ["excerpt"],
+            fact: "Entry is free for children",
+            source: "material",
+            quote: "free for children",
+            url: "",
+          },
+        ],
+      },
+    },
     {
       // Every value is in the source, word for word: each one is verified.
       // The source dates the release but gives no time, so `published_at`
@@ -201,6 +328,39 @@ export default defineNitroPlugin(() => {
           ],
         },
         evidence: [],
+      },
+    },
+    {
+      // The museum's page (public/ai-files/media/museo.html), given as a
+      // link in Magic Fill's panel beside this fixture's mark, for the
+      // media of a source (/ai/magic-fill-blocks/new). The page gives its
+      // media in order: M1 cupola.jpg, M2 telescopio.png, M3 the HEIC, M4
+      // a star, M5 the video, M6 and M7 the PDFs, M8 a page named .jpg. The
+      // AI picks a medium by its reference, never verified, so each value
+      // waits: the cover, a gallery with the photo that is no image (the
+      // checks refuse it), the video, the intro's image where the page
+      // shows it, and the image of a hero block.
+      name: "museum-media",
+      answer: {
+        values: {
+          title: MUSEUM.title,
+          intro: `${MUSEUM.opening}\n\n![La cupola di notte](M1)`,
+          cover: "M1",
+          gallery: ["M1", "M2", "M8"],
+          video: "M5",
+          blocks: [
+            {
+              _template: "hero",
+              hero_title: MUSEUM.title,
+              hero_image: "M2",
+              evidence: [quote("hero_title", MUSEUM.title)],
+            },
+          ],
+        },
+        evidence: [
+          quote("title", MUSEUM.title),
+          quote("intro", MUSEUM.opening),
+        ],
       },
     },
     {

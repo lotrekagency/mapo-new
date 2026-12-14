@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isRecord } from "../runtime/shared/guards";
 import { DEFAULT_VERIFICATION_RULES } from "../runtime/shared/sanitize";
 
-/** Mapo's readers and links, each on, as the module writes them when the app turns none off. */
+/** Mapo's readers, links and media, each on, as the module writes them when the app turns none off. */
 const READERS_ON = {
   text: true,
   markdown: true,
@@ -10,14 +10,16 @@ const READERS_ON = {
   html: true,
   csv: true,
   xlsx: true,
+  pdf: true,
   link: true,
+  media: true,
 };
 
 /** The options of `run` and `read` the module writes when the app sets none of them. */
 const RUN_DEFAULTS = {
   providers: {},
   default: { models: {} },
-  instructions: { all: "", fill: "", extract: "" },
+  instructions: { all: "", fill: "", extract: "", write: "" },
   secretWords: [],
   verification: { ...DEFAULT_VERIFICATION_RULES },
   readers: READERS_ON,
@@ -26,6 +28,7 @@ const RUN_DEFAULTS = {
     deny: [],
     userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)",
     timeout: 20,
+    mediaTimeout: 120,
   },
   limits: {
     perUserPerMinute: 20,
@@ -33,9 +36,20 @@ const RUN_DEFAULTS = {
     maxInstructionsChars: 2_000,
     maxFileBytes: 10 * 1024 * 1024,
     linksPerUserPerMinute: 20,
+    mediaPerSource: 50,
+    mediaPerUserPerMinute: 60,
+    mediaMemory: 256 * 1024 * 1024,
+    maxPdfPages: 500,
+    pdfSeconds: 30,
+    searchesPerCall: 5,
+    findsPerUserPerMinute: 10,
+    pagesPerFind: 8,
   },
   audit: { retentionDays: 90 },
   prices: { currency: "USD", providers: {} },
+  mediaFolder: null,
+  search: false,
+  write: false,
 };
 
 /** What the mocked `@nuxt/kit` collects from the module's setup. */
@@ -301,9 +315,24 @@ describe("the module", () => {
         handler: "resolved:./runtime/server/routes/read-link.post",
       },
       {
+        route: "/_mapo/ai/media",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/media.post",
+      },
+      {
+        route: "/_mapo/ai/media/check",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/media-check.post",
+      },
+      {
         route: "/_mapo/ai/run",
         method: "post",
         handler: "resolved:./runtime/server/routes/run.post",
+      },
+      {
+        route: "/_mapo/ai/search",
+        method: "post",
+        handler: "resolved:./runtime/server/routes/search.post",
       },
       {
         route: "/_mapo/ai/run/preview",
@@ -410,7 +439,7 @@ describe("the module", () => {
     ]);
   });
 
-  it("gives the app's pages the composables that fill a detail form, read a file, run Magic Fill and ask the status, and the writer of a form's fields for run", async () => {
+  it("gives the app's pages the composables that fill a detail form, read a file, search the web, run Magic Fill and ask the status, and the writer of a form's fields for run", async () => {
     await setup({ public: {} });
 
     expect(kit.appImports).toEqual([
@@ -421,6 +450,18 @@ describe("the module", () => {
       {
         name: "useMapoAiRead",
         from: "resolved:./runtime/composables/useMapoAiRead",
+      },
+      {
+        name: "useMapoAiSearch",
+        from: "resolved:./runtime/composables/useMapoAiSearch",
+      },
+      {
+        name: "mapoAiSearchRequest",
+        from: "resolved:./runtime/shared/search",
+      },
+      {
+        name: "useMapoAiMedia",
+        from: "resolved:./runtime/composables/useMapoAiMedia",
       },
       {
         name: "useMapoAiMagicFill",
@@ -1046,6 +1087,7 @@ describe("Magic Fill", () => {
       "MapoAiMagicFillBanner",
       "MapoAiMagicFillPanel",
       "MapoAiMagicFillPreview",
+      "MapoAiMagicFillCleanup",
     ]) {
       expect(kit.components).toContainEqual({
         name,
@@ -1058,9 +1100,21 @@ describe("Magic Fill", () => {
     const plugin = await pluginAdded();
 
     expect(plugin).toBeDefined();
-    expect(plugin).toContain(
-      'import { defineDetailExtension, defineNuxtPlugin, useMapoDetail } from "#imports";',
-    );
+    for (const name of [
+      "defineDetailExtension",
+      "defineNuxtPlugin",
+      "useMapoDetail",
+      "useMediaStore",
+      "usePermissions",
+      "useConfirmStore",
+    ]) {
+      expect(plugin).toContain(`  ${name},`);
+    }
+    // Each part gets the detail and the app's media library.
+    expect(plugin).toContain("h(component, { detail, library })");
+    expect(plugin).toContain("useMediaStore().findMedia({ search, mime })");
+    expect(plugin).toContain("useMediaStore().removeMedia(ids)");
+    expect(plugin).toContain("folderPicker: LazyMapoMediaFolderPicker");
     expect(plugin).toContain('key: "mapo-ai-magic-fill"');
     expect(plugin).toContain('placement: "actions"');
     expect(plugin).toContain('key: "mapo-ai-magic-fill-summary"');

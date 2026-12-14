@@ -10,17 +10,30 @@ import type { JSONSchema } from "@mapomodule/utils";
 import { createError } from "h3";
 import type { H3Event } from "h3";
 import { z } from "zod";
-import { MAPO_AI_MAX_PARTS, MAPO_AI_MAX_PART_NAME } from "../../shared/gateway";
+import {
+  MAPO_AI_MAX_PARTS,
+  MAPO_AI_MAX_PART_NAME,
+  MAPO_AI_MAX_RUN_MEDIA,
+} from "../../shared/gateway";
 import type {
   MapoAiLimits,
   MapoAiRunEntity,
   MapoAiRunRequest,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
+import {
+  MAPO_AI_MAX_MEDIA_TEXT,
+  MAPO_AI_MEDIA_REF,
+  type MapoAiMediaKind,
+} from "../../shared/media";
 import { readJsonBody } from "../body";
 
 /** Bytes a body may have besides its source and instructions: the entities' schemas. */
 export const RUN_BODY_BASE_BYTES = 2 * 1024 * 1024;
+/** Bytes the record's values may take in a body: a form's, rich text included. */
+export const RECORD_BODY_BYTES = 512 * 1024;
+/** Fields a request of `write` may name. */
+export const MAX_WRITE_FIELDS = 100;
 /** Parts of a source a request may send: the page checks the same bound. */
 export const MAX_PARTS = MAPO_AI_MAX_PARTS;
 /** Entities an extraction may ask for. */
@@ -38,7 +51,8 @@ const CHOICE = z.strictObject({
   label: z.string().max(500),
 });
 
-const ENTITY = z.strictObject({
+/** An entity of a request, as `run` and `search` read it. */
+export const ENTITY = z.strictObject({
   schema: SCHEMA.optional(),
   fields: SCHEMA.optional(),
   exclude: z.array(z.string().max(300)).max(500).optional(),
@@ -63,6 +77,42 @@ const PART = z.strictObject({
   name: z.string().max(MAPO_AI_MAX_PART_NAME).optional(),
 });
 
+/** A text of a medium, cut to what the AI is told of one. */
+const MEDIUM_TEXT = z
+  .string()
+  .transform((text) => text.slice(0, MAPO_AI_MAX_MEDIA_TEXT));
+
+const MEDIA_KINDS = [
+  "image",
+  "video",
+  "audio",
+  "document",
+] as const satisfies readonly MapoAiMediaKind[];
+
+const MEDIUM = z.strictObject({
+  ref: z.string().regex(MAPO_AI_MEDIA_REF),
+  kind: z.enum(MEDIA_KINDS),
+  alt: MEDIUM_TEXT.optional(),
+  caption: MEDIUM_TEXT.optional(),
+  part: z
+    .string()
+    .transform((text) => text.slice(0, MAPO_AI_MAX_PART_NAME))
+    .optional(),
+  name: z
+    .string()
+    .transform((text) => text.slice(0, MAPO_AI_MAX_PART_NAME))
+    .optional(),
+});
+
+/** The media of a source, each reference once. */
+const MEDIA = z
+  .array(MEDIUM)
+  .max(MAPO_AI_MAX_RUN_MEDIA)
+  .refine(
+    (media) => new Set(media.map((medium) => medium.ref)).size === media.length,
+    { message: "A medium's reference is given twice" },
+  );
+
 const COMMON = {
   language: z.string().min(1).max(35).optional(),
   parts: z.array(PART).min(1).max(MAX_PARTS),
@@ -75,17 +125,36 @@ const COMMON = {
     .optional(),
 };
 
+/** What `write` writes, and with what. */
+const WRITE = z.strictObject({
+  fields: z.array(z.string().min(1).max(300)).min(1).max(MAX_WRITE_FIELDS),
+  // A key such as `__proto__` is dropped by zod's records, never assigned.
+  record: z.record(z.string().max(300), z.unknown()).optional(),
+  search: z.boolean().optional(),
+});
+
 const RUN_REQUEST = z.discriminatedUnion("task", [
   z.strictObject({
     task: z.literal("fill"),
     entity: ENTITY,
     existing: z.boolean().optional(),
+    media: MEDIA.optional(),
     ...COMMON,
   }),
   z.strictObject({
     task: z.literal("extract"),
     entities: z.array(ENTITY).min(1).max(MAX_ENTITIES),
     ...COMMON,
+  }),
+  // The record and the request may be the whole material: no part needed.
+  z.strictObject({
+    task: z.literal("write"),
+    entity: ENTITY,
+    existing: z.boolean().optional(),
+    media: MEDIA.optional(),
+    write: WRITE,
+    ...COMMON,
+    parts: z.array(PART).max(MAX_PARTS),
   }),
 ]) satisfies z.ZodType<MapoAiRunRequest>;
 
@@ -97,6 +166,7 @@ const RUN_REQUEST = z.discriminatedUnion("task", [
 export function maxBodyBytes(limits: MapoAiLimits): number {
   return (
     RUN_BODY_BASE_BYTES +
+    RECORD_BODY_BYTES +
     6 * (limits.maxSourceChars + limits.maxInstructionsChars)
   );
 }
@@ -133,6 +203,16 @@ export async function readRunRequest(
 
   const request = parsed.data;
   checkEntities(request);
+  // What to write is the operator's to say.
+  const isWriteAsked =
+    request.task !== "write" || !!request.instructions?.trim();
+  if (!isWriteAsked) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Not a request of run",
+      data: { problem: "a request of write needs the operator's request" },
+    });
+  }
   const sourceChars = request.parts.reduce(
     (sum, part) => sum + part.text.length,
     0,
@@ -159,7 +239,7 @@ export async function readRunRequest(
 /** Every entity has a description to read, and in an extraction a type of its own. */
 function checkEntities(request: MapoAiRunRequest): void {
   const entities =
-    request.task === "fill" ? [request.entity] : request.entities;
+    request.task === "extract" ? request.entities : [request.entity];
   const isDescribed = entities.every(
     (entity) => entity.schema !== undefined || entity.fields !== undefined,
   );
@@ -170,7 +250,7 @@ function checkEntities(request: MapoAiRunRequest): void {
       data: { problem: "an entity needs a schema or fields" },
     });
   }
-  if (request.task === "fill") return;
+  if (request.task !== "extract") return;
   const types = request.entities.map((entity) => entity.type);
   const hasEveryType = types.every((type) => type !== undefined);
   const isUnique = new Set(types).size === types.length;

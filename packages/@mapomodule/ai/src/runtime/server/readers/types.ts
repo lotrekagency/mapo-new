@@ -7,6 +7,7 @@
 
 import type { H3Event } from "h3";
 import type { MapoAiSourcePart } from "../../shared/gateway";
+import type { MapoAiMediaFound } from "../../shared/media";
 import type { MapoAiUser } from "../auth/user";
 
 /** A file, as a reader gets it. */
@@ -22,6 +23,31 @@ export interface MapoAiReadFile {
    * redirects. Its name is then its host and path.
    */
   readonly url?: string;
+}
+
+/**
+ * What a reader reads of a file: its parts, and the media it found, such
+ * as a page's images. Where its text shows a medium, it marks the place
+ * with the medium's reference: `![alt](M3)`.
+ */
+export interface MapoAiReadResult {
+  parts: MapoAiSourcePart[];
+  media?: MapoAiMediaFound[];
+  /** For a format of pages, such as a PDF: its pages without text, not read. */
+  pagesUnread?: number;
+}
+
+/**
+ * The limits a reader reads within, from `mapo.ai.limits`: it may stop as
+ * soon as its text is past `maxChars`, since `run` would not take it.
+ */
+export interface MapoAiReaderLimits {
+  /** Characters of a source `run` takes, all its parts together. */
+  readonly maxChars: number;
+  /** Pages of a PDF read at most. */
+  readonly maxPdfPages: number;
+  /** Seconds the reading of a PDF may take. */
+  readonly pdfSeconds: number;
 }
 
 /** A reader of files: Mapo's, or the app's. */
@@ -45,11 +71,20 @@ export interface MapoAiReader {
    */
   types?: readonly string[];
   /**
-   * Reads a file into the parts of a source: text, named after the file.
-   * It throws when it cannot read the file, and returns no part when the
-   * file holds no text.
+   * Reads a file into the parts of a source: text, named after the file;
+   * or into its parts and the media it found (`MapoAiReadResult`). It
+   * throws when it cannot read the file, and returns no part when the file
+   * holds no text. The gateway finds the media at the addresses of the
+   * text by itself. `limits` are the app's, for a reader that may stop
+   * early; `read` always passes them.
    */
-  read(file: MapoAiReadFile): MapoAiSourcePart[] | Promise<MapoAiSourcePart[]>;
+  read(
+    file: MapoAiReadFile,
+    limits?: MapoAiReaderLimits,
+  ):
+    | MapoAiSourcePart[]
+    | MapoAiReadResult
+    | Promise<MapoAiSourcePart[] | MapoAiReadResult>;
 }
 
 /**
@@ -81,4 +116,12 @@ export interface MapoAiReadContext {
    * means the file is empty.
    */
   parts: MapoAiSourcePart[];
+  /**
+   * The media the file refers to: those its reader found, then those at
+   * the addresses of its text. A hook takes away those the operator must
+   * not get, or adds its own; the gateway reads them again after the
+   * hooks, and the marks of those that went leave the text. Empty when the
+   * app gives no media (`mapo.ai.readers.media`).
+   */
+  media: MapoAiMediaFound[];
 }

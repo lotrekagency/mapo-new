@@ -7,6 +7,7 @@
 
 import type { MapoAiReaderStatus } from "../../shared/gateway";
 import { htmlReader } from "./html";
+import { pdfReader } from "./pdf";
 import { csvReader, xlsxReader } from "./sheets";
 import { jsonReader, markdownReader, textReader } from "./text";
 import type { MapoAiReader } from "./types";
@@ -19,6 +20,7 @@ const MAPO_READERS: readonly MapoAiReader[] = [
   htmlReader,
   csvReader,
   xlsxReader,
+  pdfReader,
 ];
 
 /**
@@ -27,7 +29,13 @@ const MAPO_READERS: readonly MapoAiReader[] = [
  */
 export const MAPO_AI_LINK_READER = "link";
 
-/** The ids of Mapo's readers: `text`, `markdown`, `json`, `html`, `csv`, `xlsx`. */
+/**
+ * The id `mapo.ai.readers` turns the media of sources off with: no reader
+ * has it either.
+ */
+export const MAPO_AI_MEDIA_READER = "media";
+
+/** The ids of Mapo's readers: `text`, `markdown`, `json`, `html`, `csv`, `xlsx`, `pdf`. */
 export const MAPO_AI_READER_IDS: readonly string[] = MAPO_READERS.map(
   (reader) => reader.id,
 );
@@ -60,8 +68,8 @@ const registered = new Map<string, MapoAiReader>();
  *     read: (file) => [{ kind: "text", text: eventText(file.bytes), name: file.name }],
  *   });
  * });
- * @throws TypeError when the id is not a reader's, or is `link`, which
- *   turns links off; when `read` is missing, or it lists no extension and
+ * @throws TypeError when the id is not a reader's, or is `link` or
+ *   `media`, which turn links and the media of sources off; when `read` is missing, or it lists no extension and
  *   no media type, or one that is none; Error when the id is registered
  *   already
  */
@@ -75,6 +83,11 @@ export function registerMapoAiReader(reader: MapoAiReader): void {
   if (id === MAPO_AI_LINK_READER) {
     throw new TypeError(
       `"${MAPO_AI_LINK_READER}" is the id that turns links off, not a reader's: a link is read by the reader of its page's format`,
+    );
+  }
+  if (id === MAPO_AI_MEDIA_READER) {
+    throw new TypeError(
+      `"${MAPO_AI_MEDIA_READER}" is the id that turns the media of sources off, not a reader's`,
     );
   }
   if (typeof reader.read !== "function") {

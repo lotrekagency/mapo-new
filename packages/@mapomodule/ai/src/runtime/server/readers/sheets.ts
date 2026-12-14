@@ -6,6 +6,7 @@
  * sheets under a heading with the sheet's name.
  */
 
+import { unzippedEntry, zipEntries } from "../zip";
 import { textParts, decodeText } from "./text";
 import type { MapoAiReader } from "./types";
 
@@ -22,8 +23,6 @@ const MAX_UNZIPPED_BYTES = 20 * 1024 * 1024;
  * memory, so one cell in the last column of each row costs a whole grid.
  */
 const MAX_CELLS = 2_000_000;
-/** The most entries an XLSX may have. */
-const MAX_ZIP_ENTRIES = 10_000;
 /** Significant digits of a number, as a spreadsheet shows them. */
 const NUMBER_DIGITS = 15;
 /** Delimiters a CSV may use, in the order they are tried. */
@@ -203,19 +202,6 @@ function dateText(date: Date): string {
   return clock === "00:00" ? day : `${day} ${clock}`;
 }
 
-/** A part of a ZIP, as its central directory describes it. */
-interface ZipEntry {
-  name: string;
-  /** How it is packed: 0 stored, 8 deflated. */
-  method: number;
-  /** Its bytes in the file. */
-  packed: number;
-  /** Its bytes once unzipped, as the directory declares them. */
-  size: number;
-  /** Where its local header starts. */
-  offset: number;
-}
-
 /**
  * Refuses an XLSX the reader could not hold, before the reader unzips it.
  * The parts the reader unzips, its XML, are unzipped here first, each up to
@@ -230,7 +216,7 @@ interface ZipEntry {
 export async function checkWorkbook(bytes: Uint8Array): Promise<void> {
   let unzipped = 0;
   let cells = 0;
-  for (const entry of zipEntries(bytes)) {
+  for (const entry of zipEntries(bytes, "workbook")) {
     // The reader unzips the XML only; the images and the rest stay packed.
     const isUnzipped =
       entry.name.endsWith(".xml") || entry.name.endsWith(".xml.rels");
@@ -241,7 +227,7 @@ export async function checkWorkbook(bytes: Uint8Array): Promise<void> {
         `The workbook unzips into more than ${MAX_UNZIPPED_BYTES / 1024 / 1024} MB`,
       );
     }
-    const xml = await unzippedEntry(bytes, entry);
+    const xml = await unzippedEntry(bytes, entry, "workbook");
     cells += cellsOf(new TextDecoder().decode(xml));
     if (cells > MAX_CELLS) {
       throw new Error(
@@ -249,105 +235,6 @@ export async function checkWorkbook(bytes: Uint8Array): Promise<void> {
       );
     }
   }
-}
-
-/**
- * The parts of a ZIP, from its central directory: the last end record,
- * as the unzipper finds it. None when the bytes are no ZIP.
- * @throws Error past `MAX_ZIP_ENTRIES`, or for a directory that cannot be read
- */
-function zipEntries(bytes: Uint8Array): ZipEntry[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const end = endOfCentralDirectory(view);
-  if (end < 0) return [];
-  const count = view.getUint16(end + 10, true);
-  if (count > MAX_ZIP_ENTRIES) {
-    throw new Error(`The workbook has more than ${MAX_ZIP_ENTRIES} parts`);
-  }
-  const entries: ZipEntry[] = [];
-  let at = view.getUint32(end + 16, true);
-  for (let index = 0; index < count; index += 1) {
-    const isEntry =
-      at + 46 <= view.byteLength && view.getUint32(at, true) === 0x02014b50;
-    if (!isEntry) throw new Error("The workbook's ZIP directory is damaged");
-    const nameLength = view.getUint16(at + 28, true);
-    entries.push({
-      name: new TextDecoder().decode(
-        bytes.subarray(at + 46, at + 46 + nameLength),
-      ),
-      method: view.getUint16(at + 10, true),
-      packed: view.getUint32(at + 20, true),
-      size: view.getUint32(at + 24, true),
-      offset: view.getUint32(at + 42, true),
-    });
-    at +=
-      46 +
-      nameLength +
-      view.getUint16(at + 30, true) +
-      view.getUint16(at + 32, true);
-  }
-  return entries;
-}
-
-/**
- * The bytes of a part, unzipped, as they stream out: past the size the
- * directory declares it stops, and the part is damaged.
- * @throws Error for a part that is damaged, or packed in a way not read here
- */
-async function unzippedEntry(
-  bytes: Uint8Array,
-  entry: ZipEntry,
-): Promise<Uint8Array> {
-  const damaged = () =>
-    new Error(`The workbook's part ${entry.name} is damaged`);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const header = entry.offset;
-  const hasHeader =
-    header + 30 <= view.byteLength &&
-    view.getUint32(header, true) === 0x04034b50;
-  if (!hasHeader) throw damaged();
-  const start =
-    header +
-    30 +
-    view.getUint16(header + 26, true) +
-    view.getUint16(header + 28, true);
-  if (start + entry.packed > bytes.byteLength) throw damaged();
-  const packed = bytes.slice(start, start + entry.packed);
-  if (entry.method === 0) {
-    if (packed.byteLength !== entry.size) throw damaged();
-    return packed;
-  }
-  if (entry.method !== 8) {
-    throw new Error(
-      `The workbook's part ${entry.name} is packed in a way not read here`,
-    );
-  }
-  const reader = new Blob([packed])
-    .stream()
-    .pipeThrough(new DecompressionStream("deflate-raw"))
-    .getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > entry.size) throw damaged();
-      chunks.push(value);
-    }
-  } catch {
-    await reader.cancel().catch(() => undefined);
-    throw damaged();
-  }
-  if (size !== entry.size) throw damaged();
-  const unzipped = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    unzipped.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return unzipped;
 }
 
 /** A row or a cell of a sheet's XML, with its attributes. */
@@ -387,17 +274,4 @@ function columnNumber(letters: string): number {
   for (const letter of letters)
     number = number * 26 + letter.charCodeAt(0) - 64;
   return number;
-}
-
-/**
- * Where a ZIP's end of central directory record starts, from the end of
- * the file back over the longest comment; -1 when there is none.
- */
-function endOfCentralDirectory(view: DataView): number {
-  const last = view.byteLength - 22;
-  const first = Math.max(0, last - 0xffff);
-  for (let at = last; at >= first; at -= 1) {
-    if (view.getUint32(at, true) === 0x06054b50) return at;
-  }
-  return -1;
 }

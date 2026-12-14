@@ -23,6 +23,7 @@ describe("matchRecipes", () => {
     ["protect the dashboard route with permissions", "auth-permissions"],
     ["how do the packages fit together", "concepts"],
     ["show a field only when another field is checked", "conditional-fields"],
+    ["a hidden field leaves an empty gap in the form", "conditional-fields"],
     ["autosave a draft while the user edits", "form-draft"],
     ["generate the fields from a json schema", "schema-to-form"],
     ["describe my form as a json schema", "form-to-schema"],
@@ -87,10 +88,47 @@ describe("matchRecipes", () => {
     ["give the AI a csv spreadsheet instead of pasted text", "ai-read-files"],
     ["replace the reader of html files in the AI gateway", "ai-readers"],
     ["turn off xlsx files for the AI", "ai-readers"],
+    ["let the operator attach a pdf for the AI to read", "ai-read-files"],
+    ["why is a scanned pdf empty for the AI gateway", "ai-read-files"],
+    ["read scans with an ocr library in the AI gateway", "ai-readers"],
+    [
+      "keep personal data such as an email out of the pasted text the AI provider gets",
+      "ai-source-hook",
+    ],
+    [
+      "redact a tax code before the AI provider sees the source",
+      "ai-source-hook",
+    ],
     ["let the operator give the AI the link of a web page", "ai-read-links"],
     [
       "read a url server side without ssrf to private networks",
       "ai-read-links",
+    ],
+    [
+      "let magic fill search the web for the pages of the record",
+      "ai-web-search",
+    ],
+    ["find a record online when the operator has no source", "ai-web-search"],
+    ["turn on the web search of the AI provider", "ai-web-search"],
+    [
+      "search for a word on the web and preview the pages in magic fill",
+      "ai-web-search",
+    ],
+    [
+      "let the AI write the description of a record from what the operator asks",
+      "ai-write",
+    ],
+    ["generate seo texts for a page with the ai", "ai-write"],
+    [
+      "write a product description with the ai, citing the facts' sources",
+      "ai-write",
+    ],
+    ["get the images a web page shows for the media library", "ai-media"],
+    ["remove the exif and gps metadata of a photo", "ai-media"],
+    ["scan the media the AI gateway fetches with an antivirus", "ai-media"],
+    [
+      "upload the images the AI picks into a folder of the media library",
+      "ai-media",
     ],
     ["assign a different openai key to the editors group", "ai-keys"],
     ["let an operator use their own personal token for the AI", "ai-keys"],
@@ -106,6 +144,13 @@ describe("matchRecipes", () => {
     ],
     ["how much does the AI cost per user this month", "ai-usage"],
     ["show the tokens used by each model", "ai-usage"],
+    ["limit the content languages to italian", "content-languages"],
+    ["hide the language tabs on a single language site", "content-languages"],
+    [
+      "let editors see and edit the html source of the editor",
+      "rich-text-editor",
+    ],
+    ["add an insert table button to the wysiwyg toolbar", "rich-text-editor"],
   ])("maps %j to the %j recipe", (query, expectedId) => {
     expect(matchRecipes(query)[0]?.id).toBe(expectedId);
   });

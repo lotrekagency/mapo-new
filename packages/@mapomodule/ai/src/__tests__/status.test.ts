@@ -47,6 +47,12 @@ const READERS = [
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ],
   },
+  {
+    id: "pdf",
+    label: "PDF",
+    extensions: ["pdf"],
+    types: ["application/pdf"],
+  },
 ];
 const statusPath = `${MAPO_AI_GATEWAY_PATH}/status`;
 const actionPath = `${MAPO_AI_GATEWAY_PATH}/action`;
@@ -231,8 +237,77 @@ describe("GET /_mapo/ai/status", () => {
       limits: DEFAULT_LIMITS,
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
+      mediaFolder: null,
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("says whether sources give their media, and whether the operator's files are checked", async () => {
+    const flags = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return { media: body.media, mediaFiles: body.mediaFiles };
+    };
+
+    expect(await flags({ secret: SECRET, readers: { link: false } })).toEqual({
+      media: false,
+      mediaFiles: true,
+    });
+    expect(await flags({ secret: SECRET, readers: { media: false } })).toEqual({
+      media: false,
+      mediaFiles: false,
+    });
+    expect(await flags({})).toEqual({ media: false, mediaFiles: true });
+    expect(
+      await flags({ secret: SECRET, limits: { mediaPerUserPerMinute: 0 } }),
+    ).toEqual({ media: false, mediaFiles: false });
+  });
+
+  it("says where search finds a record's pages, only when the app turns it on and links are on", async () => {
+    const search = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, secret: SECRET, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return body.search;
+    };
+
+    expect(await search({})).toBeUndefined();
+    expect(await search({ search: true })).toBe("all");
+    expect(await search({ search: "pages" })).toBe("pages");
+    expect(
+      await search({ search: true, readers: { link: false } }),
+    ).toBeUndefined();
+    expect(
+      await search({ search: true, limits: { searchesPerCall: 0 } }),
+    ).toBeUndefined();
+  });
+
+  it("says that run writes texts only where the app turns it on and takes instructions", async () => {
+    const write = async (mapoAi: Record<string, unknown>) => {
+      runtime.config.mapoAi = { admin: {}, secret: SECRET, ...mapoAi };
+      const body = await (
+        await (
+          await gateway()
+        )(statusRequest(asUser("editor")))
+      ).json();
+      return body.write;
+    };
+
+    expect(await write({})).toBeUndefined();
+    expect(await write({ write: true })).toBe(true);
+    expect(await write({ write: false })).toBeUndefined();
+    expect(
+      await write({ write: true, limits: { maxInstructionsChars: 0 } }),
+    ).toBeUndefined();
   });
 
   it("lists the providers the app enables, with their models and the defaults", async () => {
@@ -251,7 +326,12 @@ describe("GET /_mapo/ai/status", () => {
       allowed: true,
       admin: false,
       providers: [
-        { id: "mock", label: "Mock", models: ["mock", "mock-large"] },
+        {
+          id: "mock",
+          label: "Mock",
+          models: ["mock", "mock-large"],
+          search: true,
+        },
       ],
       default: {
         provider: "mock",
@@ -260,6 +340,9 @@ describe("GET /_mapo/ai/status", () => {
       limits: { ...DEFAULT_LIMITS, perUserPerMinute: 5 },
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
+      mediaFolder: null,
     });
   });
 
@@ -316,6 +399,9 @@ describe("GET /_mapo/ai/status", () => {
       limits: DEFAULT_LIMITS,
       readers: READERS,
       links: true,
+      media: true,
+      mediaFiles: true,
+      mediaFolder: null,
     });
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });

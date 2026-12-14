@@ -6,14 +6,14 @@ How `@mapomodule/ai` is built, why it is built this way, what it does well and w
 
 The module is meant to help an operator enter data with a language model, in two ways:
 
-- **Magic Fill**, to fill the form of one record from a text or a file;
+- **Magic Fill**, to fill the form of one record from a text, a file or a page, with the media they refer to;
 - **Import AI**, to extract several related records from a long source.
 
 In both, the model only proposes: the operator reviews every value before anything is saved, and the gateway never writes to the backend.
 
-Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
+Magic Fill is complete; Import AI is not started. The package installs the gateway, behind the backend session: `status`; `read`, which reads a file into text with Mapo's readers or the app's, and `read/link`, which fetches the page of a link and reads it the same way; `run`, which builds what the AI is asked from a record's descriptions, calls a provider (the `mock`, a model in OpenAI's or Anthropic's cloud through `openai` or `anthropic`, a model on the app's own servers through `ollama` or `openai-compatible`, or one the app registers) and answers the outcome of each field, with an audit of every call in an encrypted storage on the server; and the routes of the keys, where the AI's admins assign provider keys and models and each user may save a token of their own, so that each call uses the key nearest its user. In the browser, `useMapoAiFill()` fills a detail form through `run` and `useMapoAiRead()` sends a file to `read` and a link to `read/link`: Magic Fill is built on them, with its panel, banner and preview on every detail page, and puts a source's media into the app's media library only when the operator applies them, and the AI settings page calls the routes of the keys. Under them is the shared core both features run on: what the AI may fill in a record, what it is asked, and how its answer is checked. The core is pure TypeScript; the types of its results are public, since `run` answers them.
 
-What comes next is in [Next and nice to have](#next-and-nice-to-have): readers for PDFs and images first, then web search and the import of several records, in an order decided with web search.
+Magic Fill also finds a record's pages on the web, where the app turns it on (`search`, [Searching the web](#searching-the-web)). What comes next is in [Next and nice to have](#next-and-nice-to-have): the import of several records.
 
 ## How a value travels
 
@@ -51,10 +51,13 @@ A filled value is either **verified** or **to check**, and the difference matter
 | `src/runtime/server/providers/`   | The provider interface, the registry, the mock and the providers for cloud and local models                                  |
 | `src/runtime/server/readers/`     | The readers of files, their registry, and the `read` route's request and operation                                           |
 | `src/runtime/server/links/`       | The pages of links: the rules, Mapo's fetcher on Node with the guard of the network, the app's fetcher, the operation        |
+| `src/runtime/server/media/`       | A source's media found, their tickets, whether they are on                                                                   |
+| `src/runtime/server/media/check/` | The checks of a media file: its type from its bytes, an image cleaned without re-encoding, a document's code                 |
 | `src/runtime/server/keys/`        | The chain of keys, the admins' assignments in one sealed record, the users' own tokens, the key routes' wiring               |
 | `src/runtime/server/settings/`    | The settings page's server: the preference, the check of a connection, the admins' settings                                  |
 | `src/runtime/server/usage/`       | The usage and the changes, read from the audit and summed when read; their costs                                             |
 | `src/runtime/server/body.ts`      | A request's body read up to a bound, for `run`, `read`, `read/link` and the routes of the keys                               |
+| `src/runtime/server/zip.ts`       | A ZIP's directory, and one part unzipped within a bound: for the XLSX reader and the checks of media                         |
 | `src/runtime/server/prompts/`     | Mapo's base rules and the prompt in layers                                                                                   |
 | `src/runtime/server/storage/`     | The sealed storage of the gateway's state                                                                                    |
 | `src/runtime/server/plugins/`     | When the server starts: the storage's checks and sweeps, the providers `run` will not call                                   |
@@ -68,6 +71,7 @@ A filled value is either **verified** or **to check**, and the difference matter
 | `src/runtime/shared/gateway.ts`   | The gateway's response types and the contract version                                                                        |
 | `src/runtime/shared/fill.ts`      | The browser's half of `run`: the request, the answer read, what goes into the form                                           |
 | `src/runtime/shared/read.ts`      | The browser's half of `read` and `read/link`: the file sent as a form, the link as JSON, the answers read                    |
+| `src/runtime/shared/media.ts`     | The kinds of media, why the checks refuse a file, what the cleaning of an image takes away                                   |
 | `src/runtime/shared/settings.ts`  | The settings page's reading of the backend's users and groups, as DRF lists them                                             |
 | `src/runtime/composables/`        | `useMapoAiFill()`: an answer applied to a detail form, with marks, undo and errors; `useMapoAiRead()`: a file sent to `read` |
 | `src/runtime/components/`         | `MapoAiSettings` and its parts, with Nuxt UI; `settingsClient.ts` in `composables/` is their client                          |
@@ -87,7 +91,7 @@ Both are read with the form's own reader, `useFormFromSchema`, so the AI sees th
 ### Nested values
 
 - **An object** the form shows as one field, the SEO block or an object read from a schema, is filled through its own fields, under dotted keys: `seo` gives `seo.title`, `seo.description` and `seo.permalink`. The form's object decides which fields exist when it lists them; an object type of the app's lists none, and then the backend's object does. The fields of an optional object are optional.
-- **A repeater** becomes a `list` field. Its `items` are read as an entity of their own, from the items of both sources, with every rule of this page: a secret, a read-only value or a media inside an item stays out. When the items vary, each template (`_template`) is read on its own, and `_template` is no field. Of two templates with the same key, the last counts, as in the form's reader.
+- **A repeater** becomes a `list` field. Its `items` are read as an entity of their own, from the items of both sources, with every rule of this page: a secret, a read-only value or a file inside an item stays out, and a media field inside an item picks a medium only as any media field does. When the items vary, each template (`_template`) is read on its own, and `_template` is no field. Of two templates with the same key, the last counts, as in the form's reader.
 - **The map field** becomes `coordinates`: one value, `{ lat, lng }`. A part kept out keeps the whole point out: `exclude: ["place.lat"]`, or a secret or an exclusion on `place.lng` in the backend.
 - Objects and lists are followed one inside the other down to eight levels, more than a real form has. A schema that contains itself is followed once, and the list that would repeat it stays out. The contract then keeps what the providers accept.
 - `exclude` reaches inside: `speakers.email`, or `speakers.*.email`, keeps the email of every speaker out; `speakers.*` and `seo.*` keep the whole list or object out.
@@ -173,7 +177,13 @@ A filled value is **verified** when a quote the model gives is found in the sour
 
 ### Finding a quote
 
-A quote is searched as whole words, once the differences a copy brings are evened out: case, Unicode forms, typographic quotes and dashes, runs of spaces, and the words a PDF splits at the end of a line. A quote that skips words with `...` is found when each of its parts is, in order. It needs at least two words or numbers, or one word that the source writes only once: `impilabile` can be found, `il` never.
+A quote is searched as whole words, once the differences a copy brings are evened out: case, Unicode forms, typographic quotes and dashes, runs of spaces, the borders of a table's cells (`|`, as the readers of sheets write a row), and the words a PDF splits at the end of a line. Without the borders a quote that takes two cells of a row was found only when the model copied the `|` too, so a value a sheet repeats in one word (a category, a status) could hardly be verified. A quote that skips words with `...` is found when each of its parts is, in order. It needs at least two words or numbers, or one word that the source writes only once: `impilabile` can be found, `il` never.
+
+### Where a quote was found
+
+`run` gives the verification the source's parts as well as their text joined (`SanitizeOptions.parts`), so a quote found says where it stands (`AiQuote.at`, R211, B7): the first part that holds it whole, by its name, and, in a part that starts with a page's mark, as the reader of PDFs writes it, the first page that does: a line `[Page 99]` inside a pasted text or a web page names no page. The marks of a PDF's pages (`[Page 2]`, `pageMarkOf()`) are the reader's words: they are taken out before any search, so a quote across two pages is found, and has its part without a page. A quote across two parts, or in a part without a name and without pages (a pasted text), has no place. The search runs only for a quote found, on readings of each part and each page built once per answer, so it costs about as much as the search in the whole source.
+
+The model's `where` stays in the answer as it wrote it, a hint nothing checks, and the mark no longer shows it: a model that says "page 9" for a quote on page 2 misled the operator. The mark and Magic Fill's preview show `at` instead (`mapoAiQuotePlace()`): "programme.pdf, page 2", the part alone, or the page alone. `at` is an optional field of the answer, so a page of before ignores it and the contract's version stays.
 
 ### What a found quote must hold
 
@@ -384,7 +394,9 @@ A provider implements `MapoAiProvider`: an id, its capabilities, optionally its 
 
 The registry holds Mapo's providers and the app's. Registering makes a provider available; only `mapo.ai.providers` makes it usable, so one place says what may spend, and at start the server's log names the providers that will not be called. An app cannot register an id Mapo keeps (`mock`, `openai`, `anthropic`, `openai-compatible`, `ollama`), so an update of Mapo never takes over an app's provider.
 
-The interface holds what the providers that call a server need: whether they call with a key (`key`, `"required"` or `"optional"`) and, for a call, the key the chain chose (`apiKey`, [Keys](#keys)), the models a server lists (`listModels()`, called when the server starts), the context and the images of each model (`MapoAiModelInfo`), a time limit, and in an answer the model that answered, when it is not the one asked, and the counts of the provider's prompt cache. The capabilities are declared, not read yet: the gateway sends text only, waits for the whole answer and calls no tool.
+The interface holds what the providers that call a server need: whether they call with a key (`key`, `"required"` or `"optional"`) and, for a call, the key the chain chose (`apiKey`, [Keys](#keys)), the models a server lists (`listModels()`, called when the server starts), the context and the images of each model (`MapoAiModelInfo`), a time limit, and in an answer the model that answered, when it is not the one asked, and the counts of the provider's prompt cache. The capabilities are declared and, but for `search`, not read yet: the gateway sends text only, waits for the whole answer and calls no tool.
+
+A provider may search the web during a call (`capabilities.search`): a capability of the call, not a task of its own, so a later task that writes can use it too. The gateway turns it on with `search` (the cap and the sites) only for a provider that declares it, and the answer says what the search did, read from the provider's data (Anthropic's `server_tool_use` and `web_search_tool_result` blocks, OpenAI's `web_search_call` items and citations), never from the model's text. With the search, the answer's schema goes in the prompt instead of the provider's structured outputs, since neither provider documents the two together, and the model's JSON is read from its text (`jsonInText()`) and checked by the sanitizer. Anthropic's search is `web_search_20250305`, which every model and platform has: the dynamic filtering of the later versions reads the pages, and here Mapo reads them. A turn Anthropic pauses (`pause_turn`) ends there, keeping the pages found; OpenAI's cap is `max_tool_calls`, an optional parameter dropped for a model that refuses it. This is the one tool a model gets, and it only reads the web: see the package manual's rule on it.
 
 The mock (`mock.ts`) is a provider like the others, enabled the same way. It answers with a failure on command, then from a fixture, then by simple rules, and its answers go through the sanitizer like a model's, so tests and demos run the whole chain but the model. The app registers fixtures with `registerMapoAiMockFixtures()`.
 
@@ -392,7 +404,7 @@ The mock (`mock.ts`) is a provider like the others, enabled the same way. It ans
 
 `composeMapoAiPrompt()` builds a prompt in layers: Mapo's base rules, the app's, the admins' (from the AI settings page) and the entities as the request describes them, then, in a part of their own, the operator's instructions and the source. What the server holds comes first and wins: the entities' names and descriptions come from the request, as the operator's instructions do, so they sit below the app's rules and the admin's, and the prompt says that the description changes none of the rules above it. The first part changes rarely, so a provider can cache it. The base rules are in `prompts/base.ts`, numbered and versioned: `MAPO_AI_PROMPT_VERSION` goes up with any change, and the response and every audit record carry it. They hold what the probe with a local model taught: a time the source does not write is not given, midnight included; an extraction points to a record that exists instead of creating an item for it.
 
-The source goes between two marks with a random id, made for each prompt, which its text cannot guess: a source that writes `<<<end …>>>` stays inside them. The app's rules come from `mapo.ai.instructions` and from the `mapo-ai:prompt` hook, whose context is frozen and can only add: as with `mapo-ai:user`, a plugin never undoes what another wrote.
+The source goes between two marks with a random id, made for each prompt, which its text cannot guess: a source that writes `<<<end …>>>` stays inside them. Before the prompt is composed, the `mapo-ai:source` hooks touch up the source (`touchedUpSource()` in `run.ts`), on a copy of the parts, in `run` and in its preview: the prompt, the provider's request and the verification all read what they leave, read again as a reader's parts (`partsOf()`) and measured again against the limits. A hook that throws stops the call with a 500 before the limit counts it: it is the app's barrier for a person's data, and one that fails must let nothing through. The app's rules come from `mapo.ai.instructions` and from the `mapo-ai:prompt` hook, whose context is frozen and can only add: as with `mapo-ai:user`, a plugin never undoes what another wrote.
 
 ### Limits and the audit
 
@@ -534,22 +546,39 @@ A failure after the call was taken, as an answer cut at its cap or an error in t
 
 `POST /_mapo/ai/read` turns a file into text parts, the source `run` takes. The page sends the file, shows the text, and sends it to `run`: the two routes stay apart, and `run` takes text only.
 
-| File                                     | Role                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `src/runtime/server/readers/types.ts`    | `MapoAiReader`, the file a reader gets, the context of the `mapo-ai:read` hook              |
-| `src/runtime/server/readers/registry.ts` | Mapo's readers, `registerMapoAiReader()`, the order of the readers, the reader of a file    |
-| `src/runtime/server/readers/text.ts`     | The bytes as text (UTF-8, UTF-16, Windows-1252), and the readers of text, Markdown and JSON |
-| `src/runtime/server/readers/html.ts`     | HTML into Markdown, with a tokenizer of its own                                             |
-| `src/runtime/server/readers/sheets.ts`   | CSV and XLSX into Markdown tables, the CSV parser, the bound on what an XLSX unzips         |
-| `src/runtime/server/readers/read.ts`     | The operation: the reader, the hooks, the parts read as outside data, the measure           |
-| `src/runtime/server/readers/upload.ts`   | The request: one file in a form, read within the bound                                      |
-| `src/runtime/server/readers/nitro.ts`    | The wiring: the readers that are on, the limits, the hooks                                  |
+| File                                     | Role                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/readers/types.ts`    | `MapoAiReader`, the file a reader gets, the context of the `mapo-ai:read` hook                              |
+| `src/runtime/server/readers/registry.ts` | Mapo's readers, `registerMapoAiReader()`, the order of the readers, the reader of a file                    |
+| `src/runtime/server/readers/text.ts`     | The bytes as text (UTF-8, UTF-16, Windows-1252), and the readers of text, Markdown and JSON                 |
+| `src/runtime/server/readers/html.ts`     | HTML into Markdown, with a tokenizer of its own                                                             |
+| `src/runtime/server/readers/sheets.ts`   | CSV and XLSX into Markdown tables, the CSV parser, the bound on what an XLSX unzips                         |
+| `src/runtime/server/readers/pdf.ts`      | A PDF into text, page by page, with `unpdf`: the pages marked, a header's lines once, the links, the limits |
+| `src/runtime/server/readers/refused.ts`  | `MapoAiReadRefused`: a reader's answer with its reason (a scan, a password, too many pages)                 |
+| `src/runtime/server/readers/read.ts`     | The operation: the reader, the hooks, the parts read as outside data, the measure                           |
+| `src/runtime/server/readers/upload.ts`   | The request: one file in a form, read within the bound                                                      |
+| `src/runtime/server/readers/nitro.ts`    | The wiring: the readers that are on, the limits, the hooks                                                  |
 
 ### Why text, and why a route of its own
 
 Every reader writes text. The formats of the first readers are text already, or tables, and a text reaches every provider the same way, a local model's too. The quotes are then verified on the text the model read: a model that read a page's HTML would quote words a tag splits, which the verification cannot find. The page gets the text before it sends it, so the operator sees what the AI will read, and can cut it. `read` keeps nothing, so no file waits on the server, with its storage and its expiry; the text crosses the browser twice, a few hundred kilobytes at most.
 
-How PDFs and images are read is decided with them, after these readers: as text too, through a reader of their own, or as the file itself for the providers that read it.
+### PDFs
+
+A PDF is read as text too, by a reader of its own (`pdf.ts`, R208–R215), so it reaches every provider, a local model's too, and its quotes are verified on what the model read. Sending the file itself to the providers that read PDFs would leave the local ones out and give no text to verify a quote on.
+
+- **pdf.js, through `unpdf`, at an exact version** (1.9.1): the text of a PDF needs its fonts' encodings, its content streams and its object streams, which no small parser reads well. `unpdf` bundles pdf.js for servers, with no worker and no canvas; 1.9.1 runs on Node 22, the 2.x line needs Node 24. It is imported only when a PDF arrives, so an app that reads none does not load it.
+- **Closed**: no `eval` (`isEvalSupported: false`), no fonts loaded or looked up on the system, no network, no worker. A PDF's JavaScript never runs: pdf.js reads text without running scripts. Without a worker the reading runs on the server's event loop, so it is bounded: a PDF of more than `maxPdfPages` pages (500) is refused before a page is read, the time (`pdfSeconds`, 30) is looked at before each page and after its text, and the text as it grows, against `maxSourceChars`. One slow step can still overrun the time: a worker that can be stopped would make it a hard deadline, at the cost of a thread per PDF.
+- **Pages marked** with a line `[Page N]`: the model knows where a paragraph is, and a quote can say its page. The line is the reader's, never the PDF's.
+- **Lines in pdf.js's order**, a new line where pdf.js ends one. pdf.js puts a space between the cells of a table's row, so a row stays one line and a quote across two cells is found. The order is the content stream's: a page in two columns can mix them where the PDF wrote them so.
+- **A header's or a footer's lines once**: a line among the first or the last two of at least three pages, and of half the pages, stays only on the first. Without it a programme of twenty pages repeats its title twenty times, and a quote of it proves nothing more. A page's number does not tell such lines apart ("Page 2 of 9", "Pagina 3", "2/9", a number alone), any other number does: a first version collapsed every number, and the review found it dropped "Day 2" at the top of a programme's page, or "Total: 340" at its foot, with nothing to say so. A line of a body that happens to stand, word for word, at a page's edge on half the pages goes too, which is rare.
+- **Links as Markdown links**, after the page's text: a link's label is the text under its rectangle, so a link to a photo becomes a candidate of the source, as an address in a text does. Only addresses of the web; `(`, `)` and spaces are encoded so Markdown keeps them whole.
+- **It reads what it can**: a page without text (fewer than three characters), as a scan, is left out and counted (`pagesUnread`), so a PDF that mixes scans and text still gives its text. A PDF whose every page has none is `empty` with `reason: "scanned"`.
+- **Encrypted, refused**: a PDF with a password is `failed` with `reason: "protected"`, and so is one that opens without a password and guards only its permissions, as the media checks refuse it: the reader does not decide which permissions to honour.
+- **No metadata and no images**: a PDF's title and author are often a template's or a tool's, and a model would take them for the document's. Its images are not decoded.
+- **The reasons travel**: a reader throws `MapoAiReadRefused` with the answer it wants (`empty`, `too-long`, `failed` with a reason), `read` answers it with the reader's id, and the panel says it on the file's line.
+
+Cons: one slow step, such as the text of a huge page, is not cut short by the time; columns and text boxes keep the order the PDF wrote; a scan says nothing (a transcription is a proposal, in [Nice to have](#nice-to-have)); `unpdf` adds about 2.5 MB to the server's bundle, loaded only with a PDF.
 
 ### Which reader reads a file
 
@@ -587,7 +616,7 @@ The app's readers come before Mapo's, in the order the app registers them, and a
 - **A cell's format is lost**: `25%` reads `0.25`, an amount its number; hidden rows and sheets are read.
 - **The HTML reader is no browser**: it does not apply the CSS (`display: none` is read) nor run the scripts, and it knows a page's content only where the page marks it, with one `<main>` or one `<article>`; elsewhere a page's header and footer reach the AI.
 - **The structured data can disagree with the text**: a page may update one and not the other. Both reach the AI, each in its part, and nothing tells the model which to trust.
-- **The hook is no boundary**: a text the page sends to `run` itself never goes through it, so an app that must keep something away from every provider needs a check where `run` reads its source.
+- **The hook is no boundary**: a text the page sends to `run` itself never goes through it. The boundary is `run`'s own hook, `mapo-ai:source`, which sees every part, pasted text included ([Prompts](#prompts)).
 - **No limit of calls on `read`**: it calls no AI, but a large workbook costs the server memory and time.
 
 ## Reading links
@@ -638,6 +667,176 @@ Links are on wherever `mapo.ai` is, as every reader is: an operator expects to g
 - **The limit is per process**, as `run`'s.
 - **`allow` opens a host whole**: its addresses are no longer checked, so it is for hosts the app owns; a wildcard opens every name under it.
 - **The page's address goes to the provider** with the text, query included: a link with a token in it gives the token to the AI's provider too.
+
+## Searching the web
+
+`POST /_mapo/ai/search` finds the pages of a record on the web with the web search of the provider the operator uses. The model writes its queries and proposes pages; the operator picks them, and the browser reads them as links (`read/link`), so the pages Magic Fill extracts from are read by Mapo, and every quote is verified on the text it read, with OpenAI as with Anthropic.
+
+| File                                       | Role                                                                                                                                     |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/providers/search.ts`   | What the providers share: the sites a search tool is told, the pages and queries read as outside data, whether a provider searches       |
+| `src/runtime/server/search/request.ts`     | The body, read with zod: the entity as `run` reads it, the form's values as an object of keys                                            |
+| `src/runtime/server/search/record.ts`      | The record the search starts from: the simple values of the fields the AI may see, cut, and the fields still empty; pure                 |
+| `src/runtime/server/search/search.ts`      | The operation: the switch, the provider, the permission, the site, the limit, the record, the hooks, the call, the audit, the pages kept |
+| `src/runtime/server/search/nitro.ts`       | The wiring: the user's policy with the admins' settings, the audit, a limit of its own, the `mapo-ai:source` hooks                       |
+| `src/runtime/server/routes/search.post.ts` | The route: the session, the body, `Retry-After`                                                                                          |
+| `src/runtime/server/prompts/base.ts`       | `searchRules()`, with their own version (`MAPO_AI_SEARCH_PROMPT_VERSION`), so a change never shows in the audit of `fill` and `extract`  |
+
+### Why the provider searches, and why in two steps
+
+The model finds pages with its provider's search, and Mapo reads them. Mapo could have searched through a search API the app chooses (Brave, SearXNG), which works with every provider, local ones included, but every app would need one more contract and key; the providers already have a search, and the model writes better queries than a record's title. One call could also search, read and fill at once, but OpenAI gives back only the addresses of the pages it read, never their text, so its values could not be verified; and a page about a namesake passes any check of the quotes. In two steps the operator picks the pages, Mapo reads them, and the verification is the one of any link.
+
+### What the model gets, and what it cannot do
+
+- **The record**: the values of the fields the entity model keeps (`buildAiEntity()` through `compiledOf()`, so secrets and exclusions are out before a value is read), simple ones only, read through own properties, as one part named `Record`. The `mapo-ai:source` hooks see it with `task: "search"` and can take a value out: it is the first time a record's values leave the server, and the barrier is the same as for a source.
+- **The operator's words** (`query`, up to 300 characters), which the model searches first; **the fields still to find**, by name and description; the operator's hint; the site.
+- **Only the search's rules**: the app's instructions, the admins' and the `mapo-ai:prompt` hooks are written for filling a form, so they stay out, and a prompt hook that switches on `task` never sees a value it does not know.
+- **One tool**, the provider's web search, capped (`searchesPerCall`) and told the sites: only the operator's, or never the hosts of `web.deny`. The provider fetches the pages on its own servers, so the link guard of the gateway does not apply to the search; it applies when the operator's pages are read.
+
+### What the gateway keeps of the answer
+
+A page counts only when the provider's search returned it (`MapoAiProviderSearchFound`, read from the provider's data): an address the model writes of its own is dropped, so a hidden instruction in a page cannot add a page of its choice. The pages kept are those the link reader would read (`refusalOf()`), on the site when there is one, each once, `limits.pagesPerFind` at most (8 by default, 20 at most), in the model's order; the title and the date are the search's, the reason is the model's, cut and shown as text. An answer that names no list (a JSON that cannot be read, a turn Anthropic paused) gives the search's own pages without a reason, rather than nothing.
+
+### On, off, and what it costs
+
+`mapo.ai.search` is `false` by default: `true` for every Magic Fill, `"pages"` for the pages that ask for it. The admins turn it off and back, never on. It is off with links off, since the pages could not be read, and with any of its three limits (`searchesPerCall`, `findsPerUserPerMinute`, `pagesPerFind`) at `0`. Each call counts against `findsPerUserPerMinute`, apart from `run`'s limit, and is audited with `task: "search"` and `usage.searches`, never a query or a page; the usage prices the searches where the app gives `search` in a model's price.
+
+### Strengths and weaknesses
+
+- The model has a tool for the first time, one that only reads the web, on the provider's servers: a page found can steer the model's choices, never an action, and never a page the search did not return.
+- The record's values reach the provider's search engine through the queries: the `mapo-ai:source` hook is the barrier, and the option is off by default.
+- The local models do not search.
+- The answer's JSON is read from the text: neither provider documents its structured outputs with its search, and a probe with real keys will say whether they go together.
+
+## Writing texts
+
+`run` with `task: "write"` (Scrivi) is the one task whose answer is not in the source: the model writes in its own words, from the operator's request, the record's values and the source. What keeps it honest is not a quote of the whole value, which no text has, but the facts inside it: the answer lists every fact a text states with its source, and code checks what it can.
+
+### Why facts with their sources
+
+A written text has no quote that proves it. Its facts do: the ones a reader could check, a number, a date, a time, a price, an address, a contact, a quotation (not every name of a person or a place: a list of those filled half of an answer and the banner with trivia). The answer lists each one once, with the fields whose texts state it, and with where it comes from: the material (with the exact words, verified as a quote is, the operator's request included as the part "Request"), a page the call's web search returned (verified by its address among the pages the provider's data returned), or what the model knows (with an address only when the model is sure of one, never verified: asked for one every time, models made them up). The operator decided the model may use what it knows, as long as it says so. Beside the facts, the code reads the text itself: the numbers and links no fact of the answer backs and no part of the material gives (`unsourced`, the numbers the model slipped in unsaid, which untick the text; a fact it declares from what it knows shows as such, to check, and unticks nothing; one it says the material gives, whose quote is not there, backs no number, R256), a length past the field's most (kept: a text 12 characters too long is the operator's to shorten, not a reason to throw the call away), placeholders, and passages of 25 words or more the same as the material (`copied`). Every check flags and none changes the text; every written value waits for the operator.
+
+### A writer's prompt
+
+`write` borrows nothing of an extraction's prompt. Its base rules are an editor's (`WRITE_RULES`, with their own version): the readers of the site, the voice the request and the app ask for, each field for its own job, no padding, no clichés, bold on a few words. Its fields are described by `describeForWriting()`, never by `describe()`, whose last sentences tell an extractor to leave a value empty when the source does not give it, or rather than guess: a writer who reads them may leave a field empty, or write it thin. The description says what the field is for, a length to aim at below its most, and its language. A field's `writeHint` takes the place of its `hint`, which is often written for an extraction ("in the source's own words"). Rich text of `write` keeps `##` and `###` as `h2` and `h3` (`markdownToHtml(…, { headings })`), which the editor has, and makes a line all in bold a paragraph of its own; an extraction keeps reading headings as text, so its quotes and verification never change. A text past its most length, or short of its least, is kept with its check (`tooLong`, `tooShort`): the operator fixes a length by editing, while a format or a pattern is a reason to discard.
+
+### Checks that a reader would agree with
+
+The checks of `writeChecks.ts` flag what a reader of the record could find invented, so a flag that a reader would not raise costs more than it saves: it unticks a good text. The number check reads both sides as a reader does (`forNumbers()`): a dash between digits is a range or a separator, never a minus, so `1452-1519` and the ISO date `2026-10-02` give their own numbers; a time is its hour and minutes, `21:00` the `21` of "at 21"; the digits of an address, an email or a list's numbering are not numbers the text states. A fact any text of the answer lists sources the numbers of every text that repeats it. The copied check counts words of three letters or more, so a fact restated in one sentence is not a copy; the placeholder check leaves editorial brackets (`[1]`, `[sic]`, `[…]`) and the numeral `XXX` alone. A line break the model escaped twice (`\n`) becomes a line break before anything is checked, in a text that has no real line break: one that has keeps a backslash and an `n` as written (a path, a described escape). A provider's citation leaves a text only in a call that searched; elsewhere a link in parentheses is the model's own, and the check of links weighs it. The banner marks what the checks flag as they read it (`mapoAiWrittenPieces()`): a number by its value, never inside another number, an address or a list's numbering.
+
+### The material, and what leaves the server
+
+The record goes only as the part "Record" that `writeRecordOf()` (`server/run/record.ts`) builds on the server from the entity model: the fields the AI may see, texts whole up to 4000 characters each, rich text as Markdown with its paragraphs and headings, a related record by its name where the request lists the relation's records, within what `maxSourceChars` leaves once the other parts are counted, and every cut said in the text (`[cut: N of M characters]`). The browser sends the record by the form's language (`mapoAiWriteRecord()`): a translatable or `synci18n` field from `translations.<language>`. Find keeps its own record, simple values cut to 300 characters (`searchRecordOf()`): a search needs a few words of the record, a writer the whole of it. The prompt says what the part is: the record as it is now, a ticked field's text the one to rewrite. It goes before the `mapo-ai:source` hooks, so the app's barrier sees it, and "What I send to the AI" lists it. The request is required: it says what to write, so an app that takes no instructions (`maxInstructionsChars: 0`) has no `write`.
+
+### Searching while writing
+
+Where the search is on and the provider searches, a call of `write` may search, with Find's cap and kept-out hosts (`writeSearchOf()`), when it asks for it (`write.search`): Magic Fill asks only when the operator ticks "Also search the web", off at first, since a call that searches gives up the provider's structured output and reads its JSON from the text, which is slower, costs more and fails more. A citation OpenAI writes into a text as it searches (`([site](…))`) leaves the text, and becomes a fact from the search when its page is among those the call returned; a link to such a page is no `unsourced` link. The pages come back as `sources`, without the model's judgement: the facts taken from them are verified only by their address, since Mapo never read the pages. The operator can read them as links and write again, and then the facts are quoted from the material.
+
+### Strengths and weaknesses
+
+- **Strengths**: one route, one envelope, one audit with the other tasks; a contract in the same portable subset; facts checked where code can check them; nothing applied by itself.
+- **Weaknesses**: a fact written in words ("the oldest theatre of the city") passes every check; a fact the model says it knows is its word; a model that lists no facts writes a text whose numbers the `unsourced` check still catches, but not its claims. The evaluation set measures what a reader notices first in a text ([The evaluation set](#the-evaluation-set)), never whether a claim in words is true.
+
+## Finding a source's media
+
+`read` and `read/link` give, with a source's text, the media it refers to: what its reader found (a page's images, videos and sounds) and the addresses of its text that point to a medium. They are found, never fetched: a reading calls no other address. `media` fetches one later, for its ticket, and `media/check` takes a file of the operator's; both check and clean it before the browser gets it.
+
+| File                                      | Role                                                                                                                                                                  |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/readers/html.ts`      | A page's media: an image's largest version, a player's playable source, a figure's caption, what the head names; each one's place marked in the text                  |
+| `src/runtime/server/media/find.ts`        | The addresses of a text that point to a medium (`addressMedia()`); one candidate for each address, a reference each, the limit, the marks that stay (`settleMedia()`) |
+| `src/runtime/server/media/ticket.ts`      | The tickets, issued and read: an HMAC with a key derived from the secret                                                                                              |
+| `src/runtime/server/media/options.ts`     | Whether the media are on                                                                                                                                              |
+| `src/runtime/server/media/nitro.ts`       | The wiring: the switch, the limit, the tickets for the request's user                                                                                                 |
+| `src/runtime/server/media/fetch.ts`       | The operations of `media` and `media/check`: the ticket, the rules of now, the limit, the memory, the fetch, the checks, the name                                     |
+| `src/runtime/server/media/budget.ts`      | The memory of a process's media: a line, first come first served, with a wait                                                                                         |
+| `src/runtime/server/routes/media.post.ts` | The route of a source's medium, and `media-check.post.ts`, the operator's file; `media/answer.ts`, their answers                                                      |
+| `src/runtime/shared/media.ts`             | The candidates, the extensions of a medium, the marks, the candidates read in the browser                                                                             |
+
+### The marks
+
+The text keeps a medium's place with a mark, `![alt](M3)`: Markdown's image, with the medium's reference for its address. The model reads which paragraph an image belongs to, and an answer can name a medium by its reference, never by an address it would invent. The marks come out where they would mislead: of the source the quotes are searched in (an image's alternative text is not the page's text), of the rich text the model writes, and of the text of a source that gives no media. Every part of Mapo reads a mark with an alternative text of 300 characters at most, as the reader of HTML writes it: `withMediaMarksCut()` cuts a longer one, which an app's reader, a hook or the model may write, after the hooks of `read`, before the quotes are searched and before the rich text is read. Without the cut, such a mark would be words: searched for quotes, and left in the text when its medium is left out. An address in a text stays as it is written, since a link field takes it and its quote must be found.
+
+### One candidate for each address
+
+The same image may appear twice on a page, or be its Open Graph image too: one candidate for each address, the first met, with the reference of its first mark. The reader of HTML numbers the media in the order it meets them; the gateway gives a reference to an app's medium without one, and to one whose reference another medium took. Past `limits.mediaPerSource` the rest are left out, with their marks.
+
+### The tickets
+
+A medium's address is outside data: a page chooses it, and a fetch of it reaches whatever it points to. So the gateway will fetch for a ticket, never for an address (R172): for each candidate it signs the user, the address, the kind, where it was found and when it expires, with an HMAC whose key HKDF derives from the module's secret, with a purpose of its own (`mapo-ai/media-ticket`). A ticket proves itself, and the gateway keeps nothing: a draft can hold a candidate for days, and so will an Import AI batch (R176). It opens nothing alone: the fetch checks the session, the permission and the rules of links of its own moment, so a host that `deny` closes after the ticket was given stays closed. Where it was found (`OPERATOR_ORIGIN`, `#operator`, a value no host can be, or a page's host) lets `allow` open a host for the operator's own files and for the pages of that host only, as `isHopOpened()` does for redirects.
+
+### Fetching and checking
+
+`fetchSourceMedium()` goes, in order, through the switch, the ticket, the rules of links of its moment, the user's limit, the memory, the fetcher and the checks: what costs comes last, as in `run`. The fetcher is built for the rules of each fetch (`fetcherFor()`): a medium found in a page of another host gets the rules without `allow`, so Mapo's guard of the network, which opens the private addresses of an opened host, opens none for it. The checks, and `file-type` with them, are imported with the first medium, so a server that fetches none never loads them.
+
+A medium comes back as its bytes, and every other outcome as JSON with a 200, as `read/link` answers. `$mapoFetch` resets the session on a 401 and shows "Permission denied" on a 403: as errors, an expired ticket or a medium the checks refused would reach the operator as Mapo's error messages, and a page that asks for many media would stop at the first. The browser tells a file from an outcome by the answer's type (`readMediaAnswer()`); the requests' own errors stay errors: the session, the body, the limit (429) and the memory (503).
+
+The memory is a line, first come first served (`budget.ts`): a medium reserves three times its kind's weight (`MEDIA_COPIES`) before it is fetched, and gives it back however it ends: the server holds its bytes as they arrive, as it checks them and as it cleans them, and the operator's file as the request, the form and the file. One that does not fit waits up to `web.timeout`, then gets a 503 with `Retry-After`; one medium alone passes even past the budget, so a budget smaller than a video does not shut videos out. `media/check` reserves three times the file's declared size (`Content-Length`, at most the largest medium's weight, which it takes when none is declared) before reading the request's body, which is the file. A `mapo-ai:media` hook gets a copy of the bytes, made when it first reads them: a hook can only refuse.
+
+### Media in the answer
+
+`run` takes the media of the source with a fill (`media`): reference, kind, the source's alternative text and caption, the part and the file's name, never the address or the ticket. They reach three places.
+
+- **The entity model** (`buildAiEntity(…, { mediaKinds })`): a field of type `media`, `media-m2m` or `enhanced-media` becomes a field of kind `media`, with `media: { shape, kinds }`, when its `mime` takes one of the kinds the source gives. Everything else stays as it was: without media every media field is left alone, `media`, so a request without media compiles the same contract as before. A file stays out at any rate, wherever a declaration says so (`file`, `format: binary`): the side's `file` flag is read and passed on as `media` is, on both sides of the merge (rule 8 of the package's manual).
+- **The contract** (`AiContractSource.media`, `AiFillContract.media`, format 3): a media field's choices are the references of the media of its kinds, an `enum` as a short relation's records are; rich text gets `marks`, every reference, and its rule says to keep a medium's mark where the source shows it. No quote is asked for a medium (`quotableFields()`). The prompt lists the media after the parts, between marks of their own (`compose.ts`).
+- **The sanitizer**: a medium is a listed reference whose probe is `unchecked`, so it is never verified and the page never applies it by itself. In rich text, `markdownToHtml(…, { media })` turns the mark of a listed reference into `<img data-mapo-ai-media="M3" alt="…">`; the model cannot write one, since everything else is escaped, and a mark of another reference goes as before. The limits of rich text are measured without the placeholders (`withMediaPlaceholders()`), and the plan never applies rich text that holds one (`actionOf()` in `fill.ts`): it waits, as R169 asks, for the operator to upload its media.
+
+An `enhanced-media` field gets the reference alone: its alternative text and caption are the medium's own, which the page takes from the candidate. Asking the model for them would let it write words the source does not give, and a quote cannot verify a part of an object.
+
+### Strengths and weaknesses
+
+- **No network while reading**: a medium is found, never fetched, and a reading costs what it did.
+- **The model names media, never addresses**: an answer cannot point the gateway to an address no source gave.
+- **No state**: a ticket needs no storage, and every process of a server reads every ticket. A new secret makes them all invalid.
+- **A ticket shows its facts**: base64url JSON, readable by the user it was given to, who knows them already.
+- **What a script writes into a page is not seen**, as its text is not (an image a script adds, a CSS background); an app's fetcher that renders pages finds them.
+- **An address without an extension stays a link**, as some CDNs write them: telling would take a request for every link.
+- **The memory and the limit are per process**, as `run`'s limit: a server of several processes holds several budgets.
+- **A medium goes through the server twice**: the gateway fetches it, the browser uploads it. The gateway never writes to the backend, so the upload is the operator's, with their session.
+
+## Media checks
+
+A source may refer to images, videos and documents that the record's media fields could take: the checks stand between such a file and the media library. A file passes only by what its bytes make, and an image leaves without what does not show it. `media` and `media/check` call them ([Finding a source's media](#finding-a-source-s-media)), and the app's `mapo-ai:media` hooks run after them, on what passed.
+
+| File                                        | Role                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/server/media/check/check.ts`   | The operation, `checkMediaFile()`: the type, the kind the file says it is, the limits, then the cleaning or the check     |
+| `src/runtime/server/media/check/sniff.ts`   | The type from the bytes: `file-type` for binary formats, markup and scripts read here; what passes, why the rest does not |
+| `src/runtime/server/media/check/jpeg.ts`    | The cleaning of a JPEG, segment by segment; `png.ts`, `gif.ts` and `webp.ts` do the same with their chunks and blocks     |
+| `src/runtime/server/media/check/isobmff.ts` | The cleaning of an AVIF or HEIC image in place, through the positions its `iloc` box writes                               |
+| `src/runtime/server/media/check/exif.ts`    | The orientation and the position an Exif block holds, and the Exif block that keeps the orientation alone                 |
+| `src/runtime/server/media/check/pdf.ts`     | The names of a PDF, each object read from its own header, its object streams unzipped                                     |
+| `src/runtime/server/media/check/office.ts`  | The code an Office document or an OpenDocument carries, and what it loads from outside; `rtf.ts`, an RTF's                |
+| `src/runtime/server/media/check/bytes.ts`   | Bytes read within bounds, a stream unzipped within a bound                                                                |
+
+### The type from the bytes
+
+A file's name and the type its server declares are hints at most: a CDN serves a WebP at an address that ends in `.jpg`, and a page can put anything behind an `<img>` tag. `file-type` reads the binary formats: it knows hundreds, tells a Word document from one with macros by the type its `[Content_Types].xml` declares, and bounds what it reads and unzips of a file it does not trust (a megabyte for an entry of a ZIP). Markup (SVG, HTML, XML) and scripts (`#!`) are text, which it does not read, so they are read here, first. What passes is a list: JPEG, PNG, GIF, WebP, AVIF and HEIC; MP4, QuickTime, 3GP, WebM, Matroska and Ogg; MP3, AAC, M4A, WAV, FLAC and Ogg audio; PDF, Word, Excel, PowerPoint, OpenDocument text, spreadsheet and presentation, RTF. A file that says it is one kind (`image`, `video`, `audio`, `document`) and whose bytes make another is refused (`not-image`…); within its kind it takes the type its bytes make, so a `.jpg` that is a WebP passes as a WebP. The rest is refused with its reason: what can run code, archives, images of other formats, the old Office format, and, for anything Mapo does not know, `unknown`.
+
+### Cleaning without re-encoding
+
+Decoding an image and encoding it again would clean it most thoroughly, and write a new file: Mapo creates no media, and a decoder is the largest surface an image offers to an attack. The cleaners read the structure every format keeps around its pixels, blocks with a type and a length, and leave out the blocks that do not show the image; the image data passes byte for byte.
+
+- **JPEG**: out go Exif, XMP, IPTC and Photoshop's blocks, comments, the other programs' blocks and whatever follows the end of the image (the second image of an MPO, a file appended to it); JFIF, the color profile, Adobe's color transform, the tables and the scans stay, a progressive JPEG's scans included.
+- **PNG**: out go the text chunks, Exif, the time, the chunks no decoder needs and whatever follows `IEND`; the image data, the palette, the transparency, the color chunks and an APNG's animation stay, with their CRCs. An unknown critical chunk is refused: no decoder would show the image as it was meant.
+- **GIF**: out go comments, plain text, the other programs' blocks (XMP among them) and whatever follows the trailer; the frames, their timing and the loop stay.
+- **WebP**: out go `EXIF`, `XMP ` and unknown chunks; the extended header stops announcing them, and the RIFF its old size. A WebP without image data is refused.
+- **AVIF and HEIC**: their boxes write the positions of other boxes, so taking a box away would mean writing every position again. The Exif and XMP items are written over instead, in place, with neutral bytes of the same length: an empty Exif, an empty XMP packet padded with spaces. Nothing moves, in `mdat` or in `idat`, and it is written range by range, never built at the item's length. An item made of other items is refused, and so are metadata that overlap themselves or another item's data (written over, they would cost more than the file, or change the image) and an id given to two items. The boxes other programs keep their data in (`uuid`, and `udta` and `meta` in a sequence's `moov` and tracks) become `free` boxes of the same length, filled with zeros.
+
+The orientation stays: an Exif block with the orientation alone takes the place of a JPEG's, a PNG's or a WebP's Exif when the image is turned, and AVIF and HEIC keep theirs in their own properties. The headers give the size and the frames, refused past 50 megapixels and 500 frames: a decompression bomb is a small file that says it is huge, and the browser and the backend's thumbnails would decode it.
+
+### Documents, videos and sounds
+
+They are checked, never changed, so they keep their metadata (a PDF's author, the position of a phone's video). A PDF is read object by object, each from its own header (`12 0 obj`) and the trailer from its keyword, as a reader that goes to each object by its position does: a lexer that read the file from its start could be led astray by a string left open or a false `endstream`, and miss the objects after it. Inside an object comments and strings are skipped and a name written with `#xx` codes is read as the name it makes. An object stream, which holds objects, is unzipped (Flate, up to 64 MB in all) and each of its objects read from the position its header gives; its count and first position must be integers its dictionary writes, not references. Readings that overlap read bytes again: together they may read the file four times over, or it is refused. The names that make a PDF act on its own refuse it (JavaScript, a program launched, embedded or attached files, rich media, an XFA form); `/Encrypt` refuses it before its object streams are read, since an encrypted PDF hides them, even one that opens without a password. An Office document is refused when its ZIP holds macros under any type, ActiveX controls, embedded OLE objects, embedded documents with macros or Excel 4 macro sheets, an OpenDocument when it holds Basic or scripts, an RTF when it embeds or links an object (`macros`). An Office document is `external` when one of its relationships loads, as it opens, a template, an object, a frame, a subdocument, a picture or another workbook from anything but a local path (`C:\…`, `file:///C:/…`), read with XML's references decoded, or a workbook keeps a DDE or OLE link (`xl/externalLinks/`); an RTF is when it names a template at all, since RTF writes a path in too many ways to tell a local one. Links and media played on demand pass. Not read: a document's fields (`DDEAUTO`, `INCLUDEPICTURE`), an OpenDocument's events, the actions a PDF reader asks about before following them. A video or a sound passes by its type.
+
+### Strengths and weaknesses
+
+- **The pixels are the bytes they were**: a cleaning cannot lose quality, change colors or add an artifact.
+- **One small dependency**, `file-type`, and the same code on every runtime: web APIs only, no decoder, no process.
+- **What cannot be checked does not pass**: a damaged file that a viewer would forgive, an encrypted PDF, an image of a format Mapo cannot clean. The media library takes them from the operator's own upload.
+- **Videos, sounds and documents keep their metadata**: only their type and their code are checked.
+- **The PDF check reads names, not behaviour**: a PDF that names JavaScript where no reader would run it is refused too, and an object stream through a filter other than Flate is refused as unreadable.
+- **The documents' checks are a list**: fields, an OpenDocument's events and a PDF's links and forms are not read; an app's antivirus goes in the `mapo-ai:media` hook.
 
 ## Keys
 
@@ -750,12 +949,13 @@ The components use Nuxt UI and Tailwind utilities. Tailwind generates only the c
 
 `useMapoAiFill()` is the browser's half of `run`, and what Magic Fill is built on: it fills the form of a `MapoDetail` from a source, without a panel of its own; an app can use it alone. A page gives it the detail's context, and calls `fill()` with what the operator pasted.
 
-| File                                       | Role                                                                                                      |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `src/runtime/shared/fill.ts`               | Pure: the request from the two descriptions, the answer read as outside data, the plan, the model's paths |
-| `src/runtime/shared/relations.ts`          | Pure: the form's relations, their records listed before the call and searched after, the value they give  |
-| `src/runtime/composables/useMapoAiFill.ts` | The composable: the plan applied to the detail, the marks, `restore()` and `undo()`, waiting and failing  |
-| `src/runtime/shared/fillSession.ts`        | Pure: the session as a draft keeps it, its format and its reader as outside data                          |
+| File                                       | Role                                                                                                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `src/runtime/shared/fill.ts`               | Pure: the request from the two descriptions, the answer read as outside data, the plan, the model's paths                        |
+| `src/runtime/shared/relations.ts`          | Pure: the form's relations, their records listed before the call and searched after, the value they give                         |
+| `src/runtime/composables/useMapoAiFill.ts` | The composable: the plan applied to the detail, the marks, `restore()` and `undo()`, waiting and failing                         |
+| `src/runtime/shared/fillSession.ts`        | Pure: the session as a draft keeps it, its format and its reader as outside data                                                 |
+| `src/runtime/shared/write.ts`              | Pure: the request of `write` from a form, its answer read as a fill's, the fields it may write, the checks in words, its preview |
 
 ### What goes in by itself
 
@@ -794,7 +994,7 @@ Each write remembers what the path held, whether the key was there and which obj
 
 ### The marks
 
-The marks go to the detail's `annotations` channel, at the path the form looks at: the field's value path. A field with parts gets one mark for all of them (the form shows no mark at `seo.title`), which tells each part and applies or restores them together. The proof of a list comes from the quotes of its items, and its mark says when values were taken out or the list is too short. The composable keeps the marks it set and removes only those: a mark of another extension at another field stays, and one at the same field is replaced: it does not come back when the AI's goes. A mark of the page's `annotations` prop wins over the channel at the same path, so it hides the AI's. Each mark carries the actions of its field: Keep and Restore for a value that went in, Apply and Ignore for one that waits, the candidates of a record to pick with Ignore, Ignore alone for a record nobody found or a discarded value. A mark shows the words of the source that prove a value, two quotes at most, each with the `where` the AI gives it, which nothing checks: the words are verified, the place is a hint. For a value that waits, it shows the words the AI quoted that are not in the source, for the operator to look for. A choice and a related record show by their labels (`textOf()`, B59). The mark of a value that would replace one says what it replaces (R126): `replaced(path)` gives the field's value now, read at its path, and, for a value written into every language (`synci18n`), each other language's value that is not empty and differs from both, so `en: …` follows the value of the language the form edits; plain words stay for a field whose path and languages show nothing. So wherever a replacement is applied, the mark or Magic Fill's preview, the operator sees before and after. The labels come from the app's `$i18n` (`mapo.ai.fill.*`, and the shared `mapo.apply` and `mapo.restore`), read without a dependency on `@mapomodule/i18n`: without it, a label is its key.
+The marks go to the detail's `annotations` channel, at the path the form looks at: the field's value path. A field with parts gets one mark for all of them (the form shows no mark at `seo.title`), which tells each part and applies or restores them together. The proof of a list comes from the quotes of its items, and its mark says when values were taken out or the list is too short. The composable keeps the marks it set and removes only those: a mark of another extension at another field stays, and one at the same field is replaced: it does not come back when the AI's goes. A mark of the page's `annotations` prop wins over the channel at the same path, so it hides the AI's. Each mark carries the actions of its field: Keep and Restore for a value that went in, Apply and Ignore for one that waits, the candidates of a record to pick with Ignore, Ignore alone for a record nobody found or a discarded value. A mark shows the words of the source that prove a value, two quotes at most, each with where the gateway found it (`at`: the part, the page of a PDF), never the `where` the AI gives, which nothing checks. For a value that waits, it shows the words the AI quoted that are not in the source, for the operator to look for. A choice and a related record show by their labels (`textOf()`, B59). The mark of a value that would replace one says what it replaces (R126): `replaced(path)` gives the field's value now, read at its path, and, for a value written into every language (`synci18n`), each other language's value that is not empty and differs from both, so `en: …` follows the value of the language the form edits; plain words stay for a field whose path and languages show nothing. So wherever a replacement is applied, the mark or Magic Fill's preview, the operator sees before and after. The labels come from the app's `$i18n` (`mapo.ai.fill.*`, and the shared `mapo.apply` and `mapo.restore`), read without a dependency on `@mapomodule/i18n`: without it, a label is its key.
 
 `toCheck` lists the marks that ask for the operator, in the order of the form: the body's fields, then the sidebar's, the items of a list by their place (`formPlaceOf()`). `asksOperator()` follows the branches of `markOf()`: a value that waits, a record to pick, a value to set by hand; a value in the form only while a record of it is still to pick; never a discarded one. `nextToCheck(after)` walks them for Magic Fill's Next to check (R149), which calls the detail's `revealField()`, the form's own (`revealField()` of `useMapoForm()`): the tab, the group and the item open, and the field takes the focus.
 
@@ -839,16 +1039,20 @@ The call goes through `$mapoFetch` when the app has it, so a session that ended 
 
 Magic Fill is the browser's part that an operator uses: a button and a banner on every `MapoDetail`, a panel, and what they share. It adds no rule of its own about what goes into a form: it runs `useMapoAiFill()`, so the rule of [Filling a form](#filling-a-form) holds.
 
-| File                                                | Role                                                                                                  |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/module.ts`                                     | The option `magicFill`, the components by name, the page's key typed, the plugin generated in the app |
-| `src/runtime/shared/magicFill.ts`                   | Pure: `status` read, the models, the source, What I send, the summary and the preview's ticks         |
-| `src/runtime/composables/useMapoAiMagicFill.ts`     | One state per detail: source, files, model, the call and its phases, the summary, the ticks           |
-| `src/runtime/composables/useMapoAiStatus.ts`        | What `status` answers, read once per app and asked again on every detail                              |
-| `src/runtime/components/MapoAiMagicFillAction.vue`  | The button in the sidebar card (`actions`)                                                            |
-| `src/runtime/components/MapoAiMagicFillBanner.vue`  | The banner above the form (`body-top`): the call, its errors, the summary, the preview, Undo all      |
-| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: text, files, instructions, What I send, the model, Extract                                 |
-| `src/runtime/components/MapoAiMagicFillPreview.vue` | What I send to the AI, from `run/preview`                                                             |
+| File                                                | Role                                                                                                                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/module.ts`                                     | The option `magicFill`, the components by name, the page's key typed, the plugin generated in the app                                                                                               |
+| `src/runtime/shared/magicFill.ts`                   | Pure: `status` read, the models, the source, What I send, the summary and the preview's ticks                                                                                                       |
+| `src/runtime/shared/mediaFill.ts`                   | Pure: the sources' media joined under one list, what the model reads of them, a medium's title and source line, its HTML, the media fields of a form, a library's medium read, the media of a draft |
+| `src/runtime/composables/useMapoAiMagicFill.ts`     | One state per detail: source, files, model, the call and its phases, the summary, the ticks                                                                                                         |
+| `src/runtime/composables/magicFillMedia.ts`         | The media of a session: the library looked up, the fetches, the ticks, the uploads, the cleaning; the handler of `useMapoAiFill()`'s `media`                                                        |
+| `src/runtime/composables/useMapoAiStatus.ts`        | What `status` answers, read once per app and asked again on every detail                                                                                                                            |
+| `src/runtime/components/MapoAiMagicFillAction.vue`  | The button in the sidebar card (`actions`)                                                                                                                                                          |
+| `src/runtime/components/MapoAiMagicFillBanner.vue`  | The banner above the form (`body-top`): the call, its errors, the summary, the preview, Undo all                                                                                                    |
+| `src/runtime/components/MapoAiMagicFillPanel.vue`   | The panel: the tabs Extract and Scrivi, Scrivi's request, fields and record, text, files, links, Find, instructions, What I send, the model, the tab's button                                       |
+| `src/runtime/shared/search.ts`                      | Pure: the request of `search` built from a form, its answer read as outside data                                                                                                                    |
+| `src/runtime/components/MapoAiMagicFillPreview.vue` | What I send to the AI, from `run/preview`                                                                                                                                                           |
+| `src/runtime/components/MapoAiMagicFillCleanup.vue` | The dialog that offers the session's media for deletion, after Undo all or a discarded draft                                                                                                        |
 
 ### How it reaches every detail
 
@@ -862,13 +1066,42 @@ The button and the banner are rendered apart, and the slideover unmounts its con
 
 `extract()` awaits the detail's `metadata()` first, which `MapoDetail` asks once and shares, so the phase "describing" is honest and `useMapoAiFill()` finds the answer ready; then "waiting", with the time it takes. `cancel()` aborts the request, and the gateway stops the provider's call when it sees the request close ([The run route](#the-run-route)). "What I send" posts the same body to `run/preview`, built from the same descriptions, with an empty part when the operator has written nothing yet: `run` takes one part at least. The preview keeps what it was asked with (the parts, the instructions, the choice, the form's fields, its language and the record), compared by identity: a change marks it `stale`, and the section, opened again, asks only when it has nothing current to show, so typing and reopening spend nothing against the previews' limit.
 
+### Find
+
+Find is a second way to links, not a source of its own. Its `search` state asks the gateway's `search` (see [Searching the web](#searching-the-web)) with the request `mapoAiSearchRequest()` builds from the detail as `run`'s is built, and the words the operator writes in the search field (`search.query`, Enter searches; Find is first in the panel, even on an empty record): the form's descriptors, the schema of the `OPTIONS` when they answer, and the record's plain values, cut, which the gateway filters by the fields the AI may see. The pages come back unticked; `addTicked()` gives the ticked ones to `attachLink()`, in the model's order, so each is read by `read/link`, its media found, and Extract reads it as any page. `preview(url)` reads a page of the answer through `read/link` for its first characters, without the AI; the preview is kept in `previews`, and a page added to the links is not read a second time. It is offered where `status.search` is `all` and the page does not turn it off, or `pages` and the page turns it on (`definePageMeta({ magicFill: { search } })`), and only while the chosen provider says it searches; a refusal of the gateway that names a reason asks `status` again, as `run`'s do. The operator's instructions are its hint: the same field serves Find and Extract.
+
+### Scrivi
+
+Scrivi (R237–R249) is a second tab of the same panel, beside Extract, on the same material: Find first, then the text, the files and the links, which a call of Scrivi sends as its source. The tab adds the operator's request (required: it goes as the call's `instructions`, which stay Extract's alone), the fields to write and the record's checkbox. `write.fields` lists what `mapoAiWritableFields()` lets through, the texts of one value and the media fields, never one with `write: false`, read from the form's descriptors and, once the panel shows the tab, the schema of the `OPTIONS`; a field the form hides or does not have is left out, and so is a part the form cannot take alone, as `seo.title` of an SEO field whose accessor converts the field whole (`formField()` of `useMapoAiFill()`, which says the path, whether it holds a value, whether it shows and whether it takes a value of its own, `takes`). The ticks started on the empty long texts (`text`, `html`) and the empty media fields (R240); R254 changed them ([The preview of the values that wait](#the-preview-of-the-values-that-wait)). The model searches as it writes where Find is offered (R241), so the switch is the same, and only when the operator ticks Also search the web, off at first (R253).
+
+The answer joins the session as a fill's: `readMapoAiWriteResponse()` makes each text written a `filled` value, never verified, with no quote, and keeps its facts and checks beside it (`MapoAiFillEntry.written`), so `planMapoAiFill()` makes it `confirm` and Apply, Restore, Keep, Undo all and the draft work as for any value; nothing new decides what goes in. The session's format went to 4 for `written`, and a draft of format 1–3 is still read. The mark says that the AI wrote the text, how many of its facts a source verifies and what the checks found; the banner lists the facts one by one. The pages of the search come back as `sources`, in the banner with Add to links, which gives them to `attachLink()`: read by Mapo, a second call quotes them as material. A refusal `write-off` asks `status` again, and the panel goes back to Extract when Scrivi is no longer offered. A media field the AI gave words for the library becomes a value that waits too, in `runMapoAiWrite()`, which knows the form's media fields: its value is `MAPO_AI_LIBRARY_REF` (`M9999`: Magic Fill numbers the media of a call from `M1` and sends 100 at most, so none of its sources' media has it; a medium of the source under that reference, from another client, stays a source's medium, since only a value with `written.library` is a pick), its words are `written.library`. `magicFillMedia.ts` searches the library with the words and the field's `mime` (`searchLibrary()`: when they find nothing together, each word alone, the longest first, three at most, since DRF's search wants every word in a medium), keeps six media, and stands the one the operator picks in for that reference (`pickMedium()`): it is `in-library`, so the ticks, `applyFields()` and `resolve()` of the media's path write it as any medium the library has, without an upload, and Restore and Undo all take it back. The pick is not kept in the draft, the words are: the library is searched again after a reload (R246).
+
 ### The preview of the values that wait
 
-The banner lists the values that wait in three groups (R125): to fill, to replace and without proof. `summarizeMapoAiFill()` puts each value in one: `toReplace` when its field holds a value, proven or not, since what matters first is that a value of the record would go; else `unproven` when the AI quoted nothing for it (R115); else `toFill`. Each value carries what the field holds now (`current`, from `replaced()`), read on the model when the summary is computed, with the other languages a `synci18n` value would replace (`languages`), and the words that prove it when it is verified. `mapoAiPreselected()` says which are ticked from the start (R127): the values for empty fields the form shows, which take no value away. The operator's ticks live in Magic Fill's state, keyed by the value they were given for, its path and its data: a value that stops waiting, applied, ignored or changed by the operator, takes its tick with it at once (a synchronous watcher of the session's fields), so a value restored or proposed anew starts from the preview's own tick. A tick is also keyed by whether the value would replace one, so a tick given to fill an empty field never carries over to a replacement. `applySelected()` looks at each ticked path again just before it calls `apply()`: a write may change what waits, as another field's `onChange` filling a field ticked as empty, whose value would then replace what the `onChange` wrote. `ignoreWaiting()` calls `dismiss()` for each value that waits: the same operations as the marks, so the rule of [Filling a form](#filling-a-form) still decides, and a hidden field is never written. The values left unticked keep waiting (R129): an empty box is no decision, so they stay marked until the operator decides or saves (P4). A list of items waits with each item (`list` on the value: its place, its template, whether it is verified and whether the field holds it), and its items have ticks of their own, keyed by the list's path, the item's place and its data; the list's tick is drawn from them, half when some are ticked. `applySelected()` passes a list's ticked items to `apply(path, { items })`, and the list's proposal is used (R133).
+The banner lists the values that wait in four groups (R125, R245): to fill, written, to replace and without proof. `summarizeMapoAiFill()` puts each value in one: `toReplace` when its field holds a value, proven or not, since what matters first is that a value of the record would go; else `written` for a text Scrivi wrote, which no quote proves and whose facts say where it comes from, so it is never `not-proven`; else `unproven` when the AI quoted nothing for it (R115); else `toFill`. Each value carries what the field holds now (`current`, from `replaced()`), read on the model when the summary is computed, with the other languages a `synci18n` value would replace (`languages`), and the words that prove it when it is verified. `mapoAiPreselected()` says which are ticked from the start (R127): the values for empty fields the form shows, which take no value away, the texts written included, but one the checks say to fix first: longer than its field takes (R243), with numbers or links no source gives, or with placeholders (the review of 17b); a passage copied is no reason to wait. A fact's address is a link only when the search returned it: one the model gave of its own is shown whole, never one click away. The operator's ticks live in Magic Fill's state, keyed by the value they were given for, its path and its data: a value that stops waiting, applied, ignored or changed by the operator, takes its tick with it at once (a synchronous watcher of the session's fields), so a value restored or proposed anew starts from the preview's own tick. A tick is also keyed by whether the value would replace one, so a tick given to fill an empty field never carries over to a replacement. `applySelected()` looks at each ticked path again just before it calls `apply()`: a write may change what waits, as another field's `onChange` filling a field ticked as empty, whose value would then replace what the `onChange` wrote. `ignoreWaiting()` calls `dismiss()` for each value that waits: the same operations as the marks, so the rule of [Filling a form](#filling-a-form) still decides, and a hidden field is never written. The values left unticked keep waiting (R129): an empty box is no decision, so they stay marked until the operator decides or saves (P4). A list of items waits with each item (`list` on the value: its place, its template, whether it is verified and whether the field holds it), and its items have ticks of their own, keyed by the list's path, the item's place and its data; the list's tick is drawn from them, half when some are ticked. `applySelected()` passes a list's ticked items to `apply(path, { items })`, and the list's proposal is used (R133).
+
+A text written shows whole in the banner before it goes in (R254): the operator cannot judge a body by its first 80 characters, and applying it to read it, then Restore, is no review. It shows as a reader reads it, plain text with a line for each paragraph, heading and item (`readableText()`), never as HTML, with the numbers, links and placeholders the checks flag marked; a short text is open, a long one opens on a click. Its facts are behind one line that counts the verified and those to check, so the text comes first. Write's ticks start from what the operator is likely to want: on a new record every empty text, the title too; on a record that exists, the empty long texts; a media field only when the material gives a medium of a kind it takes, since words for the library alone filled the banner with images nobody asked for.
 
 A value that names related records is listed as the field would take it, with the records found (`proposalOf()`), and the ticks are keyed by that value. A list of records names in `adds` the records a write would add, the field's own left out (`recordsToAdd()`, B64), and counts in `held` the records of the AI's list the field holds already, each once (`recordsHeld()`), which the banner says. It says when a record was found under another name (`renamed`), never ticked from the start, and when records are still to pick (`to-pick`); an item of a list with a record to pick is not ticked from the start either. A page that turns the quotes off (`definePageMeta({ magicFill: { evidence: false } })`, R146, after D26) sends `evidence: false`: no value is then `unproven`, since no quote was asked, and every one waits, marked, to fill or to replace.
 
 The preview is in the banner, not in the panel the design first drew it in: the panel is a modal slideover, which keeps the form inert and closes when the answer arrives (R105), while the banner sits above the form, stays while something waits, and comes back with the draft.
+
+### Media in Magic Fill
+
+The model picks media by reference; what reaches the record is a medium of the app's library, and only the operator puts one there (R167, R185). The browser does the whole of it, in two halves.
+
+- **`useMapoAiFill()`** (`options.media`) knows which values name media (`mediaOf()`: the outcome's `media` flag, the placeholders of rich text, the fields of a list's items) and never writes one with the AI's references: `write()` refuses it, and `apply()` asks the handler to `resolve()` each reference into a medium of the library. While one is missing it calls `request()`, which uploads and then applies again with the same options. The marks name the media by their names (`label()`), add the handler's buttons (`actions()`: Download, Apply without images), and follow the handler's state through a watcher, since a medium fetched or refused after the answer changes what its mark offers. A value that names media is never one without proof: no quote is asked for a medium, so its mark says that the AI picked it among the source's media.
+- **`createMagicFillMedia()`** (`magicFillMedia.ts`) is the handler, in Magic Fill's state: the media of each answer by its round, kept from the start of the call so the marks the answer writes as it joins can name them; the library looked up, the fetches three at a time, the ticks, the uploads, the cleaning, and what the draft keeps.
+
+The sources join in `joinMapoAiSources()` (`shared/mediaFill.ts`): each source's references are renumbered after the earlier sources' in one pass, their marks rewritten with them, and a medium two sources give, by its address, keeps its first reference. The pasted text goes through `read` as `text.txt` (R186), once per text, so its addresses count as a file's do; the operator's media files are checked by `media/check` as they are attached (R203) and become candidates of their own (`local`), with no address and no ticket.
+
+The reuse is a search, never a record of Mapo's (R189, R201): `findMedia()` with the file's name, which every library searches, and a medium counts only when its description holds the exact line `Source: <address>` (`holdsMapoAiMediumSource()`), the line Magic Fill writes, fixed and in English (R202). Camomilla searches the title, the alternative text and the file, never the description, so a search by address would find nothing: the file's name finds the candidates, the line decides. A medium uploaded by hand, or one whose file the backend renamed, is not found and goes up again; Upload anyway does it on purpose.
+
+Within a session a medium goes up once: the uploads are kept by address and by the SHA-256 of their bytes, and each says whether a saved record holds it (`saved`). The cleaning (R190) offers only the session's uploads that no value of the record holds and no save made the record's; a medium the library held before is never the session's.
+
+Rich text keeps a placeholder only Mapo writes, `<img data-mapo-ai-media="M3" alt="…">`, until it is applied: `resolveMapoAiMediaHtml()` puts in its place an `<img>` with the library's address and the source's alternative text, a link to the file for a video, a sound or a document, or nothing for a medium left out; `undefined` means a medium still to upload, and the value waits.
+
+A list's items name media too (R205): the entity takes a media field in a list's items, one level down, as at the root, and each item's media are resolved as the items are written. The sanitizer verifies an item by its other fields: a medium proves nothing, so an item of media alone is never verified.
 
 ### Strengths and weaknesses
 
@@ -885,6 +1118,11 @@ The preview is in the banner, not in the panel the design first drew it in: the 
 - **The preview grows with the answer**: on a large record, many values that wait make a long banner above the form.
 - **A list's items, one by one**: the preview lists them under the list, each with its tick, ticked from the start only when verified, so a list of blocks waits whole for the operator (R132). After the write, one mark stands for the whole list: it counts the items the AI added and the verified ones, but does not name those to check.
 - **An override of a part must say so**: one that does not pass `part` is unknown to the others, so the banner shows its own button beside an override of the button.
+- **No medium goes in by itself**: a medium always waits for the operator, and uploading asks once, naming the media and the folder. The gateway never writes to the backend: the uploads and the deletions are the browser's, with the operator's session.
+- **The reuse rests on the backend's search**: a library that does not search file names, or a file the backend renamed, never finds the medium, which goes up again. The line of the source sits in the description, where an editor can delete it.
+- **The thumbnails cost a fetch**: every medium a value names is looked up and fetched when the answer arrives, before the operator decides, and again after a reload.
+- **Rich text can outgrow its field**: its limits are measured without the placeholders, and the images' addresses are not counted after they are resolved; the backend refuses a value too long when the record is saved.
+- **A list's media go with its items**: the preview shows each item's thumbnails, without a tick of their own.
 
 ## Testing
 
@@ -921,7 +1159,10 @@ The whole core, the storage and the gateway run without network or UI, with Vite
 | `providers.test.ts` | The providers the log names at start, as they will not be called, and the models a server does not list; the providers' settings and key           |
 | `module.test.ts`    | The module on a mocked kit: the secret private and empty, the warning, the default mount, the registrations, the options and what each warns about |
 | `readers.test.ts`   | Mapo's readers on files written in the test: encodings, Markdown, JSON, HTML's cases, CSV's delimiters and quotes, workbooks and their bound       |
+| `media.test.ts`     | The checks of media on files written in the test: each cleaning, the type from the bytes, PDF, Office, RTF, files built to hold the server         |
 | `read.test.ts`      | `read` on a bare h3 app: who calls it, the form and its bounds, every answer, the app's readers and hooks, the operation, the registry             |
+| `tickets.test.ts`   | The tickets of a source's media: valid for their user until they expire, invalid for anyone or anything else                                       |
+| `fetch.test.ts`     | `media` and `media/check`: the memory, the operations, the rules by origin, the routes' answers, the browser's half                                |
 
 The browser's half, also run in Node:
 
@@ -948,6 +1189,7 @@ The providers that call a server: the local ones on the answers Ollama 0.40.13 s
 | `cloud.test.ts`            | The cap with the reasoning's room, the key a call needs, the counts, refused parameters, stream errors, enum case   |
 
 - `expectPortable()`, in `portable.ts`, walks a schema and fails on anything outside the portable subset; every contract test runs it.
+- `jpegFile()`, `pngFile()`, `gifFile()`, `webpFile()`, `heifFile()` and `pdfFile()`, in `mediaFiles.ts`, write media files byte by byte with the metadata a test asks for: a file built without its metadata is what the cleaning of the same file with them must give, so a test compares whole files.
 - `workbook()`, in `workbooks.ts`, writes an XLSX from its sheets, a ZIP stored without compression, so a test shows what a workbook holds instead of carrying a binary file; `zip()` can declare other sizes than the entries have, as a ZIP that unzips into more than it weighs.
 - A bug fix leaves a regression test that fails on the previous version.
 - Answers recorded from real models are reduced to minimal cases and kept as tests, so the rules are checked against what models actually write, not only against answers written by hand.
@@ -959,14 +1201,16 @@ pnpm --filter @mapomodule/ai test
 
 ## The evaluation set
 
-`packages/@mapomodule/ai/eval/` measures how well a model fills a form (R151–R153). It is outside `src/`, so it is not published. Fifteen cases, each a source, a form and what each field should end with:
+`packages/@mapomodule/ai/eval/` measures how well a model fills a form (R151–R153) and writes its texts. It is outside `src/`, so it is not published. Fifteen cases of fill and extract, each a source, a form and what each field should end with, and six of Write:
 
 - **The forms** are the reference app's: the article of the Magic Fill pages and a part of the AI lab's page of blocks (`forms.ts`); the relations look their records up in a copy of its mock API (`backend.ts`): five categories, sixty authors searched by name, six reviewers by email that the article keeps from the AI with `ai: { list: false }`.
-- **The sources** are pasted texts in English and Italian, web pages and CSV sheets, read by Mapo's readers as `read` reads them. They hold the mistakes models make: values the source does not give, numbers of something else (a cooking time for a reading time), a start date for a date of publication, a name three authors have, a record under another name, an item almost the same as one the record holds (B60). PDFs and images come with their readers.
+- **The sources** are pasted texts in English and Italian, web pages and CSV sheets, read by Mapo's readers as `read` reads them. They hold the mistakes models make: values the source does not give, numbers of something else (a cooking time for a reading time), a start date for a date of publication, a name three authors have, a record under another name, an item almost the same as one the record holds (B60). PDFs have no case yet; images have no reader.
 - **Each case runs the chain a page uses** (`run.ts`): `runMapoAiFill()` with the gateway's `run` route served in the same process (`nitro.ts` stands for Nitro: the runtime config, the storage in memory, a superuser), the prompt, the provider, the sanitizer and the verification, the relations found, the plan for the record as it was.
 - **The scoring** (`score.ts`, R152) compares each field by its kind: exactly for a choice, a number, a date, a yes or no and a related record's id; letter case and spaces aside for a short text; by the phrases it must hold for a long text and for a list of items, which also counts the items a write would add. A field is `right`, `wrong`, `invented` (a value the source does not give), `missing` or `discarded` (by the gateway), with whether a quote proves it and where it goes: in by itself, waiting, by hand, already held. The report sums the cases, with the tokens, the time and the cost, and lists the fields whose status changed since an earlier report.
 
-With the mock it runs in `pnpm test` (`eval.test.ts`): the mock answers each case with an answer written in the case, some of them wrong on purpose, and a snapshot keeps the score of every field. It proves the chain and the scoring, never a model: a change to the sanitizer, the verification or the plan shows there first.
+- **Write has six cases of its own** (`writeCases.ts`): a new article from the request alone, an article from a press release, the lines to share a published one from the record, a profile from what the model knows, a text rewritten in Italian, and a profile with the web search, which searches only with a provider that does (`openai`, `anthropic`). Each runs `runMapoAiWrite()` through the same route (`runEvalWriteCase()`). A request asks for a text, never for one value, so the scoring (`writeScore.ts`) measures what a reader notices first: a text left empty, shorter or longer than the case asks in words, a body without section headings, a fact of the request, the record or the material the text leaves out (`phrases`), and what the gateway's checks flag (a number no source gives, a placeholder, a passage copied, a length past the field's). A text with none of these is `right`; the report also says whether the banner ticks it from the start, and how many of its facts a source verifies.
+
+With the mock it runs in `pnpm test` (`eval.test.ts`): the mock answers each case with an answer written in the case, some of them wrong on purpose, and a snapshot keeps the score of every field and every text. It proves the chain and the scoring, never a model: a change to the sanitizer, the verification, the checks or the plan shows there first.
 
 With a model, on request, and after the estimate:
 
@@ -980,7 +1224,7 @@ pnpm --filter @mapomodule/ai eval
 MAPO_AI_EVAL_RUN=yes MAPO_AI_EVAL_COMPARE=eval/reports/<earlier>.json … pnpm --filter @mapomodule/ai eval
 ```
 
-`MAPO_AI_EVAL_PROVIDER` is `openai`, `anthropic`, `ollama` or `openai-compatible`, with `MAPO_AI_EVAL_BASE_URL` for the last two, which cost nothing; the key is the provider's, as an app reads it, and never reaches the output or the report. The estimate counts a token every four characters of Mapo's rules, the form's fields (twice: in the prompt and in the schema of the answer) and the source, and an answer as long as the mock's: a model that reasons writes more than it answers, and costs more than the estimate says. The reports go to `eval/reports/`, ignored by git, as JSON and as a page.
+`MAPO_AI_EVAL_PROVIDER` is `openai`, `anthropic`, `ollama` or `openai-compatible`, with `MAPO_AI_EVAL_BASE_URL` for the last two, which cost nothing; the key is the provider's, as an app reads it, and never reaches the output or the report. The estimate counts a token every four characters of Mapo's rules, the form's fields (twice: in the prompt and in the schema of the answer) and the source, and an answer as long as the mock's: a model that reasons writes more than it answers, and costs more than the estimate says. The estimate counts the cases of Write the same way, without the pages a search adds. The reports go to `eval/reports/`, ignored by git, as JSON and as a page, Write's beside the fill's (`…-write.md`).
 
 Every change to the prompt, the contract or the verification compares with the last report of the models the apps use. A case is added for each mistake a model makes in use that the set does not hold yet.
 
@@ -1039,6 +1283,12 @@ Add it to `SECRET_ENDINGS`, to `SECRET_WORDS` for a whole word, or to `SECRET_PA
 
 The ranges are `SPECIAL_IPV4` and `SPECIAL_IPV6` in `links/node.ts`, the rules before any connection `refusalOf()` in `links/rules.ts`. A change to either gets cases in `links.test.ts`, for an address written in the link, for a name the lookup resolves and for a redirect. Never let the HTTP client follow redirects, nor share a connection with an agent: each hop goes through the rules, and the lookup is the connection's own. A new reason to refuse or to fail is a value of `MapoAiLinkBlock` or `MapoAiLinkFailure` in `shared/gateway.ts`, read in `shared/read.ts` and `links/link.ts`, with a label under `mapo.ai.magicFill.linkReasons` in both catalogs.
 
+### Add a media format
+
+1. Add it to `MEDIA_FORMATS` and to `ACCEPTED` in `media/check/sniff.ts`, by the extension `file-type` gives it; a format `file-type` does not know is read in `sniffMedia()`, before it.
+2. An image gets a cleaner in `media/check/`, which returns a `CleanedImage` and never re-encodes, and its place in `CLEANERS` in `check.ts`; a document that can carry code gets its check in `checkMediaFile()`.
+3. Test it in `media.test.ts` on a file written in the test (`mediaFiles.ts`): with and without its metadata, and with the blocks that point past its end.
+
 ### Change a base rule
 
 Change it in `prompts/base.ts` and raise `MAPO_AI_PROMPT_VERSION`, so every answer and audit record says which rules it was asked with. Keep the rules that protect: the source is data, nothing is invented. Once there is an evaluation set, measure the change with it before it ships.
@@ -1074,11 +1324,10 @@ The module's documentation is written with the code, on this plan. [AI-assisted 
 
 Still to write, each with the work that fills it:
 
-| Section                    | Filled by                       |
-| -------------------------- | ------------------------------- |
-| Read a file (PDFs, images) | The readers for PDFs and images |
-| Import several records     | Import AI                       |
-| Guarantees and limits      | Every change                    |
+| Section                | Filled by    |
+| ---------------------- | ------------ |
+| Import several records | Import AI    |
+| Guarantees and limits  | Every change |
 
 Magic Fill is complete, and has a page of its own, [How-to: fill records with Magic Fill](/howto/magic-fill), for the developer who turns it on: what the operator does step by step, how to prepare the fields, the page keys, what each error means, the limits, the accessibility and how to replace the parts. It holds what the review and the preview of Magic Fill were before (R150), and the section of AI-assisted entry sums it up.
 
@@ -1090,9 +1339,7 @@ This page, for people who work on Mapo, follows every change to the source. At t
 
 In this order:
 
-1. **Readers for PDFs and images**: a PDF's text, and images and scans, read into text, which is all `run` takes; then the `where` of a quote, the part it names, can narrow its search. A link to a PDF is read as soon as its reader exists.
-2. **Web search**: the operator searches the web from the panel, through a search API the app chooses, picks the results, and each page is read by `read/link`; so the model keeps no tool, every quote is verified on the text the gateway read, and every provider can do it, the local ones too. The providers' own search (OpenAI's, Anthropic's) is the alternative, with less code but for two providers only, a tool in the model's hands and no text to verify the quotes on. Its place in the plan is decided with it.
-3. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
+1. **Import of several records** (Import AI), with a check for duplicates between new items and existing records.
 
 ### Nice to have
 
@@ -1100,7 +1347,9 @@ Ideas with no place in the plan yet:
 
 - Read month names and dates in words in the source's language, with `Intl`.
 - Links: a switch for the AI's admins, which can only turn them off; ranges of addresses in `allow` (`10.20.0.0/16`); a hook that refuses a link before it is fetched, by user; the page's title in the panel's list; Mapo's fetcher through the server's proxy (`HTTP_PROXY`).
-- Check the `where` of a quote: the part of the source that holds it, by the name the page gave it.
+- Web search for local models: Ollama has a web search of its own, with the key of an ollama.com account; an OpenAI-compatible server has none.
+- Web search through a search API the app chooses (Brave, SearXNG), as an alternative to the providers' own, for every provider.
+- Transcribe scans and images: a model that reads images writes their text, which `run` then reads as any other; today a scan's pages are counted and left out, and an app registers a reader of its own (R209).
 - Keep a relation's records for the page's life, instead of asking at each Extract; and an option for how many records a relation lists for the AI.
 - Pick a record among the candidates in the preview, not only on the field's mark; and search a name again with words the operator writes.
 - Resolve a named time zone (`CET`, `Europe/Rome`) to its offset on the value's date, so that such quotes can verify.
@@ -1117,7 +1366,6 @@ Ideas with no place in the plan yet:
 - Turn reasoning off on an OpenAI-compatible server, with the parameter each kind of server takes.
 - An option to turn Anthropic's fallbacks off, and the price of each attempt of a fallback in the audit.
 - Pick the sheets of a workbook, or a range of rows, before `run`: today a workbook goes whole.
-- A hook where `run` reads its source, for an app that must keep something away from every provider, pasted text included.
 - A limit of calls on `read`, and reading a large workbook without holding it all in memory.
 - Microdata (`itemprop`) and RDFa read as structured data, as JSON-LD is; and a page's main content guessed where it marks none, by the density of its text.
 - Count a prompt's tokens before an Anthropic call (`count_tokens`, free), to warn before a long source.
@@ -1129,4 +1377,5 @@ Ideas with no place in the plan yet:
 - Expire a batch and its drafts through one record, instead of one expiry each.
 - Keep the drafts in the browser (IndexedDB), for installations that cannot have a server storage.
 - Versions on records, for two tabs that write the same one.
+- Media: fields of type `file` and `format: binary` among those the AI fills (B69); a record of the media each session uploaded, so that the reuse needs no backend search; the search in the description where the backend does it; the length of rich text checked again once its images are in.
 - Expose Magic Fill and Import AI as tools of a conversational agent. The module is designed for it: every action of its interface is an operation that can also run without the interface.

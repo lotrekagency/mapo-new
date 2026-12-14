@@ -134,6 +134,30 @@ describe("readMapoAiReadLinkResponse", () => {
     expect(answers.map(readMapoAiReadLinkResponse)).toEqual(answers);
   });
 
+  it("reads a page's media and how many were left out, as read gives them", () => {
+    const candidate = {
+      ref: "M1",
+      url: "https://museo.example/cupola.jpg",
+      kind: "image",
+      part: "museo.example/notte",
+      ticket: "ticket-M1",
+    };
+    const answer = readMapoAiReadLinkResponse({
+      status: "read",
+      reader: "html",
+      url: "https://museo.example/notte",
+      parts: [{ kind: "text", text: "![](M1)", name: "museo.example/notte" }],
+      media: [candidate],
+      mediaLeftOut: 2,
+    });
+
+    // Typed as the answer of read/link: its page's media are there.
+    const media = answer?.status === "read" ? answer.media : undefined;
+    const leftOut = answer?.status === "read" ? answer.mediaLeftOut : 0;
+    expect(media).toEqual([candidate]);
+    expect(leftOut).toBe(2);
+  });
+
   it("reads what is no answer as none", () => {
     const answers: unknown[] = [
       null,

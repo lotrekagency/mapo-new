@@ -129,11 +129,33 @@ export const LIBRARY = {
   },
 };
 
+/** The museum's page of public/ai-files/media/, in its own words. */
+export const MUSEUM = {
+  title: "La notte della cupola",
+  opening: "Sabato 16 gennaio la cupola dell'osservatorio si apre alle 21.",
+};
+
 /**
  * The sources the Magic Fill page of blocks offers the mock
  * (app/pages/ai/magic-fill-blocks/[id].vue).
  */
 export const AI_PAGE_MOCK_SAMPLES: AiSample[] = [
+  {
+    label: "Write: images from the library",
+    description:
+      'For the Write tab of /ai/magic-fill-blocks/new, as the request, with Cover, Gallery and Video ticked: the mock reads each "Label: value" line of a media field as words for the media library. The banner shows six media of the mock library for each, none picked (the gallery\'s words find nothing together, so each word is searched alone); a press picks one, Apply selected puts it in as the library has it, never uploaded. The mock library\'s titles are Italian ("Immagine 1"): "Cover: image" finds nothing, and the banner says so.',
+    text: [
+      "The page's images.",
+      "Cover: immagine",
+      "Gallery: immagine stellata",
+    ].join("\n"),
+  },
+  {
+    label: "Museum media",
+    description:
+      "Fixture museum-media, for /ai/magic-fill-blocks/new: paste it, and give the link http://localhost:3000/ai-files/media/museo.html in Web pages. The AI picks the page's media for the cover, the gallery, the video, the intro's image and a hero block's image; none goes in by itself. The banner shows each with its thumbnail and state: the gallery's photo that is a page is refused. Apply selected asks once, uploads each medium once into the media library, with the page's words, and puts them in the fields; Undo all offers to delete them. A second session on another new page finds them in the library, from the same address, and uploads nothing.",
+    text: "#mock:fixture=museum-media",
+  },
   {
     label: "Library update",
     description:

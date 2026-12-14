@@ -3,8 +3,11 @@
  * Markdown, with what Markdown says of its structure: headings, paragraphs,
  * lists, quotes, links, bold and italic, and tables as the spreadsheets'
  * (`markdownTable()`). What a person does not read stays out: scripts and
- * styles, comments, menus (`nav`), the controls of a form, images, and the
- * attributes of the tags but a link's address. When the page marks its main
+ * styles, comments, menus (`nav`), the controls of a form, and the
+ * attributes of the tags but a link's address and a medium's. The images,
+ * videos and sounds it shows are its media: each one's place in the text is
+ * marked (`![alt](M3)`), and they come with the text, after them those the
+ * page names for itself (`og:image`, JSON-LD). When the page marks its main
  * content, with one `<main>` or one `<article>`, only that is read, so its
  * header, footer and sidebars stay out. The page's title and address go on
  * top of its text, and the data it writes for search engines (JSON-LD,
@@ -12,9 +15,16 @@
  * what a page writes, and goes on when the page is not well formed.
  */
 
-import { MAPO_AI_MAX_PART_NAME } from "../../shared/gateway";
+import { MAPO_AI_MAX_LINK, MAPO_AI_MAX_PART_NAME } from "../../shared/gateway";
 import type { MapoAiSourcePart } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
+import {
+  MAPO_AI_MAX_MEDIA_TEXT,
+  type MapoAiMediaFound,
+  type MapoAiMediaKind,
+  mapoAiMediaKindOf,
+  mapoAiMediaMark,
+} from "../../shared/media";
 import { markdownTable } from "./sheets";
 import { decodeText, isKnownEncoding } from "./text";
 import type { MapoAiReader } from "./types";
@@ -36,7 +46,6 @@ const RAW_TEXT = new Set([
 ]);
 /** Elements a person does not read: skipped, with everything inside them. */
 const SKIPPED = new Set([
-  "audio",
   "button",
   "canvas",
   "math",
@@ -45,7 +54,6 @@ const SKIPPED = new Set([
   "select",
   "svg",
   "template",
-  "video",
 ]);
 /** Elements that start a block of their own: the text before them is a paragraph. */
 const BLOCKS = new Set([
@@ -106,6 +114,30 @@ const MAX_NESTING = 16;
  * past them the reader refuses the page before its text grows further.
  */
 const MAX_WRITTEN = 5_000_000;
+/** The most media a page gives: one for each address. */
+const MAX_PAGE_MEDIA = 1000;
+/** The most media read from what a page names for itself (`og:image`, JSON-LD). */
+const MAX_HEAD_MEDIA = 20;
+/** The most candidates of a `srcset` that are compared. */
+const MAX_SRCSET = 32;
+/** The most `<meta>` of media a page's head is read for. */
+const MAX_MEDIA_METAS = 60;
+/** The image types of the web: a `<source>` of another type is left to the browsers that read it. */
+const WEB_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+]);
+/** The types a player's `<source>` is preferred in, by kind. */
+const PLAYABLE: Record<"video" | "audio", readonly string[]> = {
+  video: ["video/mp4", "video/webm"],
+  audio: ["audio/mpeg", "audio/mp4", "audio/ogg", "audio/wav"],
+};
+/** Open Graph's media: an image, a video, a sound, and their address, alternative text and type. */
+const MEDIA_META =
+  /^og:(?:image|video|audio)(?::(?:url|secure_url|alt|type))?$/;
 /** A tag's name, from its `<`. */
 const TAG_NAME = /<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)/y;
 /** An attribute: its name, and its value in any of the three ways HTML writes one. */
@@ -267,6 +299,8 @@ interface PageFacts {
   title: string;
   /** The `<meta>` read as structured data: `[property or name, content]`, in order. */
   metas: [string, string][];
+  /** The `<meta>` of Open Graph's media, `[property, content]`, in order. */
+  media: [string, string][];
   /** The address of its `<link rel="canonical">`, as written. */
   canonical?: string;
   /** The address of its `<base>`, as written. */
@@ -291,6 +325,11 @@ export interface HtmlPage {
   address?: string;
   /** What it writes for search engines, as lines `path: value`; `""` for nothing. */
   structured: string;
+  /**
+   * Its media: those its text shows, in order, each with the reference that
+   * marks its place there, then those it names for itself.
+   */
+  media: MapoAiMediaFound[];
 }
 
 /** Options of {@link readHtmlPage}. */
@@ -316,11 +355,16 @@ export function readHtmlPage(
     webAddress(metaOf(facts, "og:url"));
   const title =
     facts.title || (metaOf(facts, "og:title") ?? "").slice(0, MAX_TITLE);
+  const base = baseOf(facts.base, address);
+  const media = pageMedia();
+  const text = markdownOf(html, facts, base, media);
+  headMedia(facts, base, media);
   return {
-    text: markdownOf(html, facts, baseOf(facts.base, address)),
+    text,
     ...(title ? { title } : {}),
     ...(address ? { address } : {}),
     structured: structuredText(facts),
+    media: media.found,
   };
 }
 
@@ -375,14 +419,21 @@ function markdownOf(
   html: string,
   facts: PageFacts,
   base: URL | undefined,
+  media?: PageMedia,
 ): string {
   const hasOneMain = facts.mains === 1;
   const hasOneArticle = facts.articles === 1;
   let region: Region | undefined;
   if (hasOneMain) region = "main";
   else if (hasOneArticle) region = "article";
-  const main = region ? writeMarkdown(html, base, region) : "";
-  return main || writeMarkdown(html, base);
+  // Each writing meets the media again: a region without text leaves none.
+  const regionMedia = media && pageMedia();
+  const main = region ? writeMarkdown(html, base, region, regionMedia) : "";
+  if (main) {
+    if (media && regionMedia) media.take(regionMedia);
+    return main;
+  }
+  return writeMarkdown(html, base, undefined, media);
 }
 
 /**
@@ -392,8 +443,26 @@ function writeMarkdown(
   html: string,
   base: URL | undefined,
   region?: Region,
+  media?: PageMedia,
 ): string {
   const blocks: Block[] = [];
+  /** The `<source>` of the `<picture>` being read. */
+  let picture: { srcset: string; type: string }[] | undefined;
+  /** The `<video>` or `<audio>` being read: its own text is its fallback, never read. */
+  let player:
+    | {
+        kind: "video" | "audio";
+        src?: string;
+        title?: string;
+        sources: { src: string; type: string }[];
+      }
+    | undefined;
+  /** The figures open, with the media they hold and their caption, as it is read. */
+  const figures: {
+    refs: Set<string>;
+    caption?: string[];
+    isCaptioning: boolean;
+  }[] = [];
   // The text being written, in pieces: closing a mark joins only the pieces
   // it holds, so a page of many marks reads in a time that grows with it.
   let paragraph: string[] = [];
@@ -525,7 +594,113 @@ function writeMarkdown(
     if (text) keep({ text, list: 0, quotes: 0 });
   }
 
+  /** Writes a medium's mark where the page shows it, and keeps it in its figure. */
+  function showMedium(
+    address: string | undefined,
+    kind: MapoAiMediaKind,
+    facts: { type?: string; alt?: string },
+  ): void {
+    if (!media || !address) return;
+    const medium = media.add(address, kind, facts);
+    if (!medium?.ref) return;
+    figures.at(-1)?.refs.add(medium.ref);
+    append(` ${mapoAiMediaMark(medium.ref, facts.alt)} `);
+  }
+
+  function startMedium(name: string, attributes: string): boolean {
+    if (name === "picture") {
+      picture = [];
+      return true;
+    }
+    if (name === "source") {
+      const type = (attributeOf(attributes, "type") ?? "").toLowerCase();
+      if (player) {
+        const src = attributeOf(attributes, "src") ?? "";
+        player.sources.push({ src, type });
+      } else if (picture) {
+        const srcset =
+          attributeOf(attributes, "srcset") ??
+          attributeOf(attributes, "src") ??
+          "";
+        picture.push({ srcset, type });
+      }
+      return true;
+    }
+    if (name === "img") {
+      const address = imageAddress(attributes, picture ?? [], base);
+      const isShown = address && !isSvg(address) && !isTiny(attributes);
+      if (!isShown) return true;
+      const alt = attributeText(attributes, "alt");
+      showMedium(address, "image", alt ? { alt } : {});
+      return true;
+    }
+    if (name === "video" || name === "audio") {
+      const src = attributeOf(attributes, "src");
+      const title =
+        attributeText(attributes, "title") ||
+        attributeText(attributes, "aria-label");
+      player = {
+        kind: name,
+        ...(src ? { src } : {}),
+        ...(title ? { title } : {}),
+        sources: [],
+      };
+      return true;
+    }
+    if (name === "figure" && figures.length < MAX_NESTING) {
+      figures.push({ refs: new Set(), isCaptioning: false });
+    }
+    const figure = figures.at(-1);
+    if (name === "figcaption" && figure) {
+      figure.caption ??= [];
+      figure.isCaptioning = true;
+    }
+    return false;
+  }
+
+  /** Ends a `<picture>`, a player (its medium shown), a caption, a figure (its caption given to its media). */
+  function endMedium(name: string): boolean {
+    if (name === "picture") {
+      picture = undefined;
+      return true;
+    }
+    if (name === "video" || name === "audio") {
+      if (player?.kind === name) {
+        const preferred = PLAYABLE[name];
+        const typeOf = (type: string) => type.split(";")[0]?.trim() ?? "";
+        const sources = player.sources.filter((source) => source.src);
+        // The first type of `preferred` a source has, else the first source.
+        const playable = preferred
+          .map((type) => sources.find((source) => typeOf(source.type) === type))
+          .find((source) => source !== undefined);
+        const chosen = player.src
+          ? { src: player.src, type: "" }
+          : (playable ?? sources[0]);
+        const type = chosen ? typeOf(chosen.type) : "";
+        showMedium(chosen && mediaAddress(chosen.src, base), name, {
+          ...(type ? { type } : {}),
+          ...(player.title ? { alt: player.title } : {}),
+        });
+      }
+      player = undefined;
+      return true;
+    }
+    const figure = figures.at(-1);
+    if (name === "figcaption" && figure) figure.isCaptioning = false;
+    if (name === "figure" && figure) {
+      figures.pop();
+      // The pieces of a caption carry their own spaces.
+      const caption = oneLine((figure.caption ?? []).join("")).slice(
+        0,
+        MAPO_AI_MAX_MEDIA_TEXT,
+      );
+      if (caption) for (const ref of figure.refs) media?.caption(ref, caption);
+    }
+    return false;
+  }
+
   function startTag(name: string, attributes: string) {
+    if (startMedium(name, attributes)) return;
     const level = HEADINGS.exec(name)?.[1];
     if (name === "table") {
       if (table) innerTables += 1;
@@ -598,6 +773,7 @@ function writeMarkdown(
   }
 
   function endTag(name: string): void {
+    if (endMedium(name)) return;
     if (name === "table") {
       if (innerTables) {
         innerTables -= 1;
@@ -629,9 +805,15 @@ function writeMarkdown(
   }
 
   function text(raw: string): void {
-    if (!raw) return;
+    // A player's own text is for the browsers that cannot play it.
+    if (!raw || player) return;
     const decoded = decodeEntities(raw);
     append(preformatted ? decoded : decoded.replace(/\s+/g, " "));
+    const figure = figures.at(-1);
+    const isCaption = figure?.isCaptioning && figure.caption;
+    const room =
+      (figure?.caption ?? []).join("").length < MAPO_AI_MAX_MEDIA_TEXT;
+    if (isCaption && room) figure.caption?.push(decoded);
   }
 
   scanHtml(html, inRegion({ text, start: startTag, end: endTag }, region));
@@ -779,6 +961,7 @@ function scanPage(html: string): PageFacts {
   const facts: PageFacts = {
     title: "",
     metas: [],
+    media: [],
     jsonLd: [],
     mains: 0,
     articles: 0,
@@ -824,6 +1007,10 @@ function readMeta(facts: PageFacts, source: string): void {
     .toLowerCase();
   const content = attributeOf(source, "content");
   if (!key || content === undefined) return;
+  const isMedia = MEDIA_META.test(key);
+  if (isMedia && facts.media.length < MAX_MEDIA_METAS) {
+    facts.media.push([key, oneLine(decodeEntities(content))]);
+  }
   const isProperty = META_PROPERTY.test(key) && !MEDIA_PROPERTY.test(key);
   if (!isProperty && !META_NAMES.has(key)) return;
   const value = oneLine(decodeEntities(content));
@@ -1118,9 +1305,226 @@ export const htmlReader: MapoAiReader = {
   label: "HTML",
   extensions: ["html", "htm", "xhtml"],
   types: ["text/html", "application/xhtml+xml"],
-  read: (file) =>
-    htmlPageParts(
-      readHtmlPage(htmlText(file.bytes, file.type), { address: file.url }),
-      file.name,
-    ),
+  read: (file) => {
+    const page = readHtmlPage(htmlText(file.bytes, file.type), {
+      address: file.url,
+    });
+    return {
+      parts: htmlPageParts(page, file.name),
+      media: page.media.map((medium) => ({ ...medium, part: file.name })),
+    };
+  },
 };
+
+// ─── Media ───────────────────────────────────────────────────────────────────
+
+/** The media a page shows, as they are met: one for each address, each with the next reference. */
+interface PageMedia {
+  readonly found: MapoAiMediaFound[];
+  /** The medium at an address: the one met before, or a new one; none past the bound. */
+  add(
+    url: string,
+    kind: MapoAiMediaKind,
+    facts: { type?: string; alt?: string },
+  ): MapoAiMediaFound | undefined;
+  /** Gives a medium its caption, when it has none. */
+  caption(ref: string, caption: string): void;
+  /** Takes the media of another writing, as they are. */
+  take(other: PageMedia): void;
+}
+
+function pageMedia(): PageMedia {
+  const found: MapoAiMediaFound[] = [];
+  const byUrl = new Map<string, MapoAiMediaFound>();
+  const byRef = new Map<string, MapoAiMediaFound>();
+  return {
+    found,
+    add(url, kind, facts) {
+      const known = byUrl.get(url);
+      if (known) return known;
+      if (found.length >= MAX_PAGE_MEDIA) return undefined;
+      const ref = `M${found.length + 1}`;
+      const medium: MapoAiMediaFound = { ref, url, kind, ...facts };
+      found.push(medium);
+      byUrl.set(url, medium);
+      byRef.set(ref, medium);
+      return medium;
+    },
+    caption(ref, caption) {
+      const medium = byRef.get(ref);
+      if (medium && !medium.caption) medium.caption = caption;
+    },
+    take(other) {
+      for (const medium of other.found) {
+        found.push(medium);
+        byUrl.set(medium.url, medium);
+        if (medium.ref) byRef.set(medium.ref, medium);
+      }
+    },
+  };
+}
+
+/**
+ * The address of the largest version of an image the page offers: its
+ * `<picture>`'s sources of a web type and its own `srcset` (or a lazy
+ * page's `data-srcset`), else its `src` (or `data-src`, when `src` is a
+ * placeholder), read against the page's base.
+ */
+function imageAddress(
+  attributes: string,
+  sources: readonly { srcset: string; type: string }[],
+  base: URL | undefined,
+): string | undefined {
+  const sets = sources
+    .filter((source) => !source.type || WEB_IMAGE_TYPES.has(source.type))
+    .map((source) => source.srcset);
+  const own =
+    attributeOf(attributes, "srcset") ?? attributeOf(attributes, "data-srcset");
+  if (own) sets.push(own);
+  const largest = sets
+    .flatMap((set) => srcsetEntries(decodeEntities(set)))
+    .sort((one, other) => other.size - one.size)[0];
+  const plain = [
+    attributeOf(attributes, "src"),
+    attributeOf(attributes, "data-src"),
+  ]
+    .map((value) => decodeEntities(value ?? "").trim())
+    .find((value) => value && !/^data:/i.test(value));
+  const written = largest?.url ?? plain;
+  return written ? mediaAddress(written, base) : undefined;
+}
+
+/**
+ * The candidates of a `srcset`, with their size: a width (`800w`), or a
+ * density (`2x`) counted as a thousand times it, so a set of densities
+ * still finds its largest.
+ */
+function srcsetEntries(srcset: string): { url: string; size: number }[] {
+  return srcset
+    .split(/,\s+/)
+    .slice(0, MAX_SRCSET)
+    .flatMap((entry) => {
+      const [url = "", descriptor = "1x"] = entry.trim().split(/\s+/);
+      if (!url || /^data:/i.test(url)) return [];
+      const width = /^(\d+)w$/i.exec(descriptor)?.[1];
+      const density = /^(\d+(?:\.\d+)?)x$/i.exec(descriptor)?.[1];
+      const size = width ? Number(width) : Number(density ?? 1) * 1000;
+      return [{ url, size }];
+    });
+}
+
+/** A medium's address of the web, read against the page's base; `undefined` for any other. */
+function mediaAddress(
+  written: string,
+  base: URL | undefined,
+): string | undefined {
+  const value = decodeEntities(written).trim();
+  const isInline = /^(?:data|blob|javascript):/i.test(value);
+  if (!value || isInline) return undefined;
+  try {
+    const url = base ? new URL(value, base) : new URL(value);
+    const fits = url.href.length <= MAPO_AI_MAX_LINK;
+    return isWebUrl(url) && fits ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether an address is an SVG's, which can run code. */
+function isSvg(address: string): boolean {
+  return /\.svgz?$/i.test(new URL(address).pathname);
+}
+
+/**
+ * Whether an image is declared too small to be content: a tracking pixel
+ * (2 pixels at most on a side), an icon (32 at most on both).
+ */
+function isTiny(attributes: string): boolean {
+  const width = Number.parseInt(attributeOf(attributes, "width") ?? "", 10);
+  const height = Number.parseInt(attributeOf(attributes, "height") ?? "", 10);
+  const isPixel = (width > 0 && width <= 2) || (height > 0 && height <= 2);
+  const isIcon = width > 0 && height > 0 && width <= 32 && height <= 32;
+  return isPixel || isIcon;
+}
+
+/** An attribute's text, decoded, on one line, cut to what a medium keeps. */
+function attributeText(attributes: string, name: string): string {
+  return oneLine(decodeEntities(attributeOf(attributes, name) ?? "")).slice(
+    0,
+    MAPO_AI_MAX_MEDIA_TEXT,
+  );
+}
+
+/**
+ * The media a page names for itself: Open Graph's image (with its
+ * alternative text and type), video and sound, and the `image`, `video` and
+ * `audio` of its JSON-LD. A video or a sound counts only when its type, or
+ * its address, says it is one: Open Graph's video is often a player's page.
+ */
+function headMedia(
+  facts: PageFacts,
+  base: URL | undefined,
+  media: PageMedia,
+): void {
+  let added = 0;
+  const add = (
+    written: string,
+    kind: MapoAiMediaKind,
+    known: { type?: string; alt?: string } = {},
+  ) => {
+    if (added >= MAX_HEAD_MEDIA) return undefined;
+    const address = mediaAddress(written, base);
+    if (!address || isSvg(address)) return undefined;
+    added += 1;
+    return media.add(address, kind, known);
+  };
+  let image: MapoAiMediaFound | undefined;
+  const players: { kind: "video" | "audio"; url: string; type: string }[] = [];
+  for (const [key, value] of facts.media) {
+    const [, kind = "", field = ""] = /^og:(\w+):?(\w*)$/.exec(key) ?? [];
+    const isAddress = field === "" || field === "url" || field === "secure_url";
+    if (kind === "image" && isAddress) image = add(value, "image");
+    else if (kind === "image" && field === "alt" && image && !image.alt) {
+      image.alt = value.slice(0, MAPO_AI_MAX_MEDIA_TEXT);
+    } else if (kind === "image" && field === "type" && image && !image.type) {
+      image.type = value;
+    } else if ((kind === "video" || kind === "audio") && isAddress) {
+      players.push({ kind, url: value, type: "" });
+    } else if ((kind === "video" || kind === "audio") && field === "type") {
+      const last = players.at(-1);
+      if (last && last.kind === kind) last.type = value.toLowerCase();
+    }
+  }
+  for (const player of players) {
+    const address = mediaAddress(player.url, base);
+    const isPlayable =
+      player.type.startsWith(`${player.kind}/`) ||
+      (address !== undefined && mapoAiMediaKindOf(address) === player.kind);
+    if (isPlayable)
+      add(player.url, player.kind, player.type ? { type: player.type } : {});
+  }
+  for (const block of facts.jsonLd) {
+    for (const node of nodesOf(parseQuietly(block))) {
+      for (const url of ldAddresses(node.image, ["contentUrl", "url"]))
+        add(url, "image");
+      for (const url of ldAddresses(node.video, ["contentUrl"]))
+        add(url, "video");
+      for (const url of ldAddresses(node.audio, ["contentUrl"]))
+        add(url, "audio");
+    }
+  }
+}
+
+/** The addresses a JSON-LD value gives: a text, an object's first field that has one, a list of either. */
+function ldAddresses(value: unknown, fields: readonly string[]): string[] {
+  const items: unknown[] = Array.isArray(value)
+    ? value.slice(0, MAX_HEAD_MEDIA)
+    : [value];
+  return items.flatMap((item): string[] => {
+    if (typeof item === "string") return [item];
+    if (!isRecord(item)) return [];
+    const field = fields.find((name) => typeof item[name] === "string");
+    const address = field ? item[field] : undefined;
+    return typeof address === "string" ? [address] : [];
+  });
+}

@@ -18,6 +18,7 @@ import { accessRuleOption } from "./access";
 import type { MapoAiOptions } from "./index";
 import {
   MAPO_AI_LINK_READER,
+  MAPO_AI_MEDIA_READER,
   MAPO_AI_READER_IDS,
 } from "./runtime/server/readers/registry";
 import {
@@ -38,27 +39,58 @@ const MAGIC_FILL_COMPONENTS = [
   "MapoAiMagicFillBanner",
   "MapoAiMagicFillPanel",
   "MapoAiMagicFillPreview",
+  "MapoAiMagicFillCleanup",
 ] as const;
 
 /**
  * The plugin that adds Magic Fill to every `MapoDetail`: the button in the
  * sidebar card (`actions`) and the banner above the form (`body-top`), each
- * handed the detail it sits in. Generated in the app, which has uikit.
+ * handed the detail it sits in and the app's media library, where the
+ * media of a source go up: uikit's store, the user's permissions on the
+ * media's model, the app's confirmation dialog and uikit's folder picker.
+ * Generated in the app, which has uikit.
  */
 const MAGIC_FILL_PLUGIN = `import { defineComponent, h } from "vue";
-import { defineDetailExtension, defineNuxtPlugin, useMapoDetail } from "#imports";
+import {
+  defineDetailExtension,
+  defineNuxtPlugin,
+  useConfirmStore,
+  useMapoDetail,
+  useMediaStore,
+  usePermissions,
+  useRuntimeConfig,
+} from "#imports";
 import {
   LazyMapoAiMagicFillAction,
   LazyMapoAiMagicFillBanner,
+  LazyMapoMediaFolderPicker,
 } from "#components";
 
-// A part of Magic Fill, handed the detail it sits in.
+// The app's media library, as Magic Fill uploads into it.
+function mediaLibrary() {
+  const config = useRuntimeConfig().public.mapoMedia ?? {};
+  const model = config.permissionsModel ?? "media";
+  const permissions = usePermissions();
+  return {
+    canAdd: () => permissions.canAdd(model),
+    canDelete: () => permissions.canDelete(model),
+    find: (search, mime) => useMediaStore().findMedia({ search, mime }),
+    upload: (payload, onProgress) =>
+      useMediaStore().uploadMedia(payload, onProgress),
+    remove: (ids) => useMediaStore().removeMedia(ids),
+    confirm: (options) => useConfirmStore().ask(options),
+    folderPicker: LazyMapoMediaFolderPicker,
+  };
+}
+
+// A part of Magic Fill, handed the detail it sits in and the library.
 function withDetail(name, component) {
   return defineComponent({
     name,
     setup() {
       const detail = useMapoDetail();
-      return () => (detail ? h(component, { detail }) : null);
+      const library = mediaLibrary();
+      return () => (detail ? h(component, { detail, library }) : null);
     },
   });
 }
@@ -95,6 +127,19 @@ interface MapoAiMagicFillPageOptions {
    * record whose values the source does not write word for word.
    */
   evidence?: boolean;
+  /**
+   * Find, the web search of the record's pages: \`true\` turns it on on
+   * this page where \`mapo.ai.search\` is \`"pages"\`; \`false\` turns it
+   * off on this page where it is \`true\`. Nothing turns it on where the
+   * app leaves it off.
+   */
+  search?: boolean;
+  /**
+   * Write, the texts written from the operator's request: \`false\`
+   * turns it off on this page. Nothing turns it on where the app or the
+   * admins leave it off.
+   */
+  write?: boolean;
 }
 declare module "#app" {
   interface PageMeta {
@@ -198,12 +243,15 @@ export default defineNuxtModule<MapoAiOptions>({
         return [id, { ...enabled, apiKey: written ?? "" }];
       }),
     );
-    // Every reader of Mapo has its place, and so do links, so the
-    // environment can turn one off at runtime (`NUXT_MAPO_AI_READERS_XLSX=false`,
-    // `NUXT_MAPO_AI_READERS_LINK=false`).
+    // Every reader of Mapo has its place, and so do links and the media of
+    // sources, so the environment can turn one off at runtime
+    // (`NUXT_MAPO_AI_READERS_XLSX=false`, `NUXT_MAPO_AI_READERS_LINK=false`,
+    // `NUXT_MAPO_AI_READERS_MEDIA=false`).
     const readers = {
       ...Object.fromEntries(
-        [...MAPO_AI_READER_IDS, MAPO_AI_LINK_READER].map((id) => [id, true]),
+        [...MAPO_AI_READER_IDS, MAPO_AI_LINK_READER, MAPO_AI_MEDIA_READER].map(
+          (id) => [id, true],
+        ),
       ),
       ...run.readers,
     };
@@ -348,6 +396,19 @@ export default defineNuxtModule<MapoAiOptions>({
         name: "useMapoAiRead",
         from: resolver.resolve("./runtime/composables/useMapoAiRead"),
       },
+      // The record's pages on the web, for a page that offers Find itself.
+      {
+        name: "useMapoAiSearch",
+        from: resolver.resolve("./runtime/composables/useMapoAiSearch"),
+      },
+      {
+        name: "mapoAiSearchRequest",
+        from: resolver.resolve("./runtime/shared/search"),
+      },
+      {
+        name: "useMapoAiMedia",
+        from: resolver.resolve("./runtime/composables/useMapoAiMedia"),
+      },
       {
         name: "useMapoAiMagicFill",
         from: resolver.resolve("./runtime/composables/useMapoAiMagicFill"),
@@ -378,10 +439,29 @@ export default defineNuxtModule<MapoAiOptions>({
       method: "post",
       handler: resolver.resolve("./runtime/server/routes/read-link.post"),
     });
+    // A source's medium, fetched for its ticket, and an operator's file,
+    // both checked and cleaned before the browser gets them.
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/media`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/media.post"),
+    });
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/media/check`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/media-check.post"),
+    });
     addServerHandler({
       route: `${MAPO_AI_GATEWAY_PATH}/run`,
       method: "post",
       handler: resolver.resolve("./runtime/server/routes/run.post"),
+    });
+    // The pages of a record on the web, found with a provider's web search:
+    // off unless the app turns it on (`mapo.ai.search`).
+    addServerHandler({
+      route: `${MAPO_AI_GATEWAY_PATH}/search`,
+      method: "post",
+      handler: resolver.resolve("./runtime/server/routes/search.post"),
     });
     // What a call would send, for "What I send to the AI": it calls nothing.
     addServerHandler({

@@ -13,11 +13,13 @@
  * Pure.
  */
 
+import { MAPO_AI_MAX_SEARCH_PAGES } from "../../shared/gateway";
 import type { MapoAiLimits } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
 import {
   DEFAULT_ANTHROPIC_URL,
   DEFAULT_EFFORT,
+  DEFAULT_WRITE_EFFORT,
   DEFAULT_OPENAI_URL,
   MAPO_AI_EFFORTS,
 } from "../providers/cloud";
@@ -66,6 +68,14 @@ export interface MapoAiProviderOptions {
    */
   effort?: MapoAiEffort;
   /**
+   * For `openai` and `anthropic`: how much the model reasons before it
+   * writes a record's texts (`write`, Write), in place of `effort`. Writing
+   * is the model's own work, not a copy, and asks more of it.
+   * `NUXT_MAPO_AI_PROVIDERS_OPENAI_WRITE_EFFORT` changes it at runtime.
+   * @default "medium"
+   */
+  writeEffort?: MapoAiEffort;
+  /**
    * For `openai` and `anthropic`: keeps the stable part of the prompt (Mapo's
    * rules, the app's, the record's description and the answer's schema) in
    * the provider's prompt cache, never the source. The first call writes it,
@@ -113,13 +123,16 @@ export interface MapoAiProviderOptions {
  * The price of a million tokens of a model, in the currency of
  * `mapo.ai.prices`: the prompt's (`input`), the answer's with its
  * reasoning (`output`), and the prompt's tokens read from or written to
- * the provider's prompt cache, which cost as `input` unless set.
+ * the provider's prompt cache, which cost as `input` unless set; and the
+ * price of a thousand web searches (`search`), without which the searches
+ * are counted but not in the cost.
  */
 export interface MapoAiModelPrice {
   input: number;
   output: number;
   cacheRead?: number;
   cacheWrite?: number;
+  search?: number;
 }
 
 /** The options of `run`, read and complete: every value has its default. */
@@ -134,6 +147,8 @@ export interface MapoAiRunOptions {
       contextTokens?: number;
       /** For a cloud provider, always: its default, unless the app set one. */
       effort?: MapoAiEffort;
+      /** For a cloud provider, always: `medium`, unless the app set one. */
+      writeEffort?: MapoAiEffort;
       /** For a cloud provider, always: `false`, unless the app turned it on. */
       promptCache?: boolean;
       /** Whether the AI's admins may add models: always, `false` unless the app allows it; never for the mock. */
@@ -150,12 +165,17 @@ export interface MapoAiRunOptions {
   /** What a request that names no provider or model gets, as the app wrote it. */
   default: { provider?: string; models: { fill?: string; extract?: string } };
   /** The app's rules, for every task and for each. */
-  instructions: { all: string; fill: string; extract: string };
+  instructions: { all: string; fill: string; extract: string; write: string };
   /**
    * The AI's admins' instructions, for every task and for each: never in
    * the config; a request reads them from the AI settings.
    */
-  adminInstructions?: { all: string; fill: string; extract: string };
+  adminInstructions?: {
+    all: string;
+    fill: string;
+    extract: string;
+    write: string;
+  };
   /**
    * The words that name a secret besides Mapo's, the app's
    * (`mapo.ai.secretWords`); a request adds the admins'.
@@ -180,6 +200,22 @@ export interface MapoAiRunOptions {
     currency: string;
     providers: Record<string, Record<string, MapoAiModelPrice>>;
   };
+  /**
+   * The folder of the media library Magic Fill uploads a source's media
+   * into at first, by its id; `null` for the root.
+   */
+  mediaFolder: number | null;
+  /**
+   * Whether `search` finds a record's pages on the web: `false`, the
+   * default; `true` on every Magic Fill; `"pages"` on the pages that ask
+   * for it. The admins may turn it off (`false`), never on.
+   */
+  search: boolean | "pages";
+  /**
+   * Whether `run` writes a record's texts (`write`, Write): `false`, the
+   * default; `true` turns it on. The admins may turn it off, never on.
+   */
+  write: boolean;
 }
 
 /** How `read/link` reads a page, from `mapo.ai.web`, read and complete. */
@@ -192,13 +228,22 @@ export interface MapoAiWebOptions {
   userAgent: string;
   /** Seconds a page may take, its redirects included. */
   timeout: number;
+  /** Seconds a source's medium may take to fetch, its redirects included. */
+  mediaTimeout: number;
 }
 
 /** Seconds a page may take, its redirects included, unless `mapo.ai.web.timeout` says otherwise. */
 export const DEFAULT_WEB_TIMEOUT = 20;
+/**
+ * Seconds a source's medium may take, unless `mapo.ai.web.mediaTimeout`
+ * says otherwise: a video of 100 MB needs more than a page.
+ */
+export const DEFAULT_MEDIA_TIMEOUT = 120;
 /** What the requests for a page name as their client, unless `mapo.ai.web.userAgent` says otherwise. */
 export const DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; MapoAI/1.0)";
 const MAX_WEB_TIMEOUT = 120;
+/** The most seconds a source's medium may take: a large video on a slow server. */
+const MAX_MEDIA_TIMEOUT = 600;
 const MAX_HOSTS = 200;
 const MAX_USER_AGENT = 200;
 
@@ -241,6 +286,14 @@ export const DEFAULT_LIMITS: Readonly<MapoAiLimits> = Object.freeze({
   maxInstructionsChars: 2_000,
   maxFileBytes: 10 * 1024 * 1024,
   linksPerUserPerMinute: 20,
+  mediaPerSource: 50,
+  mediaPerUserPerMinute: 60,
+  mediaMemory: 256 * 1024 * 1024,
+  maxPdfPages: 500,
+  pdfSeconds: 30,
+  searchesPerCall: 5,
+  findsPerUserPerMinute: 10,
+  pagesPerFind: 8,
 });
 /** Days an audit record is kept, unless `mapo.ai.audit.retentionDays` says otherwise. */
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -276,7 +329,57 @@ export function readRunOptions(
     limits: limitsOf(options.limits, warn),
     audit: auditOf(options.audit, warn),
     prices: pricesOf(options.prices, warn),
+    mediaFolder: mediaFolderOf(options.mediaFolder, warn),
+    search: searchOf(options.search, warn),
+    write: writeOf(options.write, warn),
   };
+}
+
+/**
+ * `mapo.ai.write`: `false`, the default, or `true`, the texts `"true"` and
+ * `"false"` too, as the environment writes them (`NUXT_MAPO_AI_WRITE`).
+ * Anything else leaves it off: a value that cannot be read never spends.
+ */
+function writeOf(value: unknown, warn: (message: string) => void): boolean {
+  if (value === undefined || value === null) return false;
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  warn("mapo.ai.write is not true or false, so writing texts is off.");
+  return false;
+}
+
+/**
+ * `mapo.ai.search`: `true`, `false` or `"pages"`, the texts `"true"` and
+ * `"false"` too, as the environment may write them
+ * (`NUXT_MAPO_AI_SEARCH`). Anything else turns it off: a search spends and
+ * sends the record's values out, so a value that cannot be read never
+ * turns it on.
+ */
+function searchOf(
+  value: unknown,
+  warn: (message: string) => void,
+): boolean | "pages" {
+  if (value === undefined || value === null) return false;
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  if (value === "pages") return "pages";
+  warn('mapo.ai.search is not true, false or "pages", so the search is off.');
+  return false;
+}
+
+/** `mapo.ai.mediaFolder`: a folder's id, a whole number; the root otherwise. */
+function mediaFolderOf(
+  value: unknown,
+  warn: (message: string) => void,
+): number | null {
+  if (value === undefined || value === null) return null;
+  const id = typeof value === "string" ? Number(value) : value;
+  const isId = typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+  if (isId) return id;
+  warn(
+    "mapo.ai.mediaFolder is not the id of a folder of the media library, so Magic Fill uploads into the root.",
+  );
+  return null;
 }
 
 function providersOf(
@@ -316,7 +419,7 @@ function providersOf(
       ...(id !== "mock" ? ["apiKey"] : []),
       ...(server ? ["baseURL"] : []),
       ...(server?.takesContext ? ["contextTokens"] : []),
-      ...(server?.isCloud ? ["effort", "promptCache"] : []),
+      ...(server?.isCloud ? ["effort", "writeEffort", "promptCache"] : []),
       ...(id !== "mock" ? ["adminModels"] : []),
       ...(id === "anthropic" ? ["fallbacks"] : []),
     ];
@@ -343,6 +446,13 @@ function providersOf(
       ...(server?.isCloud
         ? {
             effort: effortOf(entry.effort, option, warn),
+            writeEffort: effortOf(
+              entry.writeEffort,
+              option,
+              warn,
+              DEFAULT_WRITE_EFFORT,
+              "writeEffort",
+            ),
             promptCache: promptCacheOf(entry.promptCache, option, warn),
           }
         : {}),
@@ -381,20 +491,22 @@ function defaultTimeoutOf(server: { isCloud?: boolean } | undefined): number {
     : DEFAULT_LOCAL_PROVIDER_TIMEOUT;
 }
 
-/** How much a cloud model reasons: the app's choice, or `low`. */
+/** How much a cloud model reasons: the app's choice, or the default of the key. */
 function effortOf(
   value: unknown,
   option: string,
   warn: (message: string) => void,
+  fallback: MapoAiEffort = DEFAULT_EFFORT,
+  key = "effort",
 ): MapoAiEffort {
   const isUnset = value === undefined || value === null || value === "";
-  if (isUnset) return DEFAULT_EFFORT;
+  if (isUnset) return fallback;
   const effort = MAPO_AI_EFFORTS.find((one) => one === value);
   if (effort) return effort;
   warn(
-    `${option}.effort is not "low", "medium" or "high", so it is "${DEFAULT_EFFORT}".`,
+    `${option}.${key} is not "low", "medium" or "high", so it is "${fallback}".`,
   );
-  return DEFAULT_EFFORT;
+  return fallback;
 }
 
 /** Whether a cloud provider writes the stable part of the prompt to its cache: off unless the app says `true`. */
@@ -628,15 +740,15 @@ function instructionsOf(
   value: unknown,
   warn: (message: string) => void,
 ): MapoAiRunOptions["instructions"] {
-  const instructions = { all: "", fill: "", extract: "" };
+  const instructions = { all: "", fill: "", extract: "", write: "" };
   if (value === undefined || value === null) return instructions;
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.instructions is not { all?, fill?, extract? }, so the app adds no rule to the prompts.",
+      "mapo.ai.instructions is not { all?, fill?, extract?, write? }, so the app adds no rule to the prompts.",
     );
     return instructions;
   }
-  const keys = ["all", ...TASKS] as const;
+  const keys = ["all", ...TASKS, "write"] as const;
   unknownKeys(value, keys, "mapo.ai.instructions", warn);
   for (const key of keys) {
     const text = value[key];
@@ -761,17 +873,18 @@ function webOf(
     deny: [],
     userAgent: DEFAULT_USER_AGENT,
     timeout: DEFAULT_WEB_TIMEOUT,
+    mediaTimeout: DEFAULT_MEDIA_TIMEOUT,
   };
   if (value === undefined || value === null) return web;
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.web is not { allow?, deny?, userAgent?, timeout? }, so read/link reads no page.",
+      "mapo.ai.web is not { allow?, deny?, userAgent?, timeout?, mediaTimeout? }, so read/link reads no page.",
     );
     return { ...web, deny: ["*"] };
   }
   unknownKeys(
     value,
-    ["allow", "deny", "userAgent", "timeout"],
+    ["allow", "deny", "userAgent", "timeout", "mediaTimeout"],
     "mapo.ai.web",
     warn,
   );
@@ -813,6 +926,19 @@ function webOf(
     else {
       warn(
         `mapo.ai.web.timeout is not a number of seconds above 0, up to ${MAX_WEB_TIMEOUT}, so it is ${DEFAULT_WEB_TIMEOUT}.`,
+      );
+    }
+  }
+  const mediaTimeout = value.mediaTimeout;
+  if (mediaTimeout !== undefined) {
+    const isUsable =
+      typeof mediaTimeout === "number" &&
+      mediaTimeout > 0 &&
+      mediaTimeout <= MAX_MEDIA_TIMEOUT;
+    if (isUsable) web.mediaTimeout = mediaTimeout;
+    else {
+      warn(
+        `mapo.ai.web.mediaTimeout is not a number of seconds above 0, up to ${MAX_MEDIA_TIMEOUT}, so it is ${DEFAULT_MEDIA_TIMEOUT}.`,
       );
     }
   }
@@ -868,7 +994,7 @@ function limitsOf(
   const names = Object.keys(DEFAULT_LIMITS) as (keyof MapoAiLimits)[];
   if (!isRecord(value)) {
     warn(
-      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute? }, so every limit is 0: run takes no call, read no file and read/link no page.",
+      "mapo.ai.limits is not { perUserPerMinute?, maxSourceChars?, maxInstructionsChars?, maxFileBytes?, linksPerUserPerMinute?, mediaPerSource?, mediaPerUserPerMinute?, mediaMemory?, maxPdfPages?, pdfSeconds?, searchesPerCall?, findsPerUserPerMinute?, pagesPerFind? }, so every limit is 0: run takes no call, read no file, read/link no page, no medium is given or fetched, no PDF is read, and nothing is searched.",
     );
     for (const name of names) limits[name] = 0;
     return limits;
@@ -886,6 +1012,12 @@ function limitsOf(
     // A limit that cannot be read is the narrowest, never the default.
     warn(`mapo.ai.limits.${name} is not a whole number from 0, so it is 0.`);
     limits[name] = 0;
+  }
+  if (limits.pagesPerFind > MAPO_AI_MAX_SEARCH_PAGES) {
+    warn(
+      `mapo.ai.limits.pagesPerFind is more than ${MAPO_AI_MAX_SEARCH_PAGES}, the most pages a search proposes, so it is ${MAPO_AI_MAX_SEARCH_PAGES}.`,
+    );
+    limits.pagesPerFind = MAPO_AI_MAX_SEARCH_PAGES;
   }
   return limits;
 }
@@ -972,7 +1104,7 @@ function pricesOf(
       if (read && isModelId) priced[model] = read;
       else {
         warn(
-          `${option}.${model} is not { input, output, cacheRead?, cacheWrite? }, prices of a million tokens from 0 to ${MAX_PRICE}: ignored.`,
+          `${option}.${model} is not { input, output, cacheRead?, cacheWrite?, search? }, prices of a million tokens (of a thousand searches for search) from 0 to ${MAX_PRICE}: ignored.`,
         );
       }
     }
@@ -984,7 +1116,13 @@ function pricesOf(
 /** A model's price, or `undefined` when it cannot be read. */
 function priceOf(value: unknown): MapoAiModelPrice | undefined {
   if (!isRecord(value)) return undefined;
-  const names = ["input", "output", "cacheRead", "cacheWrite"] as const;
+  const names = [
+    "input",
+    "output",
+    "cacheRead",
+    "cacheWrite",
+    "search",
+  ] as const;
   const hasOnlyPrices = Object.keys(value).every((key) =>
     (names as readonly string[]).includes(key),
   );
@@ -1005,7 +1143,8 @@ function priceOf(value: unknown): MapoAiModelPrice | undefined {
   const output = amount(value.output, true);
   const cacheRead = amount(value.cacheRead, false);
   const cacheWrite = amount(value.cacheWrite, false);
-  const values = [input, output, cacheRead, cacheWrite];
+  const search = amount(value.search, false);
+  const values = [input, output, cacheRead, cacheWrite, search];
   if (values.includes(null) || input == null || output == null) {
     return undefined;
   }
@@ -1014,6 +1153,7 @@ function priceOf(value: unknown): MapoAiModelPrice | undefined {
     output,
     ...(cacheRead !== undefined && cacheRead !== null ? { cacheRead } : {}),
     ...(cacheWrite !== undefined && cacheWrite !== null ? { cacheWrite } : {}),
+    ...(search !== undefined && search !== null ? { search } : {}),
   };
 }
 

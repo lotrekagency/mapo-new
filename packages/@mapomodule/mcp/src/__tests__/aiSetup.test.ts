@@ -89,7 +89,9 @@ describe("mapo_ai_setup: the plan", () => {
     expect(output).toMatch(
       /several records .*\*\*Yes, with code of the app\*\*/,
     );
-    expect(output).toMatch(/PDFs, scans or images \| \*\*Not yet\*\*/);
+    expect(output).toMatch(
+      /scans or images, such as a scanned PDF \| \*\*Yes, with code of the app\*\*/,
+    );
     expect(output).toMatch(/without an operator \| \*\*No\*\*/);
     // Each answer points at the docs that explain it.
     expect(output).toContain("`howto/magic-fill.md`");
@@ -117,6 +119,63 @@ describe("mapo_ai_setup: the plan", () => {
     expect(output).toContain("limits: { perUserPerMinute: 10 }");
     expect(output).toContain('settings: { usersApi: "/api/users/"');
     expect(output).toContain("magicFill: false");
+  });
+
+  it("says what the media of a source need: uikit's media manager, its permissions and the folder", () => {
+    const output = run({ wants: ["fill-record", "media"] });
+
+    expect(output).toMatch(/media fields \| \*\*Yes, out of the box\*\*/);
+    expect(output).toContain("// mediaFolder: 12,");
+    expect(output).toContain("`mapo.uikit.media.endpoints`");
+    expect(output).toContain("`mapo.uikit.media.permissionsModel`");
+    // Without the need, neither the folder nor the media manager.
+    expect(run({ wants: ["fill-record"] })).not.toContain("mediaFolder");
+  });
+
+  it("answers a web search with Find, and warns when no provider can search or the data must stay home", () => {
+    const output = run({
+      wants: ["fill-record", "web-search"],
+      providers: ["anthropic"],
+    });
+
+    expect(output).toMatch(
+      /Search the web for the source \| \*\*Yes, out of the box\*\*/,
+    );
+    expect(output).toContain("search: true,");
+    expect(output).toContain("- **Find**:");
+    expect(output).toContain("`limits.pagesPerFind` (8 pages)");
+    expect(output).not.toContain("have none");
+
+    const local = run({ wants: ["web-search"], providers: ["ollama"] });
+    expect(local).toContain("`ollama` and `openai-compatible` have none");
+    const home = run({
+      wants: ["web-search"],
+      providers: ["anthropic"],
+      dataMayLeave: false,
+    });
+    expect(home).toContain("leave `mapo.ai.search` off");
+    // Without the need, no search.
+    expect(run({ wants: ["fill-record"] })).not.toContain("search: true");
+  });
+
+  it("answers writing a record's texts with Write, and warns when the data must stay home", () => {
+    const output = run({ wants: ["fill-record", "generate-content"] });
+
+    expect(output).toMatch(
+      /Write a record's texts, such as a description, an excerpt or SEO texts \| \*\*Yes, out of the box\*\*/,
+    );
+    expect(output).toContain("- **Write**:");
+    expect(output).toContain("`ai: { write: false }`");
+    // Write is off by default: the plan turns it on in the config.
+    expect(output).toContain("write: true, // Write in Magic Fill");
+    expect(output).not.toContain("leave `mapo.ai.write` off");
+
+    const home = run({ wants: ["generate-content"], dataMayLeave: false });
+    expect(home).toContain("leave `mapo.ai.write` off");
+    // Without the need, no line about it, and Write stays off.
+    const without = run({ wants: ["fill-record"] });
+    expect(without).not.toContain("- **Write**:");
+    expect(without).not.toContain("write: true");
   });
 
   it("names the environment's variables, never with a value", () => {
@@ -218,6 +277,13 @@ describe("mapo_ai_setup: the files of the app", () => {
     expect(digits).toContain('id: "format-7z"');
     expect(digits).toContain('extensions: ["7z"]');
     expect(named).toContain('id: "format-text"');
+    // The ids that turn links and a source's media off are taken too.
+    expect(run({ providers: ["openai"], ownFormat: "link" })).toContain(
+      'id: "format-link"',
+    );
+    expect(run({ providers: ["openai"], ownFormat: "media" })).toContain(
+      'id: "format-media"',
+    );
   });
 
   it("drafts no reader for a format Mapo reads, which it would replace", () => {
@@ -225,6 +291,23 @@ describe("mapo_ai_setup: the files of the app", () => {
 
     expect(output).not.toContain("mapo-ai-readers.ts");
     expect(output).toContain("Mapo reads `.xlsx` files already");
+  });
+
+  it("drafts no reader for PDFs, which Mapo reads, and gives their limits", () => {
+    const output = run({ providers: ["openai"], ownFormat: "pdf" });
+
+    expect(output).toContain("Mapo reads `.pdf` files already");
+    expect(output).not.toContain("registerMapoAiReader({");
+    expect(output).toContain("`maxPdfPages` (500) and `pdfSeconds` (30)");
+  });
+
+  it("answers a person's data in the source with the mapo-ai:source hook", () => {
+    const output = run({ wants: ["redact-source"] });
+
+    expect(output).toMatch(
+      /such as an email or a tax code, from the provider \| \*\*Yes, with code of the app\*\*/,
+    );
+    expect(output).toContain("`mapo-ai:source`");
   });
 
   it("keeps the file system in development, and needs REDIS_URL in production", () => {

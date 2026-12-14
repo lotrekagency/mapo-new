@@ -18,26 +18,51 @@ import type { H3Event } from "h3";
 import type { AiContract } from "../../shared/contract";
 import type {
   MapoAiPreviewEntity,
+  MapoAiRefusalReason,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiRunRequest,
   MapoAiRunResponse,
+  MapoAiSourcePart,
   MapoAiUsage,
 } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
+import { withMediaMarksCut, withoutMediaMarks } from "../../shared/media";
 import {
   sanitizeExtractAnswer,
   sanitizeFillAnswer,
+  sanitizeWriteAnswer,
 } from "../../shared/sanitize";
 import { requireModelPermission } from "../auth/nitro";
+import { partsOf } from "../readers/read";
 import type { MapoAiSession } from "../auth/nitro";
 import type { MapoAiModelAction, MapoAiUser } from "../auth/user";
-import { composeMapoAiPrompt, operatorLayer } from "../prompts/compose";
+import { linkRulesOf } from "../links/rules";
+import {
+  composeMapoAiPrompt,
+  operatorLayer,
+  requestLayer,
+} from "../prompts/compose";
 import type { MapoAiPrompt } from "../prompts/compose";
+import {
+  providerSearches,
+  searchFoundOf,
+  searchResultOf,
+} from "../providers/search";
+import {
+  keptOutDomains,
+  readablePages,
+  searchModeOf,
+  withSearches,
+} from "../search/mode";
+import { writeRecordOf } from "./record";
 import { MapoAiProviderError } from "../providers/types";
 import type {
   MapoAiProviderFailure,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
 } from "../providers/types";
 import type { PurposeStore } from "../storage/sealed";
 import { AUDIT_RECORD_VERSION, writeAudit } from "./audit";
@@ -47,8 +72,10 @@ import type {
   MapoAiAuditRecord,
 } from "./audit";
 import { compiledOf } from "./contract";
+import { MAX_PARTS } from "./request";
 import type { CompiledRequest } from "./contract";
 import type { LimitOutcome, RateLimiter } from "./limiter";
+import type { MapoAiRunOptions } from "./options";
 import { chooseProvider } from "./policy";
 import type { MapoAiPolicy, UsableProvider } from "./policy";
 
@@ -91,6 +118,39 @@ export interface MapoAiPromptContext {
   addRule(rule: string): void;
 }
 
+/**
+ * What the `mapo-ai:source` hook receives, once the request is let in and
+ * before the prompt is composed: the parts of the source `run` reads, the
+ * pasted text and every file and page alike. A hook touches them up, as a
+ * barrier the app keeps between the operators and the providers: it
+ * changes a part's text, removes parts, adds some. The model reads what the
+ * hooks leave, and the quotes are searched in it. A hook that throws stops
+ * the call.
+ */
+export interface MapoAiSourceContext {
+  /** The request. */
+  readonly event: H3Event;
+  /** Who asks, as the gateway reads them. */
+  readonly user: MapoAiUser;
+  /** Whether they administer the AI. */
+  readonly admin: boolean;
+  /**
+   * `fill` for one record, `extract` for every record of a source, `search`
+   * for the pages of a record on the web: then the one part is the record,
+   * the values of the fields the AI may see, which the provider and its
+   * search engine get.
+   */
+  readonly task: MapoAiRunRequest["task"] | "search";
+  /**
+   * Whether the request is a preview of the call, "What I send to the AI"
+   * (`run/preview`): no provider is called, and the preview counts the
+   * characters of the parts the hooks leave.
+   */
+  readonly preview: boolean;
+  /** The parts of the source: a copy, which the hooks change in place. */
+  parts: MapoAiSourcePart[];
+}
+
 /** What {@link runMapoAi} needs from the server. */
 export interface RunDependencies {
   policy: MapoAiPolicy;
@@ -101,6 +161,11 @@ export interface RunDependencies {
   promptRules(
     facts: Omit<MapoAiPromptContext, "event" | "addRule">,
   ): Promise<string[]>;
+  /**
+   * Runs the app's `mapo-ai:source` hooks on a copy of the parts: the parts
+   * they leave, as outside data.
+   */
+  touchUpSource(facts: Omit<MapoAiSourceContext, "event">): Promise<unknown>;
   /** The clock, in milliseconds. Default `Date.now`. */
   now?: () => number;
 }
@@ -125,9 +190,11 @@ export interface PreviewDependencies {
   perMinute: number;
   /** The rules the app's `mapo-ai:prompt` hooks add for this request. */
   promptRules: RunDependencies["promptRules"];
+  /** The parts the app's `mapo-ai:source` hooks leave. */
+  touchUpSource: RunDependencies["touchUpSource"];
 }
 
-const NO_USAGE: MapoAiUsage = { inputTokens: 0, outputTokens: 0 };
+export const NO_USAGE: MapoAiUsage = { inputTokens: 0, outputTokens: 0 };
 
 /** The longest wait a provider may ask, in seconds. */
 const MAX_RETRY_AFTER = 3600;
@@ -138,7 +205,7 @@ const MAX_MODEL_ID = 200;
  * What the gateway answers for each failure of a call. For `cancelled` no
  * one reads it: the page has gone away.
  */
-const FAILURES: Record<
+export const FAILURES: Record<
   MapoAiAuditFailure,
   { statusCode: number; statusMessage: string }
 > = {
@@ -206,6 +273,7 @@ export async function runMapoAi(
   const { usable, model, described } = prepared;
   const { contract } = prepared.compiled;
   const prompt = promptOf(prepared, request, options);
+  const search = writeSearchOf(request, usable, options);
   const provider = { id: usable.provider.id, model };
   // Where the key comes from, for the audit: the level, never the key.
   const keyLevel = usable.key
@@ -257,9 +325,10 @@ export async function runMapoAi(
         task: request.task,
         model,
         prompt,
-        parts: structuredClone(request.parts),
+        parts: structuredClone(prepared.parts),
         schema: asked.schema,
         contract: asked,
+        ...(search ? { search } : {}),
         ...(usable.apiKey !== undefined ? { apiKey: usable.apiKey } : {}),
       },
       run.signal,
@@ -295,9 +364,11 @@ export async function runMapoAi(
   // The model that answered: another than the one asked when the provider
   // retried the call on it, at that model's prices.
   const by = answer.model ? { id: provider.id, model: answer.model } : provider;
+  // The searches the provider counted, when its usage says fewer.
+  const usage = withSearches(answer.usage, answer.search);
   // The call is made and paid for: it is audited before its answer is read.
-  await audit(answer.status, answer.usage, undefined, by);
-  const base = { provider: by, prompt: prompt.version, usage: answer.usage };
+  await audit(answer.status, usage, undefined, by);
+  const base = { provider: by, prompt: prompt.version, usage };
   if (answer.status === "refused") {
     return {
       task: request.task,
@@ -306,8 +377,78 @@ export async function runMapoAi(
       ...base,
     };
   }
-  const response = answered(contract, answer.output, request, deps.policy);
+  if (contract.task === "write") {
+    const rules = linkRulesOf(options.web);
+    const sources = search ? readablePages(answer.search, rules) : [];
+    const result = sanitizeWriteAnswer(contract, answer.output, {
+      ...searchedOf(prepared.parts, options),
+      ...(request.instructions ? { request: request.instructions } : {}),
+      searched: sources.map((page) => page.url),
+    });
+    return {
+      task: "write",
+      status: "answered",
+      result,
+      ...(sources.length ? { sources } : {}),
+      ...base,
+    };
+  }
+  const response = answered(
+    contract,
+    answer.output,
+    prepared.parts,
+    deps.policy,
+  );
   return { ...response, ...base };
+}
+
+/**
+ * The web search a call of `write` makes: only when the request asks for
+ * it, the search is on and the provider searches, with the cap and the
+ * hosts the app keeps out, as Find has them. Otherwise none, and the call
+ * writes without searching.
+ */
+function writeSearchOf(
+  request: MapoAiRunRequest,
+  usable: UsableProvider,
+  options: MapoAiRunOptions,
+): MapoAiProviderSearch | undefined {
+  const isAsked = request.task === "write" && request.write.search === true;
+  const isOn = !!searchModeOf(options) && providerSearches(usable.provider);
+  if (!isAsked || !isOn) return undefined;
+  return {
+    maxSearches: options.limits.searchesPerCall,
+    blockedDomains: keptOutDomains(linkRulesOf(options.web)),
+  };
+}
+
+/**
+ * Whether `write` may run: the app and the admins leave it on, and the
+ * app takes the operator's instructions, which say what to write.
+ */
+export function writeIsOn(options: MapoAiRunOptions): boolean {
+  return options.write !== false && options.limits.maxInstructionsChars > 0;
+}
+
+/** The material as the verification searches it: the parts without media's marks. */
+function searchedOf(
+  parts: readonly MapoAiSourcePart[],
+  options: MapoAiRunOptions,
+): {
+  source: string;
+  parts: { name?: string; text: string }[];
+  rules: MapoAiRunOptions["verification"];
+} {
+  // A medium's mark is no text a person reads: no quote is found in it.
+  const searched = parts.map((part) => ({
+    ...(part.name ? { name: part.name } : {}),
+    text: withoutMediaMarks(withMediaMarksCut(part.text)),
+  }));
+  return {
+    source: searched.map((part) => part.text).join("\n\n"),
+    parts: searched,
+    rules: options.verification,
+  };
 }
 
 /**
@@ -333,19 +474,29 @@ export async function previewMapoAiRun(
     preview: true,
   });
   const prompt = promptOf(prepared, request, deps.policy.options);
-  const operator = operatorLayer(request.instructions);
+  const operator =
+    request.task === "write"
+      ? requestLayer(request.instructions)
+      : operatorLayer(request.instructions);
   return {
     task: request.task,
     provider: { id: prepared.usable.provider.id, model: prepared.model },
     prompt: prompt.version,
     instructions: prompt.instructions,
     ...(operator.length ? { operator: operator.join("\n\n") } : {}),
-    parts: request.parts.map((part) => ({
+    parts: prepared.parts.map((part) => ({
       ...(part.name !== undefined ? { name: part.name } : {}),
       chars: part.text.length,
     })),
+    ...mediaPreview(prepared.compiled.contract),
     entities: previewEntities(prepared.compiled),
   };
+}
+
+/** The media of the source, as the model reads them, when the contract names some. */
+function mediaPreview(contract: AiContract): { media?: MapoAiRunMedium[] } {
+  const media = contract.task === "extract" ? [] : (contract.media ?? []);
+  return media.length ? { media: media.map((medium) => ({ ...medium })) } : {};
 }
 
 /** A request let in, with what its prompt is composed from. */
@@ -355,6 +506,8 @@ interface PreparedRun {
   compiled: CompiledRequest;
   described: MapoAiPromptEntity[];
   hookRules: string[];
+  /** The parts of the source, as the app's `mapo-ai:source` hooks leave them. */
+  parts: MapoAiSourcePart[];
 }
 
 /**
@@ -365,10 +518,17 @@ interface PreparedRun {
 async function prepareRun(
   session: MapoAiSession,
   request: MapoAiRunRequest,
-  deps: Pick<RunDependencies, "policy" | "promptRules">,
+  deps: Pick<RunDependencies, "policy" | "promptRules" | "touchUpSource">,
   how: { peek: () => LimitOutcome; preview: boolean },
 ): Promise<PreparedRun> {
   const { options } = deps.policy;
+  if (request.task === "write" && !writeIsOn(options)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Writing texts is off",
+      data: { reason: "write-off" satisfies MapoAiRefusalReason },
+    });
+  }
   const { usable, model } = chooseProvider(
     deps.policy,
     request.task,
@@ -380,7 +540,7 @@ async function prepareRun(
   refuseOverLimit(how.peek());
   const compiled = compiledOf(request, { secretWords: options.secretWords });
   const entities =
-    request.task === "fill" ? [request.entity] : request.entities;
+    request.task === "extract" ? request.entities : [request.entity];
   const described = entities.map(describedEntity);
   const hookRules = await deps.promptRules({
     user: session.user,
@@ -389,7 +549,102 @@ async function prepareRun(
     entities: described,
     preview: how.preview,
   });
-  return { usable, model, compiled, described, hookRules };
+  const record = recordPartOf(request, compiled, options.limits.maxSourceChars);
+  const parts = await touchedUpSource(
+    session,
+    {
+      task: request.task,
+      parts: record ? [record, ...request.parts] : request.parts,
+      // A text may be written from the request and the record alone.
+      mayBeEmpty: request.task === "write",
+    },
+    deps,
+    how.preview,
+  );
+  return { usable, model, compiled, described, hookRules, parts };
+}
+
+/**
+ * The record of a request of `write` as a part of the material, "Record":
+ * the values of the fields the AI may see, texts whole up to a bound each
+ * (`writeRecordOf()`), within what `maxSourceChars` leaves once the other
+ * parts are counted, when the request sends the record and it holds some.
+ */
+function recordPartOf(
+  request: MapoAiRunRequest,
+  compiled: CompiledRequest,
+  maxSourceChars: number,
+): MapoAiSourcePart | undefined {
+  if (request.task !== "write" || !request.write.record) return undefined;
+  const source = compiled.sources[0];
+  if (!source) return undefined;
+  const others = request.parts.reduce((sum, part) => sum + part.text.length, 0);
+  const room = Math.max(0, maxSourceChars - others);
+  const { text } = writeRecordOf(
+    source.entity,
+    request.write.record,
+    room,
+    source.relationChoices ?? {},
+  );
+  return text ? { kind: "text", name: "Record", text } : undefined;
+}
+
+/**
+ * The parts of the source once the app's `mapo-ai:source` hooks have run:
+ * read as outside data, within what `run` takes, a medium's mark cut as
+ * the reader of a file cuts it.
+ * @throws H3Error 500 when a hook throws or leaves what cannot be read: a
+ *   barrier that fails lets nothing through; 400 when no part is left;
+ *   413 past the parts or the characters `run` takes
+ */
+export async function touchedUpSource(
+  session: MapoAiSession,
+  request: {
+    task: MapoAiSourceContext["task"];
+    parts: readonly MapoAiSourcePart[];
+    /** `write`: the request may be the whole material. */
+    mayBeEmpty?: boolean;
+  },
+  deps: Pick<RunDependencies, "policy" | "touchUpSource">,
+  preview: boolean,
+): Promise<MapoAiSourcePart[]> {
+  let parts: MapoAiSourcePart[];
+  try {
+    const touched = await deps.touchUpSource({
+      user: session.user,
+      admin: session.admin,
+      task: request.task,
+      preview,
+      parts: structuredClone([...request.parts]),
+    });
+    parts = partsOf(touched, "The mapo-ai:source hooks").map((part) => ({
+      ...part,
+      text: withMediaMarksCut(part.text),
+    }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[mapo-ai] A mapo-ai:source hook failed: ${message}`);
+    throw createError({
+      statusCode: 500,
+      statusMessage: "The app's checks of the source failed",
+    });
+  }
+  if (!parts.length && !request.mayBeEmpty) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "The app's checks of the source left no text",
+    });
+  }
+  const { maxSourceChars } = deps.policy.options.limits;
+  const chars = parts.reduce((sum, part) => sum + part.text.length, 0);
+  const isOver = parts.length > MAX_PARTS || chars > maxSourceChars;
+  if (isOver) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: `The source the app's checks left is longer than run takes`,
+    });
+  }
+  return parts;
 }
 
 /** The prompt of a request let in: the app's rules, those its hooks added, the admins', the operator's. */
@@ -400,7 +655,7 @@ function promptOf(
 ): MapoAiPrompt {
   return composeMapoAiPrompt({
     contract: prepared.compiled.contract,
-    parts: request.parts,
+    parts: prepared.parts,
     app: [
       options.instructions.all,
       options.instructions[request.task],
@@ -420,17 +675,25 @@ function previewEntities({
   sources,
 }: CompiledRequest): MapoAiPreviewEntity[] {
   const entities =
-    contract.task === "fill" ? [contract.entity] : contract.entities;
+    contract.task === "extract" ? contract.entities : [contract.entity];
+  // The media fields `write` searches the library for are asked too.
+  const library =
+    contract.task === "write"
+      ? contract.library.filter(
+          (asked) =>
+            !contract.entity.fields.some((one) => one.key === asked.key),
+        )
+      : [];
   return entities.map((entity) => {
     const source =
-      contract.task === "fill"
-        ? sources[0]
-        : sources.find((one) => one.type === entity.type);
+      contract.task === "extract"
+        ? sources.find((one) => one.type === entity.type)
+        : sources[0];
     const left = source?.entity.skipped ?? [];
     return {
       ...(entity.type !== undefined ? { type: entity.type } : {}),
       ...(entity.label !== undefined ? { label: entity.label } : {}),
-      fields: entity.fields.map(({ key, label }) => ({
+      fields: [...entity.fields, ...library].map(({ key, label }) => ({
         key,
         ...(label !== undefined ? { label } : {}),
       })),
@@ -447,7 +710,7 @@ function previewEntities({
 }
 
 /** @throws H3Error 429, with `data.retryAfter`, when the limit refuses the call */
-function refuseOverLimit(outcome: LimitOutcome): void {
+export function refuseOverLimit(outcome: LimitOutcome): void {
   if (outcome.allowed) return;
   throw createError({
     statusCode: 429,
@@ -458,9 +721,9 @@ function refuseOverLimit(outcome: LimitOutcome): void {
 
 /** The answer read against the contract, with the app's verification rules. */
 function answered(
-  contract: AiContract,
+  contract: Exclude<AiContract, { task: "write" }>,
   output: unknown,
-  request: MapoAiRunRequest,
+  parts: readonly MapoAiSourcePart[],
   policy: MapoAiPolicy,
 ):
   | {
@@ -473,10 +736,8 @@ function answered(
       status: "answered";
       result: ReturnType<typeof sanitizeExtractAnswer>;
     } {
-  const options = {
-    source: request.parts.map((part) => part.text).join("\n\n"),
-    rules: policy.options.verification,
-  };
+  // A quote found says its part and the page of a PDF.
+  const options = searchedOf(parts, policy.options);
   return contract.task === "fill"
     ? {
         task: "fill",
@@ -494,7 +755,7 @@ function answered(
 function permissionsOf(
   request: MapoAiRunRequest,
 ): { entity: MapoAiRunEntity; action: MapoAiModelAction }[] {
-  if (request.task === "fill") {
+  if (request.task !== "extract") {
     const action = request.existing === true ? "change" : "add";
     return [{ entity: request.entity, action }];
   }
@@ -502,7 +763,7 @@ function permissionsOf(
 }
 
 /** An entity as the hooks and the audit see it: its names and endpoint, never its schemas. */
-function describedEntity(entity: MapoAiRunEntity): MapoAiPromptEntity {
+export function describedEntity(entity: MapoAiRunEntity): MapoAiPromptEntity {
   return Object.freeze({
     ...(entity.type !== undefined ? { type: entity.type } : {}),
     ...(entity.label !== undefined ? { label: entity.label } : {}),
@@ -511,10 +772,25 @@ function describedEntity(entity: MapoAiRunEntity): MapoAiPromptEntity {
   });
 }
 
-/** A provider's answer, read as outside data. */
-type ProviderAnswer =
-  | { status: "answered"; output: unknown; usage: MapoAiUsage; model?: string }
-  | { status: "refused"; refusal: string; usage: MapoAiUsage; model?: string };
+/**
+ * A provider's answer, read as outside data, with what its web search did
+ * when the call had one.
+ */
+export type ProviderAnswer =
+  | {
+      status: "answered";
+      output: unknown;
+      usage: MapoAiUsage;
+      model?: string;
+      search?: MapoAiProviderSearchFound;
+    }
+  | {
+      status: "refused";
+      refusal: string;
+      usage: MapoAiUsage;
+      model?: string;
+      search?: MapoAiProviderSearchFound;
+    };
 
 /** Why a call stopped when the page that asked went away: the reason its signal carries. */
 class CallCancelled extends Error {
@@ -533,7 +809,7 @@ class CallCancelled extends Error {
  *   when the page went away; the provider's error otherwise, or
  *   `invalid-response` for an answer of no known shape
  */
-async function callProvider(
+export async function callProvider(
   usable: UsableProvider,
   request: Omit<MapoAiProviderRequest, "signal">,
   cancel?: AbortSignal,
@@ -577,7 +853,11 @@ function providerAnswerOf(value: unknown): ProviderAnswer {
   const answer = isRecord(value) ? value : {};
   const usage = usageOf(answer.usage);
   const model = modelOf(answer.model);
-  const by = model ? { model } : {};
+  const found = searchOf(answer.search);
+  const by = {
+    ...(model ? { model } : {}),
+    ...(found ? { search: found } : {}),
+  };
   if (answer.status === "answered" && Object.hasOwn(answer, "output")) {
     return {
       status: "answered",
@@ -593,6 +873,26 @@ function providerAnswerOf(value: unknown): ProviderAnswer {
     "invalid-response",
     "the provider returned no answer and no refusal",
   );
+}
+
+/**
+ * What a provider says its web search did, read as outside data with the
+ * rules of Mapo's providers (`searchFoundOf()`): web addresses only, each
+ * page once, the texts cut; `undefined` when it says nothing.
+ */
+function searchOf(value: unknown): MapoAiProviderSearchFound | undefined {
+  if (!isRecord(value)) return undefined;
+  const list = (items: unknown): unknown[] =>
+    Array.isArray(items) ? items.slice(0, 200) : [];
+  return searchFoundOf({
+    queries: list(value.queries),
+    results: list(value.results).map((item) =>
+      isRecord(item)
+        ? searchResultOf(item.url, item.title, item.date)
+        : undefined,
+    ),
+    searches: typeof value.searches === "number" ? value.searches : 0,
+  });
 }
 
 /**
@@ -612,7 +912,7 @@ function plainJson(value: unknown): unknown {
 }
 
 /** A model's name a provider gave: text of up to 200 characters, not blank. */
-function modelOf(value: unknown): string | undefined {
+export function modelOf(value: unknown): string | undefined {
   const isModel =
     typeof value === "string" &&
     value.trim() !== "" &&
@@ -622,20 +922,22 @@ function modelOf(value: unknown): string | undefined {
 
 /**
  * Token counts as whole numbers from zero; anything else counts as zero.
- * The counts of the prompt cache, part of the prompt's, only when the
- * provider gives some.
+ * The counts of the prompt cache, part of the prompt's, and the web
+ * searches, only when the provider gives some.
  */
-function usageOf(value: unknown): MapoAiUsage {
+export function usageOf(value: unknown): MapoAiUsage {
   const usage = isRecord(value) ? value : {};
   const count = (given: unknown) =>
     Number.isInteger(given) && Number(given) >= 0 ? Number(given) : 0;
   const read = count(usage.cacheReadTokens);
   const written = count(usage.cacheWriteTokens);
+  const searches = count(usage.searches);
   return {
     inputTokens: count(usage.inputTokens),
     outputTokens: count(usage.outputTokens),
     ...(read > 0 ? { cacheReadTokens: read } : {}),
     ...(written > 0 ? { cacheWriteTokens: written } : {}),
+    ...(searches > 0 ? { searches } : {}),
   };
 }
 
@@ -644,7 +946,7 @@ function usageOf(value: unknown): MapoAiUsage {
  * provider's error names, when it is one the gateway knows; `error`
  * otherwise.
  */
-function failureOf(error: unknown): MapoAiAuditFailure {
+export function failureOf(error: unknown): MapoAiAuditFailure {
   if (error instanceof CallCancelled) return "cancelled";
   const failure: unknown =
     error instanceof MapoAiProviderError ? error.failure : undefined;
@@ -659,7 +961,7 @@ function isProviderFailure(value: unknown): value is MapoAiProviderFailure {
 }
 
 /** The seconds a busy provider asks to wait: a finite count from zero, at most an hour. */
-function retryAfterOf(error: unknown): number | undefined {
+export function retryAfterOf(error: unknown): number | undefined {
   const seconds: unknown =
     error instanceof MapoAiProviderError ? error.retryAfter : undefined;
   const isUsable =
@@ -668,7 +970,7 @@ function retryAfterOf(error: unknown): number | undefined {
 }
 
 /** An error, for the server's log: one line, a few hundred characters at most. */
-function describe(error: unknown): string {
+export function describe(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.replace(/\s+/g, " ").slice(0, 300);
 }
@@ -677,7 +979,7 @@ function describe(error: unknown): string {
  * Writes the audit record. A failure to write is logged, not answered: the
  * call has been made and paid for, and its answer still reaches the user.
  */
-async function writeAuditSafely(
+export async function writeAuditSafely(
   store: PurposeStore,
   entry: {
     record: MapoAiAuditRecord;

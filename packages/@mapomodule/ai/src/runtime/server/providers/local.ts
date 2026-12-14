@@ -31,6 +31,8 @@ const MANY_CHARS_PER_TOKEN = 6;
 const MIN_FILL_TOKENS = 4096;
 /** The least an extraction may write: an item for each record of the source. */
 const MIN_EXTRACT_TOKENS = 16_384;
+/** The least texts written may take: an article, with the facts it states. */
+const MIN_WRITE_TOKENS = 16_384;
 /** The least room a model must have left for an answer. */
 export const MIN_ANSWER_ROOM = 1024;
 /**
@@ -101,10 +103,16 @@ export function tokensAtLeast(chars: number): number {
  * @param schemaChars the characters of the answer's schema, as JSON
  */
 export function answerTokens(
-  task: "fill" | "extract",
+  task: "fill" | "extract" | "search" | "write",
   schemaChars: number,
 ): number {
-  const least = task === "fill" ? MIN_FILL_TOKENS : MIN_EXTRACT_TOKENS;
+  // A search proposes a few pages: as little room as a form's values.
+  const least =
+    task === "extract"
+      ? MIN_EXTRACT_TOKENS
+      : task === "write"
+        ? MIN_WRITE_TOKENS
+        : MIN_FILL_TOKENS;
   return Math.max(least, Math.ceil(schemaChars / 2));
 }
 
@@ -171,6 +179,32 @@ export function answerOutput(text: string): unknown {
   } catch {
     return text;
   }
+}
+
+/**
+ * The JSON a model wrote without a grammar: the whole text, else the inside
+ * of a block of code, the last that is JSON (a model may show an example
+ * before its answer), else what goes from the first `{` to the last `}`;
+ * the text itself when none is JSON, which the sanitizer reads as
+ * unreadable.
+ */
+export function jsonInText(text: string): unknown {
+  const fenced = Array.from(
+    text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi),
+    (match) => match[1] ?? "",
+  ).reverse();
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  const braced = first >= 0 && last > first ? text.slice(first, last + 1) : "";
+  for (const candidate of [text, ...fenced, braced]) {
+    if (!candidate.trim()) continue;
+    try {
+      return JSON.parse(candidate) as unknown;
+    } catch {
+      // the next way
+    }
+  }
+  return text;
 }
 
 /** A count of tokens a server wrote: a whole number from 1; `undefined` otherwise. */

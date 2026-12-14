@@ -31,6 +31,7 @@ const COMPONENT_PACKAGES: {
       "MapoAiSettings",
       "MapoAiMagicFillAction",
       "MapoAiMagicFillBanner",
+      "MapoAiMagicFillCleanup",
       "MapoAiMagicFillPanel",
       "MapoAiMagicFillPreview",
     ],

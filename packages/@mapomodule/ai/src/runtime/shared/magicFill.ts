@@ -9,11 +9,12 @@
  */
 
 import type { AiOmittedField } from "./contract";
-import type { AiFieldOutcome } from "./sanitize";
+import type { AiFieldOutcome, AiQuoteAt, AiWriteChecks } from "./sanitize";
 import type { AiSkipReason } from "./entity";
 import {
   MapoAiFillAnswerError,
-  foundQuoteOf,
+  firstFoundQuote,
+  holdsMapoAiMedia,
   isItemHeld,
   isItemList,
   isRecordList,
@@ -30,6 +31,7 @@ import type {
   MapoAiFillEntry,
   MapoAiFillInput,
   MapoAiFillReview,
+  MapoAiWrittenMeta,
 } from "./fill";
 import {
   MAPO_AI_GATEWAY_PATH,
@@ -47,6 +49,7 @@ import type {
   MapoAiPreviewSkipped,
   MapoAiProviderStatus,
   MapoAiReaderStatus,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiSecretState,
   MapoAiSourcePart,
@@ -54,6 +57,7 @@ import type {
   MapoAiStorageState,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { MAPO_AI_MEDIA_REF, isMediaKind } from "./media";
 
 // ─── status ──────────────────────────────────────────────────────────────────
 
@@ -104,6 +108,15 @@ export function readMapoAiStatus(value: unknown): MapoAiStatus | undefined {
     status.readers = value.readers.map(readerOf).filter(isPresent);
   }
   if (value.links === true) status.links = true;
+  if (value.media === true) status.media = true;
+  if (value.mediaFiles === true) status.mediaFiles = true;
+  const folder = value.mediaFolder;
+  const isFolder =
+    folder === null || (typeof folder === "number" && Number.isInteger(folder));
+  if (isFolder) status.mediaFolder = folder;
+  const search = value.search;
+  if (search === "all" || search === "pages") status.search = search;
+  if (value.write === true) status.write = true;
   return status;
 }
 
@@ -157,6 +170,7 @@ function providerOf(value: unknown): MapoAiProviderStatus | undefined {
     ...(label ? { label } : {}),
     models,
     ...(key ? { key } : {}),
+    ...(value.search === true ? { search: true as const } : {}),
   };
 }
 
@@ -226,8 +240,17 @@ function limitsOf(value: unknown): MapoAiLimits | undefined {
     maxSourceChars,
     maxInstructionsChars,
     maxFileBytes,
-    // A gateway that does not say it reads no link.
+    // A gateway that does not say it reads no link, and gives no media.
     linksPerUserPerMinute: countOf(value.linksPerUserPerMinute) ?? 0,
+    mediaPerSource: countOf(value.mediaPerSource) ?? 0,
+    mediaPerUserPerMinute: countOf(value.mediaPerUserPerMinute) ?? 0,
+    mediaMemory: countOf(value.mediaMemory) ?? 0,
+    // A gateway that does not say reads no PDF, and searches nothing.
+    maxPdfPages: countOf(value.maxPdfPages) ?? 0,
+    pdfSeconds: countOf(value.pdfSeconds) ?? 0,
+    searchesPerCall: countOf(value.searchesPerCall) ?? 0,
+    findsPerUserPerMinute: countOf(value.findsPerUserPerMinute) ?? 0,
+    pagesPerFind: countOf(value.pagesPerFind) ?? 0,
   };
 }
 
@@ -419,7 +442,7 @@ export function readMapoAiRunPreview(
 ): MapoAiRunPreviewResponse | undefined {
   if (!isRecord(value)) return undefined;
   const { task, prompt, instructions } = value;
-  const isTask = task === "fill" || task === "extract";
+  const isTask = task === "fill" || task === "extract" || task === "write";
   const provider = isRecord(value.provider) ? value.provider : {};
   const id = textOf(provider.id);
   const model = textOf(provider.model);
@@ -446,8 +469,33 @@ export function readMapoAiRunPreview(
     instructions,
     ...(operator ? { operator } : {}),
     parts: parts.map(previewPartOf).filter(isPresent),
+    ...previewMediaOf(value.media),
     entities: entities.map(previewEntityOf).filter(isPresent),
   };
+}
+
+/** The media of a preview, as the model reads them: those that are not one are left out. */
+function previewMediaOf(value: unknown): { media?: MapoAiRunMedium[] } {
+  if (!Array.isArray(value)) return {};
+  const media = value.flatMap((entry: unknown): MapoAiRunMedium[] => {
+    if (!isRecord(entry)) return [];
+    const ref = textOf(entry.ref);
+    const kind = textOf(entry.kind);
+    const isMedium =
+      ref !== undefined &&
+      MAPO_AI_MEDIA_REF.test(ref) &&
+      kind !== undefined &&
+      isMediaKind(kind);
+    if (!isMedium) return [];
+    const texts = (["alt", "caption", "part", "name"] as const).flatMap(
+      (name) => {
+        const text = textOf(entry[name]);
+        return text ? [[name, text] as const] : [];
+      },
+    );
+    return [{ ref, kind, ...Object.fromEntries(texts) }];
+  });
+  return media.length ? { media } : {};
 }
 
 function previewPartOf(
@@ -586,6 +634,14 @@ export interface MapoAiToConfirm {
   list?: MapoAiProposedItem[];
   /** For a verified value: the words of the source that prove it. */
   quote?: string;
+  /** Where the gateway found those words: a part's name, the page of a PDF. */
+  quoteAt?: AiQuoteAt;
+  /**
+   * The value names media of the source: a media field, or rich text that
+   * keeps their places. No quote proves a medium, so it is never `unproven`,
+   * and Magic Fill ticks it by what became of its media.
+   */
+  media?: true;
   /**
    * For a value that would replace one, or a list of items or of related
    * records that would join the field's own: what the field holds now, at
@@ -610,6 +666,12 @@ export interface MapoAiToConfirm {
    * The preview says so.
    */
   held?: number;
+  /**
+   * For a text the AI wrote (Write): its facts, each with its source, and
+   * what the code's checks found. No quote proves a text written, so it is
+   * never `not-proven`: its facts say where each comes from.
+   */
+  written?: MapoAiWrittenMeta;
 }
 
 /** What became of the answers of a session, as the operator reads it. */
@@ -638,6 +700,12 @@ export interface MapoAiFillSummary {
    * their fields, listed apart until the operator applies one.
    */
   unproven: MapoAiToConfirm[];
+  /**
+   * Texts the AI wrote (Write) for empty fields, each with its facts and
+   * checks (`written`). A text that would replace one waits in
+   * `toReplace`, with the same notes.
+   */
+  written: MapoAiToConfirm[];
   /** Values a field already held as its own: nothing to write, nor to review. */
   unchanged: number;
   /** Values the operator sets by hand: related records, fields that convert their values. */
@@ -657,8 +725,9 @@ export interface MapoAiFillSummary {
  * changed value is theirs. Only a value the AI gave counts as changed: a
  * discarded one the operator then wrote over stays discarded. A value that
  * waits goes to one group of the preview: `toReplace` when the field holds
- * a value it would replace (never a list of items), else `unproven` when
- * the AI quoted nothing for it, else `toFill`. With `evidence: false`, the
+ * a value it would replace (never a list of items), else `written` for a
+ * text the AI wrote, else `unproven` when the AI quoted nothing for it,
+ * else `toFill`. With `evidence: false`, the
  * page asked for no quotes: no value is `unproven`. A list of related
  * records names in `adds` the records it would add (`recordsToAdd()` of
  * `useMapoAiFill()`), and counts in `held` those its field holds already
@@ -682,6 +751,7 @@ export function summarizeMapoAiFill(
     toFill: [],
     toReplace: [],
     unproven: [],
+    written: [],
     unchanged: 0,
     manual: 0,
     discarded: 0,
@@ -699,7 +769,7 @@ export function summarizeMapoAiFill(
     else if (action === "discard") summary.discarded += 1;
     else if (action === "empty") summary.notFound += 1;
     else if (outcome.status === "filled") {
-      const quote = outcome.verified ? foundQuoteOf(outcome) : undefined;
+      const proof = outcome.verified ? firstFoundQuote(outcome) : undefined;
       const isList = isItemList(outcome);
       // What a list's items, or records, join is shown too, as what a
       // value replaces.
@@ -712,12 +782,13 @@ export function summarizeMapoAiFill(
       const isToPick = own.some(
         (one) => effectiveMatch(one).status !== "found" && !one.ignored,
       );
+      const isWritten = field.written !== undefined;
       const waiting: MapoAiToConfirm = {
         key: field.key,
         path: field.path,
         value: proposalOf(outcome, relations) ?? outcome.value,
         reasons: [
-          ...(outcome.verified ? [] : ["not-proven" as const]),
+          ...(outcome.verified || isWritten ? [] : ["not-proven" as const]),
           ...(field.replaces ? ["replaces" as const] : []),
           ...(field.shown ? [] : ["hidden" as const]),
           ...(isRenamed ? ["renamed" as const] : []),
@@ -732,7 +803,8 @@ export function summarizeMapoAiFill(
               },
             }
           : {}),
-        ...(quote !== undefined ? { quote } : {}),
+        ...(proof ? { quote: proof.quote } : {}),
+        ...(proof?.at ? { quoteAt: proof.at } : {}),
         ...(hasCurrent ? { current: field.current } : {}),
         ...(isList
           ? { list: proposedItems(outcome, field.current, relations) }
@@ -742,11 +814,17 @@ export function summarizeMapoAiFill(
           : {}),
         ...(isRecordList(outcome) && field.adds ? { adds: field.adds } : {}),
         ...(isRecordList(outcome) && field.held ? { held: field.held } : {}),
+        ...(holdsMapoAiMedia(outcome) ? { media: true as const } : {}),
+        ...(field.written ? { written: field.written } : {}),
       };
       // Without quotes asked, a value without any is no proposal without
       // proof: it waits to fill, as any value no quote proves.
-      const isUnproven = options.evidence !== false && isUnprovenValue(outcome);
+      const isUnproven =
+        options.evidence !== false &&
+        !holdsMapoAiMedia(outcome) &&
+        isUnprovenValue(outcome);
       if (field.replaces) summary.toReplace.push(waiting);
+      else if (isWritten) summary.written.push(waiting);
       else if (isUnproven) summary.unproven.push(waiting);
       else summary.toFill.push(waiting);
     }
@@ -756,17 +834,32 @@ export function summarizeMapoAiFill(
 
 /**
  * The paths of the values the preview ticks as it lists them: those for
- * empty fields the form shows, which take no value away. A value that
- * would replace one, or that the AI quoted nothing for, waits for the
- * operator's own tick, and so does a related record found under another
- * name; a field the form hides is never ticked, nor written.
+ * empty fields the form shows, which take no value away, texts written
+ * included. A value that would replace one, or that the AI quoted nothing
+ * for, waits for the operator's own tick, and so does a related record
+ * found under another name and a text written the checks flag as one to
+ * fix first: longer than its field takes, with numbers or links no source
+ * gives, or with placeholders. A field the form hides is never ticked,
+ * nor written.
  */
 export function mapoAiPreselected(summary: MapoAiFillSummary): string[] {
-  return summary.toFill
+  return [...summary.toFill, ...summary.written]
+    .filter((item) => !item.media)
+    .filter((item) => !isToFix(item.written?.checks))
     .filter((item) => !item.reasons.includes("hidden"))
     .filter((item) => !item.reasons.includes("renamed"))
     .filter((item) => !item.list || mapoAiPreselectedItems(item).length > 0)
     .map((item) => item.path);
+}
+
+/** A text written that the checks say to fix before it goes in: too long or too short, unsourced, with placeholders. */
+function isToFix(checks: AiWriteChecks | undefined): boolean {
+  if (!checks) return false;
+  const isTooLong = checks.tooLong !== undefined;
+  const isTooShort = checks.tooShort !== undefined;
+  const isUnsourced = (checks.unsourced?.length ?? 0) > 0;
+  const hasPlaceholders = (checks.placeholders?.length ?? 0) > 0;
+  return isTooLong || isTooShort || isUnsourced || hasPlaceholders;
 }
 
 /**

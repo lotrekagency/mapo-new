@@ -1,8 +1,9 @@
 /**
  * How the AI works in the whole app, as its admins set it on the AI
  * settings page: their instructions (layer 3 of the prompt), the rules of
- * verification, the words that name a secret, and for each provider the
- * prompt cache, Anthropic's fallbacks and the models they add.
+ * verification, the words that name a secret, for each provider the
+ * prompt cache, Anthropic's fallbacks and the models they add, and the web
+ * search, which they may turn off and never on.
  *
  * The app's options stay the defaults: the admins change instructions,
  * rules, words and the cache; what widens the models or the spending (the
@@ -58,6 +59,10 @@ export interface AdminSettingsRecord {
   secretWords: string[];
   /** By provider id. */
   providers: Record<string, AdminProviderSettings>;
+  /** `false` when they turned the web search off; absent, the app's applies. */
+  search?: false;
+  /** `false` when they turned writing texts off; absent, the app's applies. */
+  write?: false;
   /** Who changed it last, and when. */
   updated?: { at: string; by: KeyActor };
 }
@@ -67,7 +72,9 @@ export type AdminSettingsBlock =
   | "instructions"
   | "verification"
   | "secretWords"
-  | "providers";
+  | "providers"
+  | "search"
+  | "write";
 
 const PROVIDER_ID = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 const MODEL_ID = z
@@ -100,10 +107,14 @@ const RECORD = z.strictObject({
     all: INSTRUCTION,
     fill: INSTRUCTION,
     extract: INSTRUCTION,
+    // A record saved before `write` existed has none: it still opens.
+    write: INSTRUCTION.default(""),
   }),
   verification: RULES,
   secretWords: z.array(z.string().max(64)).max(MAX_SECRET_WORDS),
   providers: z.record(PROVIDER_ID, PROVIDER_SETTINGS),
+  search: z.literal(false).optional(),
+  write: z.literal(false).optional(),
   updated: z.strictObject({ at: z.string().max(40), by: ACTOR }).optional(),
 });
 
@@ -113,18 +124,21 @@ const INPUT = z.strictObject({
       all: INSTRUCTION.optional(),
       fill: INSTRUCTION.optional(),
       extract: INSTRUCTION.optional(),
+      write: INSTRUCTION.optional(),
     })
     .optional(),
   verification: RULES.optional(),
   secretWords: z.array(z.unknown()).max(MAX_SECRET_WORDS).optional(),
   providers: z.record(PROVIDER_ID, PROVIDER_SETTINGS).optional(),
+  search: z.boolean().optional(),
+  write: z.boolean().optional(),
 });
 
 /** The settings before any admin changed them: the app's apply. */
 export function emptyAdminSettings(): AdminSettingsRecord {
   return {
     v: 1,
-    instructions: { all: "", fill: "", extract: "" },
+    instructions: { all: "", fill: "", extract: "", write: "" },
     verification: {},
     secretWords: [],
     providers: {},
@@ -225,6 +239,7 @@ export function withSettingsInput(
       all: input.instructions.all?.trim() ?? "",
       fill: input.instructions.fill?.trim() ?? "",
       extract: input.instructions.extract?.trim() ?? "",
+      write: input.instructions.write?.trim() ?? "",
     };
   }
   if (input.verification) {
@@ -234,6 +249,18 @@ export function withSettingsInput(
   if (input.secretWords) {
     blocks.push("secretWords");
     next.secretWords = [...input.secretWords];
+  }
+  // Off, or as the app sets it: the admins never turn on what the app
+  // leaves off, so `true` only takes their `false` away.
+  if (input.search !== undefined) {
+    blocks.push("search");
+    if (input.search) delete next.search;
+    else next.search = false;
+  }
+  if (input.write !== undefined) {
+    blocks.push("write");
+    if (input.write) delete next.write;
+    else next.write = false;
   }
   const providers = Object.keys(input.providers ?? {});
   if (input.providers) {
@@ -330,6 +357,8 @@ export function withAdminSettings(
     adminInstructions: { ...record.instructions },
     verification: { ...options.verification, ...record.verification },
     secretWords: [...new Set([...options.secretWords, ...record.secretWords])],
+    search: record.search === false ? false : options.search,
+    write: record.write === false ? false : options.write,
   };
 }
 
@@ -363,6 +392,16 @@ export function settingsAnswer(
     providers: providers.map((provider) =>
       providerAnswer(provider, options, record),
     ),
+    search: {
+      app: options.search,
+      ...(record.search === false ? { admin: false } : {}),
+      value: record.search === false ? false : options.search,
+    },
+    write: {
+      app: options.write,
+      ...(record.write === false ? { admin: false } : {}),
+      value: record.write === false ? false : options.write,
+    },
     ...(record.updated
       ? {
           updated: {

@@ -25,6 +25,7 @@ import {
 } from "../runtime/shared/magicFill";
 import type {
   MapoAiFillSummary,
+  MapoAiToConfirm,
   MapoAiWaitReason,
 } from "../runtime/shared/magicFill";
 import type { AiFieldOutcome } from "../runtime/shared/sanitize";
@@ -66,11 +67,21 @@ const STATUS = {
     maxInstructionsChars: 20,
     maxFileBytes: 1000,
     linksPerUserPerMinute: 20,
+    mediaPerSource: 50,
+    mediaPerUserPerMinute: 60,
+    mediaMemory: 268435456,
+    maxPdfPages: 500,
+    pdfSeconds: 30,
+    searchesPerCall: 5,
+    findsPerUserPerMinute: 10,
+    pagesPerFind: 8,
   },
   readers: [
     { id: "text", label: "Text", extensions: ["txt"], types: ["text/plain"] },
   ],
   links: true,
+  media: true,
+  mediaFiles: true,
 };
 
 function text(value: string, name?: string): MapoAiSourcePart {
@@ -92,6 +103,13 @@ describe("readMapoAiStatus", () => {
 
     expect(older?.links).toBeUndefined();
     expect(older?.limits?.linksPerUserPerMinute).toBe(0);
+  });
+
+  it("reads no media from a gateway whose limits do not name them", () => {
+    const { mediaPerSource: _, ...olderLimits } = STATUS.limits;
+    const older = readMapoAiStatus({ ...STATUS, limits: olderLimits });
+
+    expect(older?.limits?.mediaPerSource).toBe(0);
   });
 
   it("reads the storage an admin is told about", () => {
@@ -409,6 +427,47 @@ describe("summarizeMapoAiFill", () => {
     quotes: quoted ? [{ quote: value, where: "", found: verified }] : [],
   });
 
+  it("lists a text written for an empty field apart, with its facts and checks, and one that would replace a value among the replacements", () => {
+    const meta = {
+      facts: [
+        { fact: "On 2 October.", source: "material" as const, verified: true },
+      ],
+      checks: { unsourced: ["20 euro"] },
+    };
+    const text = (value: string) => filled(value, false, false);
+
+    const summary = summarizeMapoAiFill([
+      entry("excerpt", "confirm", text("A summary."), { written: meta }),
+      entry("title", "confirm", text("The night"), {
+        written: { facts: [], checks: {} },
+        replaces: true,
+        current: "Night",
+      }),
+    ]);
+
+    expect(summary.written).toEqual([
+      {
+        key: "excerpt",
+        path: "excerpt",
+        value: "A summary.",
+        reasons: [],
+        written: meta,
+      },
+    ]);
+    // No quote proves a text written: its facts say where it comes from.
+    expect(summary.unproven).toEqual([]);
+    expect(summary.toReplace).toEqual([
+      {
+        key: "title",
+        path: "title",
+        value: "The night",
+        reasons: ["replaces"],
+        current: "Night",
+        written: { facts: [], checks: {} },
+      },
+    ]);
+  });
+
   it("counts what went in, what waits, what to set by hand, what was discarded and what was not found", () => {
     const summary = summarizeMapoAiFill([
       entry("title", "apply", filled("About us", true), { applied: true }),
@@ -453,10 +512,40 @@ describe("summarizeMapoAiFill", () => {
         },
       ],
       unproven: [],
+      written: [],
       unchanged: 0,
       manual: 1,
       discarded: 1,
       notFound: 1,
+    });
+  });
+
+  it("carries where the gateway found the proof of a value, for the preview to say it", () => {
+    const outcome: AiFieldOutcome = {
+      status: "filled",
+      value: "Open data at ten",
+      verified: true,
+      quotes: [
+        { quote: "Not in the source", where: "", found: false },
+        {
+          quote: "Open data at ten",
+          where: "page 9",
+          found: true,
+          at: { part: "programma.pdf", page: 2 },
+        },
+      ],
+    };
+
+    const summary = summarizeMapoAiFill([
+      entry("title", "confirm", outcome, {
+        replaces: true,
+        current: "Building Admin UIs",
+      }),
+    ]);
+
+    expect(summary.toReplace[0]).toMatchObject({
+      quote: "Open data at ten",
+      quoteAt: { part: "programma.pdf", page: 2 },
     });
   });
 
@@ -564,6 +653,7 @@ describe("summarizeMapoAiFill", () => {
       toFill: [],
       toReplace: [],
       unproven: [],
+      written: [],
     });
   });
 
@@ -593,6 +683,7 @@ describe("summarizeMapoAiFill", () => {
       toFill: [],
       toReplace: [],
       unproven: [],
+      written: [],
     });
   });
 
@@ -693,6 +784,7 @@ describe("mapoAiPreselectedItems", () => {
       toFill: [list(verified)],
       toReplace: [],
       unproven: [],
+      written: [],
       unchanged: 0,
       manual: 0,
       discarded: 0,
@@ -724,6 +816,7 @@ describe("mapoAiPreselected", () => {
       ],
       toReplace: [value("title", ["replaces"])],
       unproven: [value("slug", ["not-proven"])],
+      written: [],
       unchanged: 0,
       manual: 0,
       discarded: 0,
@@ -731,6 +824,51 @@ describe("mapoAiPreselected", () => {
     };
 
     expect(mapoAiPreselected(summary)).toEqual(["summary", "excerpt"]);
+  });
+
+  it("ticks the texts written for empty fields the form shows, but one the checks say to fix first", () => {
+    const text = (path: string, extra: Partial<MapoAiToConfirm> = {}) => ({
+      key: path,
+      path,
+      value: path,
+      reasons: [] as MapoAiWaitReason[],
+      written: { facts: [], checks: {} },
+      ...extra,
+    });
+    const summary: MapoAiFillSummary = {
+      applied: 0,
+      kept: 0,
+      edited: 0,
+      toFill: [],
+      toReplace: [text("title", { reasons: ["replaces"] })],
+      unproven: [],
+      written: [
+        text("excerpt"),
+        text("notes", { reasons: ["hidden"] }),
+        text("summary", {
+          written: { facts: [], checks: { tooLong: { chars: 68, max: 60 } } },
+        }),
+        text("body", {
+          written: { facts: [], checks: { unsourced: ["40"] } },
+        }),
+        text("intro", {
+          written: { facts: [], checks: { placeholders: ["[Name]"] } },
+        }),
+        text("lead", {
+          written: { facts: [], checks: { tooShort: { chars: 12, min: 40 } } },
+        }),
+        // A passage copied is no reason to wait: the text is right.
+        text("credits", {
+          written: { facts: [], checks: { copied: [{ words: 31 }] } },
+        }),
+      ],
+      unchanged: 0,
+      manual: 0,
+      discarded: 0,
+      notFound: 0,
+    };
+
+    expect(mapoAiPreselected(summary)).toEqual(["excerpt", "credits"]);
   });
 });
 

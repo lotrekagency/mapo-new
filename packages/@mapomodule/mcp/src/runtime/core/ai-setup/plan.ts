@@ -120,10 +120,19 @@ const MAPO_EXTENSIONS = [
   "csv",
   "tsv",
   "xlsx",
+  "pdf",
 ];
-const MAPO_READER_IDS = ["text", "markdown", "json", "html", "csv", "xlsx"];
-/** The id that turns links off: no reader may take it. */
-const LINK_READER_ID = "link";
+const MAPO_READER_IDS = [
+  "text",
+  "markdown",
+  "json",
+  "html",
+  "csv",
+  "xlsx",
+  "pdf",
+];
+/** The ids that turn links and a source's media off: no reader may take them. */
+const TAKEN_READER_IDS = ["link", "media"];
 
 /** The extension `ownFormat` names, lower case and without its dot. */
 function formatOf(answers: AiSetupAnswers): string | undefined {
@@ -139,10 +148,11 @@ function isDraftable(format: string): boolean {
 /**
  * The id of the app's reader: its extension, unless the extension does not
  * start with a letter, as an id must, or is the id of one of Mapo's readers,
- * or `link`, which turns links off.
+ * or `link` or `media`, which turn links and a source's media off.
  */
 function readerIdOf(format: string): string {
-  const isTaken = MAPO_READER_IDS.includes(format) || format === LINK_READER_ID;
+  const isTaken =
+    MAPO_READER_IDS.includes(format) || TAKEN_READER_IDS.includes(format);
   const isId = /^[a-z]/.test(format) && !isTaken;
   return isId ? format : `format-${format}`;
 }
@@ -326,6 +336,26 @@ function warnings(
       `\`${quoted(flag)}\` is not a field name (letters, digits and \`_\`): no hook was drafted.`,
     );
   }
+  const wantsSearch = answers.wants?.includes("web-search") === true;
+  const searches = providers.some(
+    (one) => CLOUD.includes(one) || one === "own" || one === "mock",
+  );
+  if (wantsSearch && providers.length && !searches) {
+    found.push(
+      "Find searches with the provider's own web search: `ollama` and `openai-compatible` have none. Enable `openai` or `anthropic` for it, or an app's provider that declares `capabilities.search`.",
+    );
+  }
+  const wantsWrite = answers.wants?.includes("generate-content") === true;
+  if (wantsWrite && answers.dataMayLeave === false) {
+    found.push(
+      "Write sends the record's values and the request to the provider, and the model may add what it knows: with data that must stay home, keep personal data out with the `mapo-ai:source` hook, or leave `mapo.ai.write` off.",
+    );
+  }
+  if (wantsSearch && answers.dataMayLeave === false) {
+    found.push(
+      "Find sends the record's values to the provider, and its queries to the provider's search engine: with data that must stay home, leave `mapo.ai.search` off, or keep the personal data out with the `mapo-ai:source` hook.",
+    );
+  }
   const format = formatOf(answers);
   if (format && !EXTENSION.test(format)) {
     found.push(
@@ -401,6 +431,21 @@ function configBlock(answers: AiSetupAnswers): string {
   if (assigns) {
     lines.push(
       '      settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" }, // adjust: your backend\'s users and groups, which the admins search',
+    );
+  }
+  if (answers.wants?.includes("media")) {
+    lines.push(
+      "      // mediaFolder: 12, // the id of the media library's folder for Magic Fill's uploads; the root without it",
+    );
+  }
+  if (answers.wants?.includes("web-search")) {
+    lines.push(
+      '      search: true, // Find in Magic Fill, each search billed; "pages" offers it only where definePageMeta({ magicFill: { search: true } })',
+    );
+  }
+  if (answers.wants?.includes("generate-content")) {
+    lines.push(
+      "      write: true, // Write in Magic Fill: the texts the operator asks for, each fact with its source, waiting for the operator",
     );
   }
   if (answers.magicFill === "own-panel") {
@@ -502,7 +547,7 @@ function tokensSection(answers: AiSetupAnswers): string {
     );
   }
   lines.push(
-    `- **The limits**: \`limits.perUserPerMinute\` (${answers.perUserPerMinute ?? 20} calls), \`maxSourceChars\` (100,000) and \`maxFileBytes\` (10 MB). Each server process counts its own calls. There is no spending cap per month yet.`,
+    `- **The limits**: \`limits.perUserPerMinute\` (${answers.perUserPerMinute ?? 20} calls), \`maxSourceChars\` (100,000), \`maxFileBytes\` (10 MB), and for a PDF \`maxPdfPages\` (500) and \`pdfSeconds\` (30). Each server process counts its own calls. There is no spending cap per month yet.`,
   );
   if (providers.some((one) => CLOUD.includes(one))) {
     lines.push(
@@ -535,9 +580,24 @@ function formsSection(answers: AiSetupAnswers): string {
       "- **Pages without it**: `definePageMeta({ magicFill: false })`; `{ magicFill: { evidence: false } }` asks the AI for no quotes, so every value waits.",
     );
   }
+  if (answers.wants?.includes("web-search")) {
+    lines.push(
+      "- **Find**: first in Magic Fill's panel, the operator writes what to search for and the model searches the web for the record's pages with the provider's search (`openai`, `anthropic`); each page has a preview of its text, the operator ticks them, none at first, and they are read as links. The operator's words and the record's values the AI may see go to the provider: keep a person's data out with the `mapo-ai:source` hook. The AI's admins can turn it off; `limits.searchesPerCall` (5), `limits.findsPerUserPerMinute` (10) and `limits.pagesPerFind` (8 pages) bound it, and `search` in `mapo.ai.prices` prices a thousand searches.",
+    );
+  }
+  if (answers.wants?.includes("generate-content")) {
+    lines.push(
+      "- **Write**: the second tab of Magic Fill's panel, on with `write: true` in `mapo.ai`: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, as an editor, with the facts a reader could check and their sources; it searches the web as it writes where Find is offered and the operator ticks Also search the web. Every text waits for the operator. `ai: { write: false }` keeps a field from it, `ai: { writeHint }` says what its text is for, and an editor of the app's own that the backend calls a string needs `kind` set to `html` in its `ai`; `openai` and `anthropic` write with `writeEffort` (`medium` by default); the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
+    );
+  }
+  if (answers.wants?.includes("media")) {
+    lines.push(
+      "- **Media**: Magic Fill proposes a source's media for the `media`, `media-m2m` and `enhanced-media` fields and the images of rich text, and uploads those the operator applies with uikit's media manager: its endpoints (`mapo.uikit.media.endpoints`), and the users' permissions to add and delete on its model (`mapo.uikit.media.permissionsModel`). A medium the library holds from the same address is reused. `mapo.ai.mediaFolder` names the folder of the uploads.",
+    );
+  }
   lines.push(
     "- **Drafts**: on a `MapoDetail` with `draft`, the session comes back after a reload, with Restore.",
-    '- **The fields** take an `ai` option:\n\n  ```ts\n  { key: "excerpt", type: "textarea", label: "Excerpt", ai: { hint: "One or two sentences, in the source\'s own words." } },\n  { key: "internal_notes", type: "textarea", label: "Internal notes", ai: { exclude: true } },\n  { key: "contact", type: "fks", label: "Contact", attrs: { endpoint: "/api/users/", itemText: "email" }, ai: { list: false } },\n  ```\n\n  `hint` guides the model; `exclude` keeps the field from the AI; `list: false` never lists a relation\'s records for it, which then searches the name it reads. Fields named as secrets, read-only fields and media stay out by themselves.',
+    '- **The fields** take an `ai` option:\n\n  ```ts\n  { key: "excerpt", type: "textarea", label: "Excerpt", ai: { hint: "One or two sentences, in the source\'s own words." } },\n  { key: "internal_notes", type: "textarea", label: "Internal notes", ai: { exclude: true } },\n  { key: "contact", type: "fks", label: "Contact", attrs: { endpoint: "/api/users/", itemText: "email" }, ai: { list: false } },\n  ```\n\n  `hint` guides the model; `exclude` keeps the field from the AI; `list: false` never lists a relation\'s records for it, which then searches the name it reads. Fields named as secrets, read-only fields and files stay out by themselves.',
   );
   return lines.join("\n");
 }

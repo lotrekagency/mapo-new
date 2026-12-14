@@ -82,8 +82,14 @@ describe("readAuditRecord", () => {
 describe("writeAudit", () => {
   it("seals the record in its user's space, to expire after the retention", async () => {
     const storage = createStorage();
-    const sealed = createSealedStorage({ storage, secret: SECRET });
     const now = Date.UTC(2026, 10, 4, 10, 0, 0);
+    // The storage checks the expiry against its own clock: give it the test's,
+    // or the record expires in the past once the real date passes it.
+    const sealed = createSealedStorage({
+      storage,
+      secret: SECRET,
+      now: () => now,
+    });
 
     await writeAudit(sealed.store("audit"), RECORD, {
       at: now,

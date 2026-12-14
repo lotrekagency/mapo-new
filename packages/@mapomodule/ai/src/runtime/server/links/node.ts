@@ -326,7 +326,7 @@ function requestOnce(
         signal: request.signal,
         headers: {
           "user-agent": options.userAgent,
-          accept: ACCEPT,
+          accept: request.accept ?? ACCEPT,
           "accept-encoding": "gzip, deflate, br",
           ...(request.languages
             ? { "accept-language": request.languages }

@@ -40,7 +40,7 @@ const STOPS: Stop[] = [
   },
   {
     title: "4. Files and links",
-    what: "Attach a file in the panel: Markdown, a web page, CSV, Excel, JSON, and a calendar event, which the app reads itself. The line Internal: of open-data.md never reaches the AI: the app's read hook takes it out. Or give the link of a page under Web pages: in development the gateway may read this app's own, so http://localhost:3002/ai-files/open-data.html is read as the file is, under its title and address; the address of a private network, such as http://169.254.169.254/, is refused.",
+    what: "Attach a file in the panel: Markdown, a web page, CSV, Excel, JSON, PDF, and a calendar event, which the app reads itself. The line Internal: of open-data.md never reaches the AI: the app's read hook takes it out. A PDF is read page by page: open-data.pdf is the same article on three pages, and the mark of each value says the page of its quote (in open-data.pdf, page 2); open-data-part-scanned.pdf says how many pages had no text, open-data-scanned.pdf that it is a scan, open-data-password.pdf that a password protects it. Or give the link of a page under Web pages: in development the gateway may read this app's own, so http://localhost:3002/ai-files/open-data.html is read as the file is, under its title and address; the address of a private network, such as http://169.254.169.254/, is refused.",
     links: [
       { label: "A new article", to: "/articles/new" },
       { label: "A new event", to: "/events/new" },
@@ -85,14 +85,40 @@ const STOPS: Stop[] = [
     ],
   },
   {
-    title: "10. Import several events",
-    what: "One call finds every event of a programme: each value verified, to check or discarded. Tick the events to create: they become drafts.",
+    title: "10. The media of a source",
+    what: "Give the link http://localhost:3002/ai-files/media/observatory-night.html under Web pages, attach dome.jpg yourself, or attach open-data.pdf, whose link to the dome's photo is a medium of the source too. The AI picks the page's images for an article's cover, gallery and body, an event's poster and its speakers' photos, a page's hero and gallery blocks. None goes in by itself: the banner shows each with its thumbnail, and a photo that is a page refused. Apply selected asks once, and uploads them into the library's folder From the AI (Change picks another), or uses those the library has from the same address: try a second article. Undo all offers to delete what the session uploaded. As writer, who never deletes media, they stay; as intern, who uploads none, Download is left.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "A new event", to: "/events/new" },
+      { label: "A new page", to: "/pages/new" },
+    ],
+  },
+  {
+    title: "11. Import several events",
+    what: "One call finds every event of a programme: each value verified, to check or discarded. Tick the events to create: they become drafts. The programme in PDF says, for each quote, the page it is on.",
     links: [{ label: "Import events", to: "/events/import" }],
   },
   {
-    title: "11. Who may use the AI",
-    what: "Sign in as viewer (no group the app names) or contractor (an external account the app's hook refuses): no Magic Fill, and the status says the app keeps them out. Admin, editor and writer use it.",
+    title: "12. Who may use the AI",
+    what: "Sign in as viewer (no group the app names) or contractor (an external account the app's hook refuses): no Magic Fill, and the status says the app keeps them out. Admin, editor, writer and intern use it.",
     links: [{ label: "AI status", to: "/" }],
+  },
+  {
+    title: "13. Find on the web",
+    what: "With OpenAI or Anthropic as the model, open Fill with AI on a new article or event: Find on the web comes first. Write what to search for, such as Piano City Milano, and press Enter: the model searches those words with its provider's search and proposes up to eight pages with why and the queries it used, none ticked. Only on this site narrows it to one host. Preview shows the start of a page's text, read by the link reader at no cost. Tick the pages about this very record, Add to the links: they join the Web pages, a previewed one without a second reading, and Extract fills the record from them, each value with its quote and the page's address. Each search costs money (the usage counts them); an admin turns Find off for everyone in AI settings, How the AI works.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "A new event", to: "/events/new" },
+      { label: "AI settings", to: "/ai-settings" },
+    ],
+  },
+  {
+    title: "14. Write a record's texts",
+    what: "Open Fill with AI on an article and choose the Write tab. Say what to write, such as a two-line excerpt and a body of three paragraphs for families, and tick the fields: on a new article every empty text is ticked at first, the title too; on one that exists, the empty long texts; the cover and the gallery only when the material gives images; a field that holds a value waits for your tick. Tick The record's values and the model reads the record whole, so a text it holds is the text to rewrite; the text, files and pages of the panel go as material too, Find first. With OpenAI or Anthropic, tick Also search the web to let the model search as it writes: it costs more, so it starts off. The model writes as an editor, with a heading for each part of a body, and the subtitle and the excerpt follow their writeHint. Each text waits whole in the banner's Written by the AI, the numbers and placeholders the checks flag marked, and its facts behind one line, each with its source (the material, verified; a page of the search; what the model knows, to check); a text the checks flag (a number no source gives, a text too long or too short for its field, placeholders, passages copied) waits unticked. The pages of the search can be added to the links, for a second Write that quotes them. For the cover, the AI gives words to look for in the media library: the banner shows what the library has, upload the observatory's photos at stop 10 first, and you pick one, which goes in without an upload. An admin turns Write off for everyone in AI settings, How the AI works.",
+    links: [
+      { label: "A new article", to: "/articles/new" },
+      { label: "AI settings", to: "/ai-settings" },
+    ],
   },
 ];
 
@@ -109,6 +135,34 @@ const FILES = [
   },
   { file: "programme.csv", what: "Four events, to import" },
   { file: "programme.html", what: "Three events on a web page, to import" },
+  {
+    file: "programme.pdf",
+    what: "Four events on three pages of a PDF, to import",
+  },
+  {
+    file: "open-data.pdf",
+    what: "The article on three pages of a PDF, with a link to a photo",
+  },
+  {
+    file: "open-data-part-scanned.pdf",
+    what: "The article's first page, and two scanned pages",
+  },
+  { file: "open-data-scanned.pdf", what: "A scan: no text to read" },
+  {
+    file: "open-data-password.pdf",
+    what: "The article, protected by a password",
+  },
+  {
+    file: "media/observatory-night.html",
+    what: "A page with images, speakers' photos, a video and its programmes",
+  },
+  {
+    file: "media/dome.jpg",
+    what: "A photo with its camera's data and position",
+  },
+  { file: "media/dome-phone.heic", what: "A phone's photo, cleaned in place" },
+  { file: "media/logo.svg", what: "An SVG: refused, it can run code" },
+  { file: "media/photos.zip", what: "An archive: refused" },
 ];
 
 /** Texts to paste in the panel. */
@@ -130,6 +184,11 @@ With Rossi at the piano and Laura Bianchi, the host.
 Friday 5 December 2026, from 20:00 to 23:30, at the Central Library.
 Tickets: 5 euros. Book at https://tickets.example.org/library-night
 Questions: editor@example.com`,
+  },
+  {
+    label: "A photo by its address",
+    text: `The dome of the observatory, by night:
+http://localhost:3002/ai-files/media/dome.jpg`,
   },
   {
     label: "Event 1, in Italian",

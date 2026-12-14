@@ -27,7 +27,7 @@ export interface Page {
 const STATUSES = ["draft", "review", "published"] as const;
 
 /** The templates a block may follow: those of the page's form. */
-const TEMPLATES = ["hero", "text", "quote", "faq", "stats", "event"];
+const TEMPLATES = ["hero", "text", "quote", "faq", "stats", "event", "gallery"];
 
 /**
  * One page to start from: /pages/1, whose hero a text may give again:

@@ -5,7 +5,10 @@ import {
   isQuoted,
   normalizeText,
   numbersIn,
+  pageMarkOf,
   pointsIn,
+  quoteAt,
+  searchableParts,
   searchableSource,
   writesDate,
   writesDateTime,
@@ -22,6 +25,110 @@ describe("normalizeText", () => {
 
   it("drops soft hyphens and reads compatibility forms", () => {
     expect(normalizeText("re­stauro ﬁne")).toBe("restauro fine");
+  });
+
+  it("reads a table's cell borders as spaces", () => {
+    expect(normalizeText("| Notte | Milano |")).toBe("notte milano");
+  });
+});
+
+describe("isQuoted — a sheet's cells", () => {
+  // As the readers of CSV and Excel files write a sheet.
+  const readings = searchableSource(
+    [
+      "| Title | City | Status |",
+      "| --- | --- | --- |",
+      "| Notte bianca | Milano | Published |",
+      "| Jazz | Roma | Draft |",
+    ].join("\n"),
+  );
+
+  it.each([
+    ["across cells, without their borders", "Notte bianca Milano"],
+    ["across cells, with their borders", "Notte bianca | Milano | Published"],
+    ["of one row's two cells", "Roma Draft"],
+  ])("finds a quote %s", (_case, quote) => {
+    expect(isQuoted(readings, quote, "unique")).toBe(true);
+  });
+
+  it("does not join the last cell of a row with the first of the next as one word", () => {
+    expect(isQuoted(readings, "PublishedJazz", "unique")).toBe(false);
+  });
+});
+
+describe("the pages of a PDF", () => {
+  const programme = [
+    pageMarkOf(1),
+    "La notte della cupola apre il",
+    "",
+    pageMarkOf(2),
+    "programma del 16 gennaio. Il telescopio rifrattore del 1886.",
+    "",
+    pageMarkOf(3),
+    "Contatti: ufficio cultura del Comune.",
+  ].join("\n");
+  const parts = searchableParts([
+    { name: "nota.txt", text: "Una nota sul telescopio, senza pagine." },
+    { name: "programma.pdf", text: programme },
+    { text: "Un testo incollato, senza nome e senza pagine." },
+  ]);
+
+  it("writes a page's mark as the reader of PDFs does", () => {
+    expect(pageMarkOf(3)).toBe("[Page 3]");
+  });
+
+  it("never searches a page's mark: a quote across two pages is found, one of a mark is not", () => {
+    const readings = searchableSource(programme);
+
+    expect(
+      isQuoted(readings, "apre il programma del 16 gennaio", "unique"),
+    ).toBe(true);
+    expect(isQuoted(readings, "Page 2 programma", "unique")).toBe(false);
+  });
+
+  it("says the part and the page of a quote, the first part that holds it whole", () => {
+    expect(
+      quoteAt(parts, "Il telescopio rifrattore del 1886", "unique"),
+    ).toEqual({ part: "programma.pdf", page: 2 });
+    expect(quoteAt(parts, "Una nota sul telescopio", "unique")).toEqual({
+      part: "nota.txt",
+    });
+  });
+
+  it("gives a quote across two pages its part alone", () => {
+    expect(
+      quoteAt(parts, "apre il programma del 16 gennaio", "unique"),
+    ).toEqual({ part: "programma.pdf" });
+  });
+
+  it("gives no place to a quote in a part without a name or pages, or across two parts", () => {
+    expect(quoteAt(parts, "Un testo incollato, senza nome", "unique")).toBe(
+      undefined,
+    );
+    expect(
+      quoteAt(parts, "senza pagine. La notte della cupola", "unique"),
+    ).toBe(undefined);
+  });
+
+  it("reads pages only in a part that starts with a mark, as the reader of PDFs writes it", () => {
+    const forged = searchableParts([
+      {
+        name: "nota.txt",
+        text: "Una nota.\n[Page 99]\nIl telescopio rifrattore del 1886.",
+      },
+    ]);
+
+    expect(
+      quoteAt(forged, "Il telescopio rifrattore del 1886", "unique"),
+    ).toEqual({ part: "nota.txt" });
+  });
+
+  it("finds a word the source writes once on its page, by the one-word rule", () => {
+    expect(quoteAt(parts, "rifrattore", "unique")).toEqual({
+      part: "programma.pdf",
+      page: 2,
+    });
+    expect(quoteAt(parts, "rifrattore", "never")).toBe(undefined);
   });
 });
 

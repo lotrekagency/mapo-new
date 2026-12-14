@@ -5,8 +5,8 @@ import { providerKeyVariable } from "../src/runtime/server/run/options";
 import { EVAL_CASES } from "./cases";
 import { estimateEvaluation } from "./estimate";
 import { configureNitro } from "./nitro";
-import { gatewayPost, runEvalCase } from "./run";
-import type { EvalRun } from "./run";
+import { gatewayPost, runEvalCase, runEvalWriteCase } from "./run";
+import type { EvalRun, EvalWriteRun } from "./run";
 import {
   compareReports,
   readEvalStatuses,
@@ -14,13 +14,18 @@ import {
   scoreEvaluation,
 } from "./score";
 import type { EvalPrice } from "./score";
+import { EVAL_WRITE_CASES } from "./writeCases";
+import { renderWriteReport, scoreWriteEvaluation } from "./writeScore";
 
 /**
  * The evaluation set with a model: `pnpm --filter @mapomodule/ai eval`,
  * with the provider and the model in the environment. It first prints what
  * a run would cost, and runs only with `MAPO_AI_EVAL_RUN=yes`; then it
  * writes the report in `eval/reports/`, as JSON and as a page, compared
- * with an earlier one when `MAPO_AI_EVAL_COMPARE` names it.
+ * with an earlier one when `MAPO_AI_EVAL_COMPARE` names it, and the report
+ * of the cases of `write` beside it (`…-write`). A case of `write` that
+ * searches does so only with a provider that searches (`openai`,
+ * `anthropic`), and its searches cost more than the estimate says.
  *
  * MAPO_AI_EVAL_PROVIDER   openai, anthropic, ollama or openai-compatible
  * MAPO_AI_EVAL_MODEL      the model, as the provider names it
@@ -43,6 +48,8 @@ const env = process.env;
 const PROVIDER = env.MAPO_AI_EVAL_PROVIDER?.trim() ?? "";
 const MODEL = env.MAPO_AI_EVAL_MODEL?.trim() ?? "";
 const LOCAL = new Set(["ollama", "openai-compatible"]);
+/** Mapo's providers whose models search the web. */
+const SEARCHING = new Set(["openai", "anthropic"]);
 
 /** The price of the model, read from the environment as outside data. */
 function priceOf(text: string | undefined): EvalPrice | undefined {
@@ -87,7 +94,11 @@ describe.skipIf(!PROVIDER || !MODEL)("the evaluation set with a model", () => {
       ? { input: 0, output: 0 }
       : priceOf(env.MAPO_AI_EVAL_PRICE);
     const currency = env.MAPO_AI_EVAL_CURRENCY?.trim() || "USD";
-    const estimate = await estimateEvaluation(EVAL_CASES, price);
+    const estimate = await estimateEvaluation(
+      EVAL_CASES,
+      price,
+      EVAL_WRITE_CASES,
+    );
     const cost =
       estimate.cost === undefined
         ? "no price given (MAPO_AI_EVAL_PRICE)"
@@ -100,9 +111,14 @@ describe.skipIf(!PROVIDER || !MODEL)("the evaluation set with a model", () => {
       return;
     }
 
+    const searches = SEARCHING.has(PROVIDER);
     configureNitro({
       providers: { [PROVIDER]: providerOptions() },
       default: { provider: PROVIDER, models: { fill: MODEL, extract: MODEL } },
+      write: true,
+      search: searches,
+      // Every case is one user's call: a fast model would meet the limit.
+      limits: { perUserPerMinute: 100 },
     });
     const post = await gatewayPost();
     const runs: EvalRun[] = [];
@@ -140,6 +156,29 @@ describe.skipIf(!PROVIDER || !MODEL)("the evaluation set with a model", () => {
     const { totals } = report;
     say(
       `Right ${totals.right}, wrong ${totals.wrong}, invented ${totals.invented}, missing ${totals.missing}, discarded ${totals.discarded} of ${totals.fields} fields. Report: eval/reports/${name}.md`,
+    );
+
+    const writeRuns: EvalWriteRun[] = [];
+    for (const one of EVAL_WRITE_CASES) {
+      const run = await runEvalWriteCase(one, { post, mock: false, searches });
+      say(
+        `${one.id}: ${run.error ?? run.answer?.response.status ?? "?"} in ${(run.ms / 1000).toFixed(1)} s`,
+      );
+      writeRuns.push(run);
+    }
+    const written = scoreWriteEvaluation(writeRuns, {
+      provider: PROVIDER,
+      model: MODEL,
+      date,
+      ...(price ? { price, currency } : {}),
+    });
+    writeFileSync(
+      `${reports}${name}-write.json`,
+      `${JSON.stringify(written, null, 2)}\n`,
+    );
+    writeFileSync(`${reports}${name}-write.md`, renderWriteReport(written));
+    say(
+      `Write: ${written.totals.right} of ${written.totals.texts} texts with nothing found, ${written.totals.ticked} ticked. Report: eval/reports/${name}-write.md`,
     );
   }, 3_600_000);
 });

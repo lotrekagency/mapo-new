@@ -34,6 +34,7 @@ import type {
   AiField,
   AiValueKind,
 } from "./entity";
+import type { MapoAiMediaKind } from "./media";
 
 // ─── The contract ────────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ import type {
  * since the gateway compiles it, but every provider receives one
  * (`request.contract`), an app's own included.
  */
-export const AI_CONTRACT_FORMAT_VERSION = 2;
+export const AI_CONTRACT_FORMAT_VERSION = 5;
 
 /**
  * How a relation field is answered: `choice`, one id among a short list of
@@ -77,6 +78,30 @@ export interface AiContractField extends Omit<AiField, "items"> {
   items?: AiContractItems;
   /** For a field of a templated item: the key of the template it belongs to. */
   template?: string;
+  /**
+   * For rich text, when the source gives media: the references whose marks
+   * (`![alt](M3)`) the text may keep where the source shows the medium.
+   */
+  marks?: string[];
+}
+
+/**
+ * A medium of the source, as the AI knows it: its reference, its kind and
+ * what the source says of it, never its address. A media field picks one
+ * by its reference; rich text keeps one where the source shows it.
+ */
+export interface AiContractMedium {
+  /** Its reference: `M` and a number, as its mark writes it (`M3`). */
+  ref: string;
+  kind: MapoAiMediaKind;
+  /** Its alternative text, as the source writes it. */
+  alt?: string;
+  /** Its caption, as the source writes it. */
+  caption?: string;
+  /** The part of the source it was found in. */
+  part?: string;
+  /** The name of its file, from its address. */
+  name?: string;
 }
 
 /**
@@ -147,6 +172,8 @@ interface AiContractBase {
 export interface AiFillContract extends AiContractBase {
   task: "fill";
   entity: AiContractEntity;
+  /** The media of the source the answer may name, when it gives some. */
+  media?: AiContractMedium[];
 }
 
 /** Extract every record a source describes, of one or more entities: Import AI. */
@@ -155,8 +182,36 @@ export interface AiExtractContract extends AiContractBase {
   entities: AiContractEntity[];
 }
 
+/**
+ * Write the texts of one record: the Write tab. The answer gives each text asked
+ * with the facts it states, each with its source, and for a media field a
+ * medium of the source or the words to search the app's library for.
+ */
+export interface AiWriteContract extends AiContractBase {
+  task: "write";
+  /** The texts asked, and the media fields the source's media can fill. */
+  entity: AiContractEntity;
+  /**
+   * The media fields asked: each may get the words to search the app's
+   * media library for, when no medium of the source fits.
+   */
+  library: AiContractField[];
+  /** The media of the source the answer may name, when it gives some. */
+  media?: AiContractMedium[];
+}
+
 /** What the AI is asked to return. */
-export type AiContract = AiFillContract | AiExtractContract;
+export type AiContract = AiFillContract | AiExtractContract | AiWriteContract;
+
+/** Where a fact of a written text comes from. */
+export type AiFactSource = "material" | "search" | "knowledge";
+
+/** The sources a fact may name, as the schema lists them. */
+export const AI_FACT_SOURCES: readonly AiFactSource[] = [
+  "material",
+  "search",
+  "knowledge",
+];
 
 /** One entity to compile. */
 export interface AiContractSource {
@@ -184,6 +239,12 @@ export interface AiContractSource {
    * gets them: its records stay away from the AI.
    */
   relationChoices?: Readonly<Record<string, readonly AiChoice[]>>;
+  /**
+   * The media of the source: a media field picks one of those it takes, by
+   * kind; rich text may keep their marks. Build the entity with their kinds
+   * (`mediaKinds`), or its media fields are left alone.
+   */
+  media?: readonly AiContractMedium[];
   /** Ask for quotes from the source. Default `true`. */
   evidence?: boolean;
 }
@@ -295,6 +356,7 @@ const KIND_RULES: Readonly<Record<AiValueKind, string>> = {
   choice:
     "One of the listed values; empty when the source's value is none of them.",
   relation: "",
+  media: "",
   coordinates:
     'The point as "latitude, longitude" in decimal degrees with a dot, such as "45.4642, 9.1900", only when the source writes both numbers: never work them out from an address or a place name.',
   list: "One item for each one the source gives, in its order.",
@@ -302,6 +364,16 @@ const KIND_RULES: Readonly<Record<AiValueKind, string>> = {
 
 /** Kinds whose text is written in the record's language. */
 const PROSE_KINDS = new Set<AiValueKind>(["string", "text", "html"]);
+
+/**
+ * Whether `write` may write a field: a text of one value or a media field,
+ * which the app does not keep from writing (`write: false`).
+ */
+export function isWritableField(field: AiField): boolean {
+  const isText = PROSE_KINDS.has(field.kind) && !field.multiple;
+  const isMedia = field.kind === "media";
+  return (isText || isMedia) && field.unwritable !== true;
+}
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -338,8 +410,9 @@ function stepRule(step: number, kind: AiValueKind): string | undefined {
 function constraintRules(field: AiContractField): string[] {
   const all: AiConstraints = field.constraints;
   // A relation's limits, but for the number of records, are the key's: the
-  // AI writes an id from a list, or a name to search for.
-  const isRelation = field.kind === "relation";
+  // AI writes an id from a list, or a name to search for. A medium's are
+  // the library's: the AI writes a reference.
+  const isRelation = field.kind === "relation" || field.kind === "media";
   const limits: AiConstraints = isRelation
     ? { minItems: all.minItems, maxItems: all.maxItems }
     : all;
@@ -420,7 +493,27 @@ function linkRule(field: AiContractField): string {
   return `${subject}: "record" finds an existing record, "item" points to an item of this answer that describes it. Give both when both apply: Mapo links the existing record when it finds one, otherwise the item.`;
 }
 
+/** `"an image or a video"`: the kinds of media a field takes. */
+function mediaKinds(kinds: readonly MapoAiMediaKind[]): string {
+  const names = kinds.map((kind) => `${kind === "image" ? "an" : "a"} ${kind}`);
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
+/** What a media field, or rich text that may keep the media's marks, holds. */
+function mediaRule(field: AiContractField): string | undefined {
+  if (field.kind === "html" && field.marks?.length)
+    return `${KIND_RULES.html} Keep a medium of the source where the source shows it, as its mark: ![alt](M3), with the reference of one of the media of the source; write no other image.`;
+  if (field.kind !== "media") return undefined;
+  const kinds = mediaKinds(field.media?.kinds ?? []);
+  return field.multiple
+    ? `The references of the media of the source that belong here, such as M3, each ${kinds}, in the order the source shows them; leave out a medium of another kind.`
+    : `The reference of the medium of the source that belongs here, such as M3: ${kinds}; empty when none does.`;
+}
+
 function kindRule(field: AiContractField): string {
+  const media = mediaRule(field);
+  if (media) return media;
   if (field.linksTo) return linkRule(field);
   if (field.relationMode === "choice")
     return field.multiple
@@ -444,10 +537,83 @@ function emptyRule(field: AiContractField): string {
   return 'Empty ("") when the source does not give it.';
 }
 
-function describe(
+/** What `write` asks of rich text: Markdown in paragraphs, with headings for a long one. */
+const WRITE_HTML_RULE =
+  'Rich text in restricted Markdown: paragraphs separated by a blank line, "## " and "### " headings for the sections of a long text, lists ("- " or "1. ") with each item on its own line, **bold** on a few key words at most, *italic*, and [links](https://example.com) only to addresses the material gives. No other markup and no HTML.';
+
+/** Characters past which a plain text is long enough for paragraphs. */
+const SHORT_TEXT_CHARS = 600;
+
+/**
+ * A field as `write` describes it to the model: what the text is for, a
+ * length to aim at, its format and its language, and that it is asked for.
+ * None of an extraction's rules: a writer is never told to leave a field
+ * empty when a source does not give it. The field's `writeHint` takes the
+ * place of its `hint`.
+ */
+function describeForWriting(
   field: AiContractField,
   language: string | undefined,
 ): string {
+  const guidance = field.writeHint ?? field.hint;
+  const parts: string[] = [field.label, field.description, guidance].flatMap(
+    (text) => sentence(text) ?? [],
+  );
+  const { maxLength, minLength, patterns = [] } = field.constraints;
+  const isHtml = field.kind === "html";
+  if (field.kind === "string")
+    parts.push(
+      "One line of plain text, no line break, as short as its job allows: a title names the subject in a few words; a subtitle or a description is one sentence.",
+    );
+  if (field.kind === "text") {
+    const isShort = maxLength !== undefined && maxLength <= SHORT_TEXT_CHARS;
+    parts.push(
+      isShort
+        ? "Plain text: one to three complete sentences that sum up the subject for a reader who has not read the rest."
+        : "Plain text, in paragraphs separated by a blank line.",
+    );
+  }
+  if (isHtml) {
+    parts.push(WRITE_HTML_RULE);
+    if (field.marks?.length)
+      parts.push(
+        "Keep a medium of the source where it belongs, as its mark: ![alt](M3), with the reference of one of the media of the source; write no other image.",
+      );
+    parts.push(
+      "Unless the request says a length, a complete text of several paragraphs, about 250 to 500 words: never a single line.",
+    );
+  }
+  const counted = (n: number) =>
+    isHtml
+      ? `${plural(n, "character")} once turned into HTML, tags included`
+      : plural(n, "character");
+  if (maxLength !== undefined)
+    parts.push(`At most ${counted(maxLength)}: stay well below it.`);
+  if (minLength !== undefined && minLength > 0)
+    parts.push(`At least ${counted(minLength)}.`);
+  if (!isHtml)
+    for (const pattern of patterns)
+      parts.push(`Matches the regular expression ${codeSpan(pattern)}.`);
+  const isTranslated = field.translatable && !!language;
+  parts.push(
+    isTranslated
+      ? `Write it in the language with code "${language}".`
+      : "Write it in the language of the operator's request.",
+  );
+  parts.push(
+    'The operator asked for it: write it. Answer "" only when the material and what you know give nothing true to say.',
+  );
+  return parts.join(" ");
+}
+
+function describe(
+  field: AiContractField,
+  language: string | undefined,
+  writing = false,
+): string {
+  // `write` describes its texts for a writer; a media field as `fill` does.
+  if (writing && PROSE_KINDS.has(field.kind))
+    return describeForWriting(field, language);
   const parts: string[] = [];
   // A templated item holds every template's fields: say whose this one is.
   if (field.template)
@@ -516,8 +682,9 @@ function valueSchema(
   field: AiContractField,
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): JSONSchema {
-  const description = describe(field, language);
+  const description = describe(field, language, writing);
   if (field.items)
     return {
       type: "array",
@@ -534,22 +701,31 @@ function valuesProperties(
   fields: readonly AiContractField[],
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): Record<string, JSONSchema> {
   return Object.fromEntries(
-    fields.map((field) => [field.wire, valueSchema(field, language, budget)]),
+    fields.map((field) => [
+      field.wire,
+      valueSchema(field, language, budget, writing),
+    ]),
   );
 }
 
+/**
+ * The `values` of an answer: one property per field, in the fields' order.
+ * `writing`: the fields of `write`, described for a writer.
+ */
 function valuesSchema(
   fields: readonly AiContractField[],
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): JSONSchema {
   return {
     type: "object",
     additionalProperties: false,
     required: fields.map((field) => field.wire),
-    properties: valuesProperties(fields, language, budget),
+    properties: valuesProperties(fields, language, budget, writing),
   };
 }
 
@@ -560,7 +736,10 @@ function valuesSchema(
 export function quotableFields(
   fields: readonly AiContractField[],
 ): AiContractField[] {
-  return fields.filter((field) => field.kind !== "list");
+  // No quote proves a medium: the operator always picks it.
+  return fields.filter(
+    (field) => field.kind !== "list" && field.kind !== "media",
+  );
 }
 
 /** `"hero" (Hero banner: A large image…), "gallery"`: the templates an item may follow. */
@@ -825,16 +1004,21 @@ function contractField(
   if (field.kind === "list")
     return contractList(field, source, taken, targets, at, wireKey);
   const { items: _items, ...value } = field;
+  if (value.kind === "media")
+    return contractMedia(value, source, taken, wireKey);
   if (value.kind !== "relation") {
     const choices = value.choices ? answerableChoices(value.choices) : [];
     // A choice of "none" alone: `buildAiEntity()` skips it already.
     const hasNoChoice = value.kind === "choice" && !choices.length;
     if (hasNoChoice) return undefined;
+    const marks =
+      value.kind === "html" ? (source.media ?? []).map((one) => one.ref) : [];
     const draft: AiContractField = {
       ...value,
       wire: wireName(wireKey, taken),
       ...(value.choices ? { choices } : {}),
       choicesInSchema: value.kind === "boolean" || choices.length > 0,
+      ...(marks.length ? { marks } : {}),
     };
     // A list too long for one `enum` goes to the description.
     const fits = enumSize(draft) <= MAX_PROPERTY_ENUM;
@@ -863,6 +1047,33 @@ function contractField(
   if (isShortList) return asChoice;
   const { choices: _choices, ...rest } = asChoice;
   return { ...rest, choicesInSchema: false, relationMode: "search" };
+}
+
+/**
+ * A media field as the contract asks for it: the references of the source's
+ * media of the kinds it takes, as its choices; `undefined` when the source
+ * gives none of them.
+ */
+function contractMedia(
+  value: Omit<AiField, "items">,
+  source: AiContractSource,
+  taken: Set<string>,
+  wireKey: string,
+): AiContractField | undefined {
+  const kinds = value.media?.kinds ?? [];
+  const choices = (source.media ?? [])
+    .filter((medium) => kinds.includes(medium.kind))
+    .map((medium) => ({ value: medium.ref, label: medium.ref }));
+  if (!choices.length) return undefined;
+  const draft: AiContractField = {
+    ...value,
+    wire: wireName(wireKey, taken),
+    choices,
+    choicesInSchema: true,
+  };
+  // A list too long for one `enum` goes to the description.
+  const fits = enumSize(draft) <= MAX_PROPERTY_ENUM;
+  return fits ? draft : { ...draft, choicesInSchema: false };
 }
 
 /**
@@ -1252,11 +1463,13 @@ export function compileFillContract(
   const schema = fitSchema([entity], (budget) =>
     fillSchema(entity, options.language, budget),
   );
+  const media = source.media ?? [];
   return {
     version: AI_CONTRACT_FORMAT_VERSION,
     task: "fill",
     ...(options.language ? { language: options.language } : {}),
     entity,
+    ...(media.length ? { media: media.map((medium) => ({ ...medium })) } : {}),
     schema,
   };
 }
@@ -1318,6 +1531,161 @@ export function compileExtractContract(
     task: "extract",
     ...(options.language ? { language: options.language } : {}),
     entities,
+    schema,
+  };
+}
+
+// ─── Writing ─────────────────────────────────────────────────────────────────
+
+/** Facts a written text may list, the schema says: the sanitizer keeps as many. */
+export const AI_MAX_FACTS_PER_TEXT = 20;
+
+/**
+ * The facts the texts state that a reader could check, each once with the
+ * texts that state it and its source.
+ */
+function factsSchema(texts: readonly AiContractField[]): JSONSchema {
+  return {
+    type: "array",
+    description: `The facts your texts state that a reader could check: numbers, dates, times, prices, addresses, contacts and quotations, at most ${AI_MAX_FACTS_PER_TEXT} for each text. Each once, with the fields whose texts state it and its source.`,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fields", "fact", "source", "quote", "url"],
+      properties: {
+        fields: {
+          type: "array",
+          description: "The fields whose texts state the fact.",
+          items: { type: "string", enum: texts.map((field) => field.wire) },
+        },
+        fact: {
+          type: "string",
+          description: "The fact, in a few words, as the text states it.",
+        },
+        source: {
+          type: "string",
+          enum: [...AI_FACT_SOURCES],
+          description:
+            "material: the request, the record or the source below; search: a page your web search returned; knowledge: what you know.",
+        },
+        quote: {
+          type: "string",
+          description:
+            "For material: the exact words of the material that state the fact, copied without changes. Otherwise empty.",
+        },
+        url: {
+          type: "string",
+          description:
+            "For search: the address of the page. For knowledge: the address of a reliable source only when you are sure of it, else empty; never make one up. Otherwise empty.",
+        },
+      },
+    },
+  };
+}
+
+/** The words to search the app's media library for, for a media field. */
+function librarySchema(fields: readonly AiContractField[]): JSONSchema {
+  return {
+    type: "array",
+    description:
+      "For a media field no medium of the source fits: words to search the app's media library for. None for a field that gets a medium of the source.",
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["field", "words"],
+      properties: {
+        field: { type: "string", enum: fields.map((field) => field.wire) },
+        words: {
+          type: "string",
+          description:
+            "Two or three words that name what the image shows, in the language of the record.",
+        },
+      },
+    },
+  };
+}
+
+function writeSchema(
+  entity: AiContractEntity,
+  library: readonly AiContractField[],
+  language: string | undefined,
+  budget: EnumBudget,
+): JSONSchema {
+  const texts = entity.fields.filter((field) => field.kind !== "media");
+  const properties: Record<string, JSONSchema> = {
+    values: valuesSchema(entity.fields, language, budget, true),
+    ...(texts.length ? { facts: factsSchema(texts) } : {}),
+    ...(library.length ? { library: librarySchema(library) } : {}),
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: Object.keys(properties),
+    properties,
+  };
+}
+
+/**
+ * Compiles the contract that writes the texts of one record (Write): only
+ * the fields `keys` names that `write` may write ({@link isWritableField}),
+ * without quotes. A text comes with the facts it states, each with its
+ * source; a media field picks a medium of the source, or names the words
+ * to search the app's library for (`library`). Build the entity with every
+ * kind of media (`mediaKinds`), or its media fields are left out.
+ *
+ * @param source The record's entity, with the media of the source.
+ * @param keys The fields to write, by key, as the operator ticked them.
+ * @param options `language` for translatable values.
+ * @throws When no field named can be written, or the schema is too large.
+ *
+ * @example
+ * const contract = compileWriteContract({ entity }, ["excerpt", "body"]);
+ */
+export function compileWriteContract(
+  source: AiContractSource,
+  keys: readonly string[],
+  options: CompileContractOptions = {},
+): AiWriteContract {
+  const asked = new Set(keys);
+  const writable = source.entity.fields.filter(
+    (field) => asked.has(field.key) && isWritableField(field),
+  );
+  const named = new Set(writable.map((field) => field.key));
+  const whole = contractEntity({ ...source, evidence: false }, [], 2);
+  const entity: AiContractEntity = {
+    ...whole,
+    evidence: false,
+    fields: whole.fields.filter((field) => named.has(field.key)),
+  };
+  // A media field the source's media cannot fill is still asked, for the
+  // library: it gets a name of its own beside the others.
+  const taken = new Set(entity.fields.map((field) => field.wire));
+  const library = writable
+    .filter((field) => field.kind === "media")
+    .map((field): AiContractField => {
+      const kept = entity.fields.find((one) => one.key === field.key);
+      if (kept) return kept;
+      const { items: _items, ...value } = field;
+      return {
+        ...value,
+        wire: wireName(field.key, taken),
+        choices: [],
+        choicesInSchema: false,
+      };
+    });
+  if (!entity.fields.length && !library.length)
+    throw new Error("The AI may write none of the fields asked.");
+  const schema = fitSchema([entity], (budget) =>
+    writeSchema(entity, library, options.language, budget),
+  );
+  const media = source.media ?? [];
+  return {
+    version: AI_CONTRACT_FORMAT_VERSION,
+    task: "write",
+    ...(options.language ? { language: options.language } : {}),
+    entity,
+    library,
+    ...(media.length ? { media: media.map((medium) => ({ ...medium })) } : {}),
     schema,
   };
 }

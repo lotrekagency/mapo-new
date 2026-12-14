@@ -1791,6 +1791,27 @@ describe("useMapoAiFill — the form's own rules", () => {
     expect(form.annotations.value.tags?.label).toBe("mapo.ai.fill.applied");
   });
 
+  it("tells whether the form takes a value of a key alone: never a part of a field whose accessor converts it", () => {
+    const form = {
+      ...target(),
+      fields: computed((): AnyFieldDescriptor[] => [
+        { key: "title", type: "text", label: "Title" },
+        {
+          key: "seo",
+          type: "seo",
+          label: "SEO",
+          accessor: { set: ({ val }) => val },
+        },
+      ]),
+      sidebarFields: computed((): AnyFieldDescriptor[] => []),
+    };
+    const ai = useMapoAiFill(form);
+
+    expect(ai.formField("title")?.takes).toBe(true);
+    // Write leaves such a part out: the field's accessor converts it whole.
+    expect(ai.formField("seo.title")?.takes).toBe(false);
+  });
+
   it("marks the parts of an object at the field, where the form shows a mark", async () => {
     serve(
       answered({
@@ -1974,7 +1995,7 @@ describe("useMapoAiFill — the session in a draft", () => {
     expect(text).not.toContain("A line no field quotes");
     expect(text).not.toContain("Only the title");
     expect(kept).toMatchObject({
-      format: 2,
+      format: 4,
       rounds: 1,
       answers: [
         { round: 1, provider: { id: "mock", model: "mock" }, prompt: 1 },
@@ -2113,7 +2134,7 @@ describe("useMapoAiFill — the session in a draft", () => {
     const ai = useMapoAiFill(form);
     await ai.fill("x");
 
-    expect(ai.resume({ format: 3, rounds: 1, fields: [] })).toBe(false);
+    expect(ai.resume({ format: 5, rounds: 1, fields: [] })).toBe(false);
 
     expect(ai.fields.value).toEqual([]);
     expect(form.annotations.value).toEqual({});
@@ -2162,7 +2183,7 @@ describe("useMapoAiFill — the session in a draft", () => {
 });
 
 describe("useMapoAiFill — the proof in the mark", () => {
-  it("shows each quote of a value with where the AI places it, two at most and each once", async () => {
+  it("shows each quote of a value with where Mapo found it, never where the AI says, two at most and each once", async () => {
     serve(
       answered({
         title: {
@@ -2170,9 +2191,14 @@ describe("useMapoAiFill — the proof in the mark", () => {
           value: "About us",
           verified: true,
           quotes: [
-            { quote: "About us", where: "page 2", found: true },
-            { quote: "About us", where: "page 2", found: true },
-            { quote: "Title: About us", where: "", found: true },
+            {
+              quote: "About us",
+              where: "page 9",
+              found: true,
+              at: { part: "programma.pdf", page: 2 },
+            },
+            { quote: "About us", where: "page 9", found: true },
+            { quote: "Title: About us", where: "page 1", found: true },
             { quote: "A third", where: "", found: true },
           ],
         },
@@ -2183,7 +2209,43 @@ describe("useMapoAiFill — the proof in the mark", () => {
     await useMapoAiFill(form).fill("x");
 
     expect(form.annotations.value.title?.description).toBe(
-      'mapo.ai.fill.provenIn {"quote":"About us","where":"page 2"} mapo.ai.fill.proven {"quote":"Title: About us"}',
+      'mapo.ai.fill.provenIn {"quote":"About us","where":"mapo.ai.fill.quotePlace.partPage {\\"part\\":\\"programma.pdf\\",\\"page\\":2}"} mapo.ai.fill.proven {"quote":"Title: About us"}',
+    );
+  });
+
+  it("names a quote's part alone, or its page alone, as Mapo found it", async () => {
+    serve(
+      answered({
+        title: {
+          status: "filled",
+          value: "About us",
+          verified: true,
+          quotes: [
+            {
+              quote: "About us",
+              where: "",
+              found: true,
+              at: { part: "note.txt" },
+            },
+          ],
+        },
+        excerpt: {
+          status: "filled",
+          value: "Ours",
+          verified: true,
+          quotes: [{ quote: "Ours", where: "", found: true, at: { page: 4 } }],
+        },
+      }),
+    );
+    const form = target();
+
+    await useMapoAiFill(form).fill("x");
+
+    expect(form.annotations.value.title?.description).toBe(
+      'mapo.ai.fill.provenIn {"quote":"About us","where":"note.txt"}',
+    );
+    expect(form.annotations.value.excerpt?.description).toBe(
+      'mapo.ai.fill.provenIn {"quote":"Ours","where":"mapo.ai.fill.quotePlace.page {\\"page\\":4}"}',
     );
   });
 
@@ -3056,5 +3118,99 @@ describe("useMapoAiFill — the marks to check", () => {
     ai.dismiss("translations.it.subtitle");
     expect(ai.toCheck.value).toEqual([]);
     expect(ai.nextToCheck()).toBeUndefined();
+  });
+});
+
+describe("useMapoAiFill — texts written (write)", () => {
+  const WRITTEN = {
+    task: "write",
+    status: "answered",
+    result: {
+      readable: true,
+      fields: {
+        excerpt: {
+          status: "written",
+          value: "An evening at the museum.",
+          facts: [
+            { fact: "On 2 October.", source: "material", verified: true },
+            { fact: "Opened in 1998.", source: "knowledge", verified: false },
+          ],
+          checks: { tooLong: { chars: 68, max: 60 } },
+        },
+      },
+      warnings: [],
+    },
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 10, outputTokens: 5 },
+  };
+
+  it("asks run to write, with the record, and marks each text as written, waiting for the operator, with its facts and checks", async () => {
+    const post = serve(WRITTEN);
+    const form = target({ title: "Night" });
+    const ai = useMapoAiFill(form);
+
+    await ai.fill([], {
+      instructions: "A summary.",
+      write: { fields: ["excerpt"], record: true },
+    });
+
+    expect(post.mock.calls[0]?.[1]?.body).toMatchObject({
+      task: "write",
+      instructions: "A summary.",
+      write: { fields: ["excerpt"], record: { title: "Night" } },
+    });
+    expect(form.model.value).toEqual({ title: "Night" });
+    const mark = form.annotations.value.excerpt;
+    expect(mark?.label).toBe("mapo.ai.fill.confirm");
+    expect(mark?.description).toContain(
+      'mapo.ai.fill.written.lead {"n":2,"verified":1}',
+    );
+    expect(mark?.description).toContain(
+      'mapo.ai.fill.written.tooLong {"chars":68,"max":60}',
+    );
+    expect(ai.toCheck.value).toEqual(["excerpt"]);
+  });
+
+  it("keeps what write says of a text in the draft, and brings it back", async () => {
+    serve(WRITTEN);
+    const ai = useMapoAiFill(target());
+    await ai.fill([], {
+      instructions: "A summary.",
+      write: { fields: ["excerpt"] },
+    });
+    const kept = JSON.parse(JSON.stringify(ai.snapshot()));
+
+    const again = useMapoAiFill(target());
+    expect(again.resume(kept)).toBe(true);
+
+    expect(again.fields.value[0]?.written).toEqual({
+      facts: [
+        { fact: "On 2 October.", source: "material", verified: true },
+        { fact: "Opened in 1998.", source: "knowledge", verified: false },
+      ],
+      checks: { tooLong: { chars: 68, max: 60 } },
+    });
+  });
+
+  it("knows what the form has for a key: its path, whether it holds a value and whether it shows it", () => {
+    serve(WRITTEN);
+    const ai = useMapoAiFill(
+      target({ translations: { it: { subtitle: "Ciao" } } }),
+    );
+
+    expect(ai.formField("subtitle")).toEqual({
+      path: "translations.it.subtitle",
+      holds: true,
+      shown: true,
+      takes: true,
+    });
+    expect(ai.formField("excerpt")).toEqual({
+      path: "excerpt",
+      holds: false,
+      shown: true,
+      takes: true,
+    });
+    expect(ai.formField("missing")).toBeUndefined();
   });
 });

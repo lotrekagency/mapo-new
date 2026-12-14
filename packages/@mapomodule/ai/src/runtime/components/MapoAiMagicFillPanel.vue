@@ -1,11 +1,16 @@
 <script setup lang="ts">
 /**
- * Magic Fill's panel, sliding in from the right: the source (a pasted
- * text, files read through the gateway's `read`, the pages of links read
- * through `read/link`), the operator's
- * instructions, "What I send to the AI", the provider and the model, and
- * Extract. Closing it neither stops nor loses a call: the banner above the
- * form follows it. The button or the banner renders it, and only the first
+ * Magic Fill's panel, sliding in from the right. Its tabs, where the app
+ * offers Write: Extract, which fills the record from the source, and
+ * Write, which writes the texts of the fields the operator ticks from
+ * their request, with the record's values when asked. Then the material
+ * both share: Find first, where the operator's words and the record lead
+ * the model to pages on the web, previewed, ticked and made links; the
+ * source (a pasted text, files read through the gateway's `read`, the
+ * pages of links read through `read/link`); Extract's instructions, "What
+ * I send to the AI", the provider and the model, and the tab's button.
+ * Closing it neither stops nor loses a call: the banner above the form
+ * follows it. The button or the banner renders it, and only the first
  * panel mounted on a detail shows: one slideover, whoever renders it.
  */
 import { computed, onBeforeUnmount, shallowRef } from "vue";
@@ -17,11 +22,18 @@ import type {
   MapoAiMagicFillDetail,
   MapoAiMagicFillFile,
   MapoAiMagicFillLink,
-  MapoAiMagicFillProblem,
+  MapoAiMagicFillWriteField,
+  MapoAiMagicFillWriteProblem,
 } from "../composables/useMapoAiMagicFill";
 import { sourceChars } from "../shared/magicFill";
 import { isMapoAiLink } from "../shared/read";
+import { mapoAiPageName } from "../shared/search";
+import type { MapoAiSearchPage } from "../shared/gateway";
+import { MAPO_AI_MEDIA_EXTENSIONS } from "../shared/media";
 import type { MapoAiProviderChoice } from "../shared/magicFill";
+
+/** A link, or a page of Find read for its preview: what its line says. */
+type LinkRead = Omit<MapoAiMagicFillLink, "id">;
 
 const props = defineProps<{
   /** The detail it fills: the context of `MapoDetail`, from `useMapoDetail()`. */
@@ -44,6 +56,25 @@ const {
   phase,
 } = magic;
 const { error } = magic.fill;
+const {
+  offered: searchOffered,
+  query: searchQuery,
+  site: searchSite,
+  state: searchState,
+  answer: searchAnswer,
+  error: searchError,
+  ticked,
+  previews: pagePreviews,
+} = magic.search;
+const {
+  offered: writeOffered,
+  request: writeRequest,
+  fields: writeFields,
+  record: writeRecord,
+  problems: writeProblems,
+  searches: writeSearches,
+  search: writeSearch,
+} = magic.write;
 const presence = joinMagicFill(magic, "panel");
 onBeforeUnmount(presence.leave);
 const { isFirst } = presence;
@@ -57,16 +88,141 @@ const takesFiles = computed(
   () => (limits.value?.maxFileBytes ?? 1) > 0 && readers.value.length > 0,
 );
 const takesLinks = computed(() => status.value?.links === true);
+
+// ─── Extract or Write ───────────────────────────────────────────────────
+
+const isWriting = computed(
+  () => writeOffered.value && magic.mode.value === "write",
+);
+const modeItems = computed(() => [
+  {
+    label: t("mapo.ai.magicFill.extract"),
+    value: "extract",
+    icon: "i-lucide-scan-text",
+  },
+  {
+    label: t("mapo.ai.magicFill.write.tab"),
+    value: "write",
+    icon: "i-lucide-pen-line",
+  },
+]);
+const modeTab = computed({
+  get: () => magic.mode.value,
+  set: (value: string | number) => {
+    magic.mode.value = value === "write" ? "write" : "extract";
+  },
+});
+const requestText = computed(() =>
+  t("mapo.ai.magicFill.chars", {
+    n: writeRequest.value.trim().length,
+    max: limits.value?.maxInstructionsChars ?? 0,
+  }),
+);
+
+/** What a field's line says under its label: what it holds, and its limit. */
+function writeFieldNote(field: MapoAiMagicFillWriteField): string {
+  if (field.kind === "media") {
+    return field.holds
+      ? t("mapo.ai.magicFill.write.mediaHolds")
+      : t("mapo.ai.magicFill.write.mediaEmpty");
+  }
+  const held = field.current
+    ? t("mapo.ai.magicFill.write.holds", { value: field.current })
+    : t("mapo.ai.magicFill.write.holdsValue");
+  const state = field.holds ? held : t("mapo.ai.magicFill.write.empty");
+  const limit =
+    field.maxLength !== undefined
+      ? t("mapo.ai.magicFill.write.upTo", { max: field.maxLength })
+      : "";
+  return [state, limit].filter(Boolean).join(" · ");
+}
+
+// ─── Find ────────────────────────────────────────────────────────────────
+
+const foundPages = computed<readonly MapoAiSearchPage[]>(() =>
+  searchAnswer.value?.status === "found" ? searchAnswer.value.pages : [],
+);
+/** What the line under Find says: what goes out, where the search is, or why it stopped. */
+const searchLine = computed(() => {
+  if (searchState.value === "searching") {
+    return t("mapo.ai.magicFill.search.searching");
+  }
+  if (searchState.value === "failed") return searchError.value ?? "";
+  if (searchAnswer.value?.status === "refused") {
+    return t("mapo.ai.magicFill.search.refused", {
+      text: searchAnswer.value.refusal,
+    });
+  }
+  return t("mapo.ai.magicFill.search.hint");
+});
+const searchQueries = computed(() =>
+  (searchAnswer.value?.queries ?? []).map((query) => `"${query}"`).join(", "),
+);
+/** A found page's name: its title, else its host and path. */
+function pageName(page: MapoAiSearchPage): string {
+  return page.title ?? mapoAiPageName(page.url);
+}
+
+/** A page with no preview yet, or one whose reading gave no text and may be tried again. */
+function canPreview(url: string): boolean {
+  const seen = pagePreviews.value.get(url);
+  return !seen || (seen.state !== "reading" && seen.state !== "read");
+}
+
+/** A ticked page still being read for its preview: Add waits for it, so it is read once. */
+const isTickedReading = computed(() =>
+  ticked.value.some((url) => pagePreviews.value.get(url)?.state === "reading"),
+);
+
+/** Enter searches, unless it ends the composition of an input method. */
+function findOnEnter(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  event.preventDefault();
+  void magic.search.find();
+}
+
+/** The start of a page's text, with "…" when there is more. */
+function previewExcerpt(url: string): string {
+  const seen = pagePreviews.value.get(url);
+  const excerpt = seen?.excerpt ?? "";
+  const isCut = (seen?.chars ?? 0) > excerpt.length;
+  return isCut ? `${excerpt}…` : excerpt;
+}
+
+/** What a page's preview says under its text: its characters, or why it was not read. */
+function previewText(url: string): string {
+  const seen = pagePreviews.value.get(url);
+  return seen ? linkText(seen) : "";
+}
+
+/** A found page's host, and its date when the search gave one. */
+function pageFacts(page: MapoAiSearchPage): string {
+  return [hostOf(page.url), page.date].filter(Boolean).join(" · ");
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
 const takesInstructions = computed(
   () => (limits.value?.maxInstructionsChars ?? 1) > 0,
 );
+// The operator's media files are taken too, where the gateway checks them.
 const accept = computed(() =>
-  readers.value
-    .flatMap((reader) => [
+  [
+    ...readers.value.flatMap((reader) => [
       ...reader.extensions.map((extension) => `.${extension}`),
       ...reader.types,
-    ])
-    .join(","),
+    ]),
+    ...(status.value?.mediaFiles === true
+      ? Object.values(MAPO_AI_MEDIA_EXTENSIONS)
+          .flat()
+          .map((extension) => `.${extension}`)
+      : []),
+  ].join(","),
 );
 const filesHint = computed(() =>
   t("mapo.ai.magicFill.filesHint", {
@@ -108,34 +264,72 @@ const choiceKey = computed({
 });
 
 const isRunning = computed(() => phase.value !== "idle");
-const canExtract = computed(
-  () => problems.value.length === 0 && !isRunning.value,
+const canRun = computed(() => {
+  const found = isWriting.value ? writeProblems.value : problems.value;
+  return found.length === 0 && !isRunning.value;
+});
+// "Empty", or no request, is what every new panel starts as: the button
+// says it, not a list.
+const shownProblems = computed<MapoAiMagicFillWriteProblem[]>(() =>
+  isWriting.value
+    ? writeProblems.value.filter((problem) => problem.kind !== "no-request")
+    : problems.value.filter((problem) => problem.kind !== "empty"),
 );
-// "Empty" is what every new panel starts as: Extract says it, not a list.
-const shownProblems = computed(() =>
-  problems.value.filter((problem) => problem.kind !== "empty"),
-);
+/** What the button says while it cannot run for what every panel starts as. */
+const runTitle = computed(() => {
+  const found = isWriting.value ? writeProblems.value : problems.value;
+  const first = isWriting.value ? "no-request" : "empty";
+  return found.some((problem) => problem.kind === first)
+    ? t(`mapo.ai.magicFill.problems.${first}`)
+    : undefined;
+});
+
+function run(): void {
+  if (isWriting.value) void magic.write.write();
+  else void magic.extract();
+}
 const instructionsOpen = shallowRef(false);
 const previewOpen = shallowRef(false);
 
-function problemText(problem: MapoAiMagicFillProblem): string {
+function problemText(problem: MapoAiMagicFillWriteProblem): string {
   const values =
     "max" in problem
       ? { max: problem.max, chars: "chars" in problem ? problem.chars : 0 }
       : {};
-  return t(`mapo.ai.magicFill.problems.${problem.kind}`, values);
+  // Write's request goes as the instructions, and has their limit.
+  const isRequest = isWriting.value && problem.kind === "instructions-too-long";
+  const kind = isRequest ? "request-too-long" : problem.kind;
+  return t(`mapo.ai.magicFill.problems.${kind}`, values);
 }
 
 function fileText(file: MapoAiMagicFillFile): string {
-  return t(`mapo.ai.magicFill.fileStates.${file.state}`, {
+  if (file.detail) return t(`mapo.ai.magicFill.readDetails.${file.detail}`);
+  const text = t(`mapo.ai.magicFill.fileStates.${file.state}`, {
     n: file.chars ?? 0,
+    kind: file.kind ? t(`mapo.ai.magicFill.media.kinds.${file.kind}`) : "",
+    reason: file.reason
+      ? t(`mapo.ai.magicFill.media.refusals.${file.reason}`)
+      : "",
   });
+  return withUnreadPages(text, file.pagesUnread);
+}
+
+/** A PDF read in part: how many of its pages had no text. */
+function withUnreadPages(text: string, pages: number | undefined): string {
+  if (!pages) return text;
+  return `${text} · ${t("mapo.ai.magicFill.readDetails.unread", { n: pages })}`;
 }
 
 function fileIcon(file: MapoAiMagicFillFile): string {
   if (file.state === "reading") return "i-lucide-loader-circle";
   if (file.state === "read") return "i-lucide-file-text";
+  if (file.state === "media") return "i-lucide-image";
   return "i-lucide-file-x";
+}
+
+/** A file whose state is no failure: read, or a medium that passed the checks. */
+function isFileFine(file: MapoAiMagicFillFile): boolean {
+  return file.state === "read" || file.state === "media";
 }
 
 /** The link being written, before Read sends it. */
@@ -156,7 +350,7 @@ function readLink(): void {
 }
 
 /** A link as the list shows it: its host and path, without the query. */
-function linkName(item: MapoAiMagicFillLink): string {
+function linkName(item: LinkRead): string {
   try {
     const url = new URL(item.address ?? item.url);
     return `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
@@ -165,18 +359,20 @@ function linkName(item: MapoAiMagicFillLink): string {
   }
 }
 
-function linkText(item: MapoAiMagicFillLink): string {
+function linkText(item: LinkRead): string {
+  if (item.detail) return t(`mapo.ai.magicFill.readDetails.${item.detail}`);
   const reason = item.reason
     ? t(`mapo.ai.magicFill.linkReasons.${item.reason}`)
     : "";
-  return t(`mapo.ai.magicFill.linkStates.${item.state}`, {
+  const text = t(`mapo.ai.magicFill.linkStates.${item.state}`, {
     n: item.chars ?? 0,
     status: item.httpStatus ?? 0,
     reason,
   });
+  return withUnreadPages(text, item.pagesUnread);
 }
 
-function linkIcon(item: MapoAiMagicFillLink): string {
+function linkIcon(item: LinkRead): string {
   if (item.state === "reading") return "i-lucide-loader-circle";
   if (item.state === "read") return "i-lucide-globe";
   return "i-lucide-link-2-off";
@@ -204,11 +400,226 @@ function close(): void {
     v-if="isFirst"
     v-model:open="open"
     :title="t('mapo.ai.magicFill.title')"
-    :description="t('mapo.ai.magicFill.intro')"
+    :description="
+      isWriting
+        ? t('mapo.ai.magicFill.write.intro')
+        : t('mapo.ai.magicFill.intro')
+    "
     :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
       <div class="space-y-5 text-sm">
+        <UTabs
+          v-if="writeOffered"
+          v-model="modeTab"
+          :items="modeItems"
+          :content="false"
+          class="w-full"
+        />
+        <!-- Write: the request, the fields to write, then the material,
+             the record's values first. -->
+        <template v-if="isWriting">
+          <UFormField
+            :label="t('mapo.ai.magicFill.write.request')"
+            :help="requestText"
+          >
+            <UTextarea
+              v-model="writeRequest"
+              class="w-full"
+              :rows="3"
+              autoresize
+              :maxrows="10"
+              :placeholder="t('mapo.ai.magicFill.write.requestPlaceholder')"
+            />
+          </UFormField>
+          <fieldset class="space-y-1.5">
+            <legend class="font-medium">
+              {{ t("mapo.ai.magicFill.write.fields") }}
+            </legend>
+            <template v-if="!writeFields.length">
+              <p class="text-xs text-muted">
+                {{ t("mapo.ai.magicFill.write.noFields") }}
+              </p>
+            </template>
+            <UCheckbox
+              v-for="field in writeFields"
+              :key="field.key"
+              :model-value="magic.write.isTicked(field.key)"
+              :label="field.label"
+              :description="writeFieldNote(field)"
+              :ui="{ description: 'text-xs text-muted' }"
+              @update:model-value="magic.write.tick(field.key, $event === true)"
+            />
+          </fieldset>
+          <section class="space-y-2 border-t border-default pt-5">
+            <p class="font-medium">
+              {{ t("mapo.ai.magicFill.write.material") }}
+            </p>
+            <UCheckbox
+              v-model="writeRecord"
+              :label="t('mapo.ai.magicFill.write.record')"
+              :description="t('mapo.ai.magicFill.write.recordHint')"
+              :ui="{ description: 'text-xs text-muted' }"
+            />
+            <UCheckbox
+              v-if="writeSearches"
+              v-model="writeSearch"
+              :label="t('mapo.ai.magicFill.write.search')"
+              :description="t('mapo.ai.magicFill.write.searchHint')"
+              :ui="{ description: 'text-xs text-muted' }"
+            />
+          </section>
+        </template>
+        <!-- Find, first: the operator's words; the model searches with its
+             provider's search, and the pages come back as text, each ticked
+             by the operator, none at first, each with a preview of its text
+             read by the link reader. -->
+        <section
+          v-if="takesLinks && searchOffered"
+          class="space-y-2 border-b border-default pb-5"
+        >
+          <p class="font-medium">{{ t("mapo.ai.magicFill.search.title") }}</p>
+          <div class="flex gap-2">
+            <UInput
+              v-model="searchQuery"
+              icon="i-lucide-search"
+              autocomplete="off"
+              :placeholder="t('mapo.ai.magicFill.search.queryPlaceholder')"
+              :aria-label="t('mapo.ai.magicFill.search.queryLabel')"
+              class="min-w-0 flex-1"
+              :disabled="searchState === 'searching'"
+              @keydown.enter="findOnEnter"
+            />
+            <UButton
+              v-if="searchState === 'searching'"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-x"
+              :label="t('mapo.ai.magicFill.search.cancel')"
+              @click="magic.search.cancel()"
+            />
+            <UButton
+              v-else
+              icon="i-lucide-search"
+              :label="t('mapo.ai.magicFill.search.find')"
+              @click="magic.search.find()"
+            />
+          </div>
+          <UInput
+            v-model="searchSite"
+            size="sm"
+            icon="i-lucide-globe"
+            autocomplete="off"
+            :placeholder="t('mapo.ai.magicFill.search.sitePlaceholder')"
+            :aria-label="t('mapo.ai.magicFill.search.siteLabel')"
+            class="w-full"
+            :disabled="searchState === 'searching'"
+            @keydown.enter="findOnEnter"
+          />
+          <p
+            class="text-xs"
+            :class="
+              searchState === 'failed' || searchState === 'refused'
+                ? 'text-error'
+                : 'text-muted'
+            "
+            aria-live="polite"
+          >
+            {{ searchLine }}
+          </p>
+          <template v-if="searchState === 'found'">
+            <p v-if="searchQueries" class="text-xs text-muted">
+              {{
+                t("mapo.ai.magicFill.search.searched", {
+                  queries: searchQueries,
+                })
+              }}
+            </p>
+            <p v-if="!foundPages.length" class="text-sm text-muted">
+              {{ t("mapo.ai.magicFill.search.none") }}
+            </p>
+            <ul v-else class="space-y-3">
+              <li
+                v-for="page in foundPages"
+                :key="page.url"
+                class="flex items-start gap-2"
+              >
+                <UCheckbox
+                  :model-value="ticked.includes(page.url)"
+                  :aria-label="
+                    t('mapo.ai.magicFill.search.tick', {
+                      name: pageName(page),
+                    })
+                  "
+                  class="pt-0.5"
+                  @update:model-value="
+                    magic.search.tick(page.url, $event === true)
+                  "
+                />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <a
+                    :href="page.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-medium break-words underline-offset-2 hover:underline"
+                    >{{ pageName(page) }}</a
+                  >
+                  <p class="truncate text-xs text-muted">
+                    {{ pageFacts(page) }}
+                  </p>
+                  <p v-if="page.why" class="text-xs">{{ page.why }}</p>
+                  <UButton
+                    v-if="canPreview(page.url)"
+                    size="xs"
+                    color="neutral"
+                    variant="link"
+                    class="px-0"
+                    icon="i-lucide-eye"
+                    :label="t('mapo.ai.magicFill.search.preview')"
+                    :aria-label="
+                      t('mapo.ai.magicFill.search.previewOf', {
+                        name: pageName(page),
+                      })
+                    "
+                    @click="magic.search.preview(page.url)"
+                  />
+                  <!-- Always there, so a reader announces what the preview says. -->
+                  <div aria-live="polite">
+                    <template v-if="pagePreviews.get(page.url)">
+                      <p
+                        v-if="pagePreviews.get(page.url)?.excerpt"
+                        class="rounded-md bg-elevated/50 p-2 text-xs break-words"
+                      >
+                        {{ previewExcerpt(page.url) }}
+                      </p>
+                      <p
+                        class="mt-1 text-xs"
+                        :class="
+                          pagePreviews.get(page.url)?.state === 'read' ||
+                          pagePreviews.get(page.url)?.state === 'reading'
+                            ? 'text-muted'
+                            : 'text-error'
+                        "
+                      >
+                        {{ previewText(page.url) }}
+                      </p>
+                    </template>
+                  </div>
+                </div>
+              </li>
+            </ul>
+            <UButton
+              v-if="foundPages.length"
+              icon="i-lucide-link"
+              :label="
+                t('mapo.ai.magicFill.search.add', { count: ticked.length })
+              "
+              :disabled="!ticked.length || isTickedReading"
+              @click="magic.search.addTicked()"
+            />
+          </template>
+        </section>
+
         <section class="space-y-1">
           <label for="mapo-ai-magic-fill-text" class="font-medium">
             {{ t("mapo.ai.magicFill.text") }}
@@ -256,7 +667,7 @@ function close(): void {
               <span class="min-w-0 flex-1 truncate">{{ file.name }}</span>
               <span
                 class="shrink-0 text-xs"
-                :class="file.state === 'read' ? 'text-muted' : 'text-error'"
+                :class="isFileFine(file) ? 'text-muted' : 'text-error'"
               >
                 {{ fileText(file) }}
               </span>
@@ -352,7 +763,10 @@ function close(): void {
           </ul>
         </section>
 
-        <UCollapsible v-if="takesInstructions" v-model:open="instructionsOpen">
+        <UCollapsible
+          v-if="takesInstructions && !isWriting"
+          v-model:open="instructionsOpen"
+        >
           <UButton
             color="neutral"
             variant="ghost"
@@ -448,15 +862,15 @@ function close(): void {
         />
         <UButton
           icon="i-lucide-sparkles"
-          :label="t('mapo.ai.magicFill.extract')"
-          :loading="isRunning"
-          :disabled="!canExtract"
-          :title="
-            problems.some((problem) => problem.kind === 'empty')
-              ? t('mapo.ai.magicFill.problems.empty')
-              : undefined
+          :label="
+            isWriting
+              ? t('mapo.ai.magicFill.write.run')
+              : t('mapo.ai.magicFill.extract')
           "
-          @click="magic.extract()"
+          :loading="isRunning"
+          :disabled="!canRun"
+          :title="runTitle"
+          @click="run"
         />
       </div>
     </template>

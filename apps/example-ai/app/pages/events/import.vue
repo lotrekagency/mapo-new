@@ -2,7 +2,8 @@
 // Import with AI: every event a source describes, found with one call of
 // the gateway's `run` and its task `extract` (docs/modules/ai.md, "Ask the
 // AI"). The source is a programme pasted in the box, or a file read with
-// useMapoAiRead() (a CSV or a web page of public/ai-files/). The page sends
+// useMapoAiRead() (a CSV, a web page or a PDF of public/ai-files/: each
+// quote then says where the gateway found it, a PDF's page too). The page sends
 // what an event is (its fields, as mapoAiFieldsSchema() writes them, with
 // the descriptors' `ai`: the summary's hint), the venues for the AI to pick
 // from (`relationChoices`) and the language of the summaries; the gateway
@@ -14,6 +15,7 @@
 // `model: "event"` asks the user's add_event, as Save would.
 import type {
   AiFieldOutcome,
+  AiQuote,
   MapoAiRunRequest,
   MapoAiRunResponse,
   MapoAiSourcePart,
@@ -28,10 +30,11 @@ definePageMeta({
   middleware: ["auth"],
 });
 
-/** The programmes of public/ai-files/: a table and a web page. */
+/** The programmes of public/ai-files/: a table, a web page and a PDF. */
 const SAMPLES = [
   { file: "programme.csv", label: "Programme (CSV)" },
   { file: "programme.html", label: "Library week (web page)" },
+  { file: "programme.pdf", label: "Autumn in the city (PDF)" },
 ];
 
 /** The columns of the table, in the order of a programme. */
@@ -256,9 +259,14 @@ function cellOf(outcome: AiFieldOutcome | undefined, key: string) {
   };
 }
 
-function quotesOf(quotes: { quote: string; found: boolean }[]): string {
+/** Each quote, with where the gateway found it (a PDF's page too), or that it is not in the source. */
+function quotesOf(quotes: AiQuote[]): string {
   return quotes
-    .map((one) => `“${one.quote}”${one.found ? "" : " (not in the source)"}`)
+    .map((one) => {
+      if (!one.found) return `“${one.quote}” (not in the source)`;
+      const place = aiQuotePlace(one);
+      return `“${one.quote}”${place ? ` (${place})` : ""}`;
+    })
     .join("\n");
 }
 

@@ -15,6 +15,8 @@ export type {
   MapoAiDefaults,
   MapoAiExtractRequest,
   MapoAiFillRequest,
+  MapoAiWriteOptions,
+  MapoAiWriteRequest,
   MapoAiKeyAssignment,
   MapoAiKeyAssignmentInput,
   MapoAiKeyLevel,
@@ -39,14 +41,20 @@ export type {
   MapoAiProviderStatus,
   MapoAiReaderStatus,
   MapoAiReadLinkRequest,
+  MapoAiReadDetail,
   MapoAiReadLinkResponse,
   MapoAiReadResponse,
   MapoAiRefusalReason,
   MapoAiRunEntity,
+  MapoAiRunMedium,
   MapoAiRunPreviewResponse,
   MapoAiRunRequest,
   MapoAiRunResponse,
   MapoAiSavedToken,
+  MapoAiSearchMode,
+  MapoAiSearchPage,
+  MapoAiSearchRequest,
+  MapoAiSearchResponse,
   MapoAiSecretState,
   MapoAiSettingsAnswer,
   MapoAiSettingsInput,
@@ -79,13 +87,45 @@ export type {
   MapoAiProviderCapabilities,
   MapoAiProviderFailure,
   MapoAiProviderRequest,
+  MapoAiProviderSearch,
+  MapoAiProviderSearchFound,
+  MapoAiSearchResult,
 } from "./runtime/server/providers/types";
 export type { MapoAiMockFixture } from "./runtime/server/providers/mock";
 export type {
   MapoAiReadContext,
   MapoAiReader,
+  MapoAiReaderLimits,
   MapoAiReadFile,
+  MapoAiReadResult,
 } from "./runtime/server/readers/types";
+export type {
+  MapoAiMediaAnswer,
+  MapoAiMediaCandidate,
+  MapoAiMediaCleaned,
+  MapoAiMediaFound,
+  MapoAiMediaKind,
+  MapoAiMediaOutcome,
+  MapoAiMediaRefusal,
+} from "./runtime/shared/media";
+export type {
+  MapoAiLibraryMedium,
+  MapoAiMediaSession,
+  MapoAiSourceMedium,
+  MapoAiUploadedMedium,
+} from "./runtime/shared/mediaFill";
+export type {
+  MapoAiMagicFillLibraryPick,
+  MapoAiMagicFillLibraryState,
+  MapoAiMagicFillMedia,
+  MapoAiMagicFillMedium,
+  MapoAiMagicFillMediumStatus,
+  MapoAiMediaCleanup,
+  MapoAiMediaFolder,
+  MapoAiMediaLibrary,
+} from "./runtime/composables/magicFillMedia";
+export type { MapoAiMediaContext } from "./runtime/server/media/types";
+export type { MapoAiMedia } from "./runtime/composables/useMapoAiMedia";
 export type {
   MapoAiFetchedPage,
   MapoAiFetcher,
@@ -96,6 +136,7 @@ export type { MapoAiPrompt } from "./runtime/server/prompts/compose";
 export type {
   MapoAiPromptContext,
   MapoAiPromptEntity,
+  MapoAiSourceContext,
 } from "./runtime/server/run/run";
 export type {
   MapoAiModelPrice,
@@ -109,7 +150,10 @@ export type {
   MapoAiFillEntry,
   MapoAiFillResponse,
   MapoAiFillReview,
+  MapoAiWrittenMeta,
+  MapoAiWrittenResponse,
 } from "./runtime/shared/fill";
+export type { MapoAiWriteCall, MapoAiWriteInput } from "./runtime/shared/write";
 export type {
   MapoAiReadDependencies,
   MapoAiReadOptions,
@@ -120,6 +164,11 @@ export type {
   MapoAiRelationMatch,
 } from "./runtime/shared/relations";
 export type { MapoAiRead } from "./runtime/composables/useMapoAiRead";
+export type { MapoAiSearch } from "./runtime/composables/useMapoAiSearch";
+export type {
+  MapoAiSearchDependencies,
+  MapoAiSearchInput,
+} from "./runtime/shared/search";
 export type {
   MapoAiFillSummary,
   MapoAiProposedItem,
@@ -136,9 +185,16 @@ export type {
   MapoAiMagicFillFileState,
   MapoAiMagicFillOptions,
   MapoAiMagicFillPart,
+  MapoAiMagicFillPagePreview,
+  MapoAiMagicFillSearch,
+  MapoAiMagicFillSearchState,
   MapoAiMagicFillPhase,
   MapoAiMagicFillPreview,
   MapoAiMagicFillProblem,
+  MapoAiMagicFillMode,
+  MapoAiMagicFillWrite,
+  MapoAiMagicFillWriteField,
+  MapoAiMagicFillWriteProblem,
 } from "./runtime/composables/useMapoAiMagicFill";
 export type {
   MapoAiFill,
@@ -146,6 +202,10 @@ export type {
   MapoAiFillCall,
   MapoAiFillError,
   MapoAiFillField,
+  MapoAiFillFormField,
+  MapoAiFillMedia,
+  MapoAiFillMediaOptions,
+  MapoAiFillMediumResolved,
   MapoAiFillOptions,
   MapoAiFillReplaced,
   MapoAiFillTarget,
@@ -161,9 +221,15 @@ export type {
   AiFillResult,
   AiItemOutcome,
   AiQuote,
+  AiQuoteAt,
   AiValue,
   AiVerificationRules,
+  AiWriteChecks,
+  AiWriteOutcome,
+  AiWriteResult,
+  AiWrittenFact,
 } from "./runtime/shared/sanitize";
+export type { AiFactSource, AiWriteContract } from "./runtime/shared/contract";
 
 /**
  * How the AI treats a field of a form: `ai` on its descriptor, once
@@ -185,6 +251,21 @@ export type {
 export interface MapoAiFieldOptions {
   /** Guidance for the model about this field, beside its label: what to take, and how to write it. */
   hint?: string;
+  /**
+   * Guidance for Write (the `write` task) only, in place of `hint`: what
+   * this text is for and how to write it, such as "The SEO description:
+   * one sentence of 120 to 155 characters that names the subject". Extract
+   * keeps reading `hint`, which can then say how to take the value from a
+   * source.
+   */
+  writeHint?: string;
+  /**
+   * The kind of text the field holds when its type does not say it: `html`
+   * for a rich text editor of the app's own, so the AI writes paragraphs,
+   * lists and links instead of one line; `text` for a long text; `string`
+   * for a line. It changes a text's kind only.
+   */
+  kind?: "string" | "text" | "html";
   /** `true`: the AI never fills the field, which is left out of what it is sent. */
   exclude?: boolean;
   /**
@@ -195,6 +276,12 @@ export interface MapoAiFieldOptions {
    * reach the provider, as people listed by their email.
    */
   list?: false;
+  /**
+   * `false`: Write (the `write` task) never writes this field, which
+   * Extract may still fill from a source. For a text whose words must stay
+   * a person's, as a legal notice.
+   */
+  write?: false;
 }
 
 declare module "@mapomodule/form/types" {
@@ -269,7 +356,12 @@ export interface MapoAiOptions {
    * @default {}
    * @example { all: "Prices are in euros." }
    */
-  instructions?: { all?: string; fill?: string; extract?: string };
+  instructions?: {
+    all?: string;
+    fill?: string;
+    extract?: string;
+    write?: string;
+  };
   /**
    * Words that name a secret besides Mapo's (`password`, `token`, `api key`,
    * `credentials`…): a field whose key, or a key around it, holds one as
@@ -292,12 +384,15 @@ export interface MapoAiOptions {
   /**
    * The readers `read` reads files with, by id, each `true` or `false`:
    * Mapo's (`text`, `markdown`, `json`, `html`, `csv`, `xlsx`) and those the
-   * app registers with `registerMapoAiReader()`; and `link`, the pages of
-   * links `read/link` fetches. Every reader is on unless turned off here,
-   * or in the environment (`NUXT_MAPO_AI_READERS_XLSX=false`,
-   * `NUXT_MAPO_AI_READERS_LINK=false`). A file of a format that is off is
-   * `unsupported`; with `link` off, `read/link` answers `off`.
-   * @default {} (every reader on, links included)
+   * app registers with `registerMapoAiReader()`; `link`, the pages of links
+   * `read/link` fetches; and `media`, the media a source refers to (its
+   * images, videos, sounds and documents), which links turn off too. Every
+   * reader is on unless turned off here, or in the environment
+   * (`NUXT_MAPO_AI_READERS_XLSX=false`, `NUXT_MAPO_AI_READERS_LINK=false`,
+   * `NUXT_MAPO_AI_READERS_MEDIA=false`). A file of a format that is off is
+   * `unsupported`; with `link` off, `read/link` answers `off`; with `media`
+   * off, a source gives no media.
+   * @default {} (every reader on, links and media included)
    * @example { xlsx: false, link: false }
    */
   readers?: Record<string, boolean>;
@@ -314,8 +409,9 @@ export interface MapoAiOptions {
    * of `allow` that cannot be read is left out, and a `deny` that cannot
    * be read keeps out every host. `userAgent` is what the requests name as
    * their client, `timeout` the seconds a page may take, its redirects
-   * included (up to 120).
-   * @default { allow: [], deny: [], userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)", timeout: 20 }
+   * included (up to 120), `mediaTimeout` those a source's medium may take
+   * (up to 600). A source's medium is fetched by the same rules.
+   * @default { allow: [], deny: [], userAgent: "Mozilla/5.0 (compatible; MapoAI/1.0)", timeout: 20, mediaTimeout: 120 }
    * @example { allow: ["wiki.intranet.example"], deny: ["api.example.org"] }
    */
   web?: {
@@ -323,6 +419,7 @@ export interface MapoAiOptions {
     deny?: string[];
     userAgent?: string;
     timeout?: number;
+    mediaTimeout?: number;
   };
   /**
    * The limits of `run`, `read` and `read/link`: the calls one user may
@@ -330,9 +427,17 @@ export interface MapoAiOptions {
    * process), the characters of a source (`read` reads no file or page
    * into more), those of the operator's own instructions (`0` lets
    * operators send none), the bytes of a file `read` takes and of a page
-   * `read/link` fetches (`0` takes none), and the pages one user may read
-   * from their links in a minute (`0` reads none).
-   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20 }
+   * `read/link` fetches (`0` takes none), the pages one user may read from
+   * their links in a minute (`0` reads none), the media one source gives
+   * at most (`0` gives none), the media one user may have the gateway fetch
+   * or check in a minute (`0` none), the bytes the media a server
+   * process fetches or checks may hold together, each counted three times
+   * its weight, the pages of a PDF `read` reads (`0` reads none), the
+   * seconds the reading of one PDF may take, the web searches one call of
+   * `search` may make, the calls of `search` one user may make in a
+   * minute, and the pages one call of `search` proposes, up to 20 (any of
+   * the three `0` turns the search off).
+   * @default { perUserPerMinute: 20, maxSourceChars: 100000, maxInstructionsChars: 2000, maxFileBytes: 10485760, linksPerUserPerMinute: 20, mediaPerSource: 50, mediaPerUserPerMinute: 60, mediaMemory: 268435456, maxPdfPages: 500, pdfSeconds: 30, searchesPerCall: 5, findsPerUserPerMinute: 10, pagesPerFind: 8 }
    */
   limits?: Partial<MapoAiLimits>;
   /**
@@ -342,13 +447,22 @@ export interface MapoAiOptions {
    */
   audit?: { retentionDays?: number };
   /**
+   * The folder of the media library where Magic Fill uploads the media of a
+   * source at first, by its id: the operator picks another for a session.
+   * Without it, the root. `NUXT_MAPO_AI_MEDIA_FOLDER` changes it at runtime.
+   * @default null
+   * @example 12
+   */
+  mediaFolder?: number | null;
+  /**
    * The app's prices of its models, for the costs of the usage on the AI
    * settings page: by provider id, then model id, the price of a million
    * tokens of the prompt (`input`), of the answer with its reasoning
    * (`output`), and of the prompt's tokens read from or written to the
-   * provider's cache (`cacheRead`, `cacheWrite`, as `input` unless set).
-   * Mapo keeps no price list: a model the app does not price shows its
-   * tokens only.
+   * provider's cache (`cacheRead`, `cacheWrite`, as `input` unless set),
+   * and the price of a thousand web searches (`search`), without which the
+   * searches are counted but not in the cost. Mapo keeps no price list: a
+   * model the app does not price shows its tokens only.
    * @default { currency: "USD", providers: {} }
    * @example { currency: "USD", providers: { openai: { "gpt-6.1-sol": { input: 2, output: 10, cacheRead: 0.1 } } } }
    */
@@ -356,6 +470,35 @@ export interface MapoAiOptions {
     currency?: string;
     providers: Record<string, Record<string, MapoAiModelPrice>>;
   };
+  /**
+   * The web search of Magic Fill (`search`): the model of a provider that
+   * searches (`openai`, `anthropic`, the mock, an app's that declares it)
+   * finds a record's pages with the provider's own web search, sending the
+   * provider the values of the fields the AI may see; the operator picks
+   * pages, which are read as links. Every search is billed by the
+   * provider. `false` leaves it off; `true` turns it on in every Magic
+   * Fill; `"pages"` only on the pages that ask for it with
+   * `definePageMeta({ magicFill: { search: true } })`, which is where Magic
+   * Fill offers Find, not a gate: the gateway answers a search from any
+   * page. The AI's admins may turn it off for everyone. It is off with
+   * links off too. `NUXT_MAPO_AI_SEARCH` changes it at runtime.
+   * @default false
+   * @example "pages"
+   */
+  search?: boolean | "pages";
+  /**
+   * Writing a record's texts (`run` with `task: "write"`, Write in Magic
+   * Fill): the model writes the texts the operator asks for, from the
+   * operator's request, the record's values and the source, each fact it
+   * states with its source; nothing goes into the form by itself. Off by
+   * default; `true` turns it on. The AI's admins may turn it off for
+   * everyone, never on. It is off when the app takes no instructions
+   * (`limits.maxInstructionsChars: 0`). `NUXT_MAPO_AI_WRITE` changes it at
+   * runtime.
+   * @default false
+   * @example true
+   */
+  write?: boolean;
   /**
    * The AI settings page, which the module adds when the app has no page on
    * its path: each user picks their provider and model, sees the key in
@@ -383,7 +526,9 @@ export interface MapoAiOptions {
    * `false` leaves it out of the app. A page turns it off with
    * `definePageMeta({ magicFill: false })`, or shows only some extensions
    * with the `extensions` prop of `MapoDetail`; it asks for no quotes with
-   * `definePageMeta({ magicFill: { evidence: false } })`.
+   * `definePageMeta({ magicFill: { evidence: false } })`, and turns Find,
+   * the web search, on or off with `definePageMeta({ magicFill: { search } })`
+   * (see `search`).
    * @default true
    */
   magicFill?: boolean;

@@ -36,7 +36,7 @@ function field(extra: Record<string, unknown> = {}): Record<string, unknown> {
 
 function session(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    format: 2,
+    format: 4,
     rounds: 1,
     answers: [
       { round: 1, provider: { id: "mock", model: "mock" }, prompt: 1, at: 1 },
@@ -51,13 +51,15 @@ describe("readMapoAiFillSession", () => {
     expect(readMapoAiFillSession(session())).toEqual(session());
   });
 
-  it("reads a session of the first format, which kept no related records", () => {
+  it("reads a session of the first three formats, which kept no related records, no media and no text written", () => {
     expect(readMapoAiFillSession(session({ format: 1 }))).toEqual(session());
+    expect(readMapoAiFillSession(session({ format: 2 }))).toEqual(session());
+    expect(readMapoAiFillSession(session({ format: 3 }))).toEqual(session());
   });
 
   it.each([
     ["no object", "a session"],
-    ["another format", session({ format: 3 })],
+    ["another format", session({ format: 5 })],
     ["no count of answers", session({ rounds: -1 })],
     ["a count that is no whole number", session({ rounds: 1.5 })],
   ])("reads nothing from %s", (_name, value) => {

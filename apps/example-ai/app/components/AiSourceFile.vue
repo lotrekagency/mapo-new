@@ -2,13 +2,18 @@
 // A file as the AI's source, for the app's own AI pages: useMapoAiRead() of
 // @mapomodule/ai sends it to POST /_mapo/ai/read, which reads it with the
 // reader of its format and answers its text, without calling any AI. Mapo
-// reads text, Markdown, JSON, HTML, CSV and Excel; this app adds calendar
-// events, and takes the lines "Internal: …" out of every file
+// reads text, Markdown, JSON, HTML, CSV, Excel and PDF; this app adds
+// calendar events, and takes the lines "Internal: …" out of every file
 // (server/plugins/mapo-ai-readers.ts). The text goes into the page's box,
-// where the operator reads it, and edits it, before sending it. The sample
-// files are in public/ai-files/. Magic Fill's panel reads files the same
-// way, by itself.
-import type { MapoAiReaderStatus, MapoAiSourcePart } from "mapomodule/types";
+// where the operator reads it, and edits it, before sending it. A PDF that
+// gives no text, or only part of it, says why: a scan, a password, too many
+// pages or too slow. The sample files are in public/ai-files/. Magic Fill's
+// panel reads files the same way, by itself.
+import type {
+  MapoAiReaderStatus,
+  MapoAiReadResponse,
+  MapoAiSourcePart,
+} from "mapomodule/types";
 
 defineProps<{
   /** The formats the gateway reads, from `status`. */
@@ -38,22 +43,19 @@ async function readFile(file: File) {
     if (answer.status === "read") {
       const text = answer.parts.map((part) => part.text).join("\n\n");
       emit("read", { text, parts: answer.parts });
+      // A PDF read in part: its pages without text, such as scanned ones.
+      const unread = answer.pagesUnread
+        ? ` Pages without text, not read: ${answer.pagesUnread}.`
+        : "";
       outcome.value = {
-        color: "success",
-        text: `${file.name}: read by the reader "${answer.reader}", ${text.length} characters in the box.`,
+        color: unread ? "warning" : "success",
+        text: `${file.name}: read by the reader "${answer.reader}", ${text.length} characters in the box.${unread}`,
       };
       return;
     }
-    const why = {
-      unsupported: "no reader takes this format.",
-      empty: "the file holds no text.",
-      "too-long":
-        "its text is longer than run takes (mapo.ai.limits.maxSourceChars).",
-      failed: "its reader could not read it: the server's log says why.",
-    };
     outcome.value = {
       color: answer.status === "failed" ? "error" : "warning",
-      text: `${file.name}: ${why[answer.status]}`,
+      text: `${file.name}: ${readWhy(answer)}`,
     };
   } catch (error) {
     const status = isRecord(error) ? error.statusCode : undefined;
@@ -72,6 +74,30 @@ async function readSample(name: string) {
     responseType: "blob",
   });
   await readFile(new File([blob], name, { type: blob.type }));
+}
+
+/** Why a file gave no text, as read answers it, with a PDF's reason. */
+function readWhy(
+  answer: Exclude<MapoAiReadResponse, { status: "read" }>,
+): string {
+  switch (answer.status) {
+    case "unsupported":
+      return "no reader takes this format.";
+    case "empty":
+      return answer.reason === "scanned"
+        ? "a scan: its pages hold no text, and Mapo transcribes none."
+        : "the file holds no text.";
+    case "too-long":
+      if (answer.reason === "pages")
+        return "more pages than run takes (mapo.ai.limits.maxPdfPages).";
+      if (answer.reason === "time")
+        return "its reading took longer than mapo.ai.limits.pdfSeconds.";
+      return "its text is longer than run takes (mapo.ai.limits.maxSourceChars).";
+    case "failed":
+      return answer.reason === "protected"
+        ? "it is protected by a password: Mapo does not open it."
+        : "its reader could not read it: the server's log says why.";
+  }
 }
 
 function onPick(event: Event) {

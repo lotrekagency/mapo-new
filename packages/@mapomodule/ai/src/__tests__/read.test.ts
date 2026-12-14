@@ -247,7 +247,7 @@ describe("POST /_mapo/ai/read — what it answers", () => {
 
   it("says that no reader takes a format, without an error", async () => {
     const { status, body } = await readFile(
-      new File(["%PDF-1.7"], "brochure.pdf", { type: "application/pdf" }),
+      new File(["{\\rtf1 Hello}"], "brochure.rtf", { type: "application/rtf" }),
     );
 
     expect(status).toBe(200);
@@ -536,6 +536,7 @@ describe("registerMapoAiReader", () => {
       "json",
       "csv",
       "xlsx",
+      "pdf",
     ]);
   });
 
@@ -586,5 +587,320 @@ describe("registerMapoAiReader", () => {
     expect(() =>
       registerMapoAiReader({ id: "twice", extensions: ["y"], read }),
     ).toThrow("registered already");
+  });
+});
+
+describe("readSourceFile, the media of a source", () => {
+  type Issued = { media: { ref: string; url: string }[]; origin: string }[];
+
+  async function readMedia(
+    file: MapoAiReadFile,
+    options: {
+      perSource?: number;
+      issue?: boolean;
+      media?: boolean;
+      touchUp?: (facts: { parts: unknown; media: unknown }) => unknown;
+      readers?: MapoAiReader[];
+    } = {},
+  ): Promise<{ response: MapoAiReadResponse; issued: Issued }> {
+    const { readSourceFile } = await import("../runtime/server/readers/read");
+    const { mapoAiReaders } = await registry();
+    const issued: Issued = [];
+    const response = await readSourceFile(file, {
+      readers: options.readers ?? mapoAiReaders(),
+      isOn: () => true,
+      maxChars: 10_000,
+      touchUp: async (facts) =>
+        options.touchUp ? options.touchUp(facts) : facts,
+      ...(options.media === false
+        ? {}
+        : {
+            media: {
+              perSource: options.perSource ?? 50,
+              issue: async (media, origin) => {
+                issued.push({ media, origin });
+                return options.issue === false
+                  ? []
+                  : media.map((medium) => ({
+                      ...medium,
+                      ticket: `ticket-${medium.ref}`,
+                    }));
+              },
+            },
+          }),
+    });
+    return { response, issued };
+  }
+
+  const text = (
+    name: string,
+    content: string,
+    url?: string,
+  ): MapoAiReadFile => ({
+    name,
+    type: "",
+    bytes: new TextEncoder().encode(content),
+    ...(url ? { url } : {}),
+  });
+
+  it("finds the addresses of a text that point to a medium, and leaves the text as it is", async () => {
+    const note = text(
+      "nota.txt",
+      "Foto: https://museo.example/img/duomo.jpg. Programma (https://museo.example/p.pdf), info https://museo.example/mostra e https://cdn.example/photo-123?w=800",
+    );
+
+    const { response, issued } = await readMedia(note);
+
+    if (response.status !== "read") throw new Error(response.status);
+    expect(response.parts[0]?.text).toBe(new TextDecoder().decode(note.bytes));
+    expect(response.media).toEqual([
+      {
+        ref: "M1",
+        url: "https://museo.example/img/duomo.jpg",
+        kind: "image",
+        part: "nota.txt",
+        ticket: "ticket-M1",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/p.pdf",
+        kind: "document",
+        part: "nota.txt",
+        ticket: "ticket-M2",
+      },
+    ]);
+    // The operator's own: a value no page's host can be.
+    expect(issued.map((one) => one.origin)).toEqual(["#operator"]);
+  });
+
+  it("joins a page's media to the addresses of its text, and gives a page's host as where they were found", async () => {
+    const html = text(
+      "notte",
+      "<main><p>La cupola <img src='/img/cupola.jpg' alt='Cupola'>. Il <a href='/programma.pdf'>programma</a>.</p></main>",
+      "https://museo.example/eventi/notte",
+    );
+
+    const { response, issued } = await readMedia({
+      ...html,
+      type: "text/html",
+    });
+
+    if (response.status !== "read") throw new Error(response.status);
+    expect(response.parts[0]?.text).toContain("La cupola ![Cupola](M1) .");
+    expect(
+      response.media?.map(({ ref, url, kind }) => ({ ref, url, kind })),
+    ).toEqual([
+      { ref: "M1", url: "https://museo.example/img/cupola.jpg", kind: "image" },
+      {
+        ref: "M2",
+        url: "https://museo.example/programma.pdf",
+        kind: "document",
+      },
+    ]);
+    expect(issued.map((one) => one.origin)).toEqual(["museo.example"]);
+  });
+
+  it("gives the first media up to the limit, says how many were left out, and takes the marks of the others out", async () => {
+    const html = text(
+      "galleria.html",
+      "<main><p>A <img src='https://a.example/1.jpg'> B <img src='https://a.example/2.jpg'> C <img src='https://a.example/3.jpg'></p></main>",
+    );
+
+    const { response } = await readMedia(html, { perSource: 1 });
+
+    if (response.status !== "read") throw new Error(response.status);
+    expect(response.media?.map((medium) => medium.ref)).toEqual(["M1"]);
+    expect(response.mediaLeftOut).toBe(2);
+    expect(response.parts[0]?.text).toBe("A ![](M1) B C");
+  });
+
+  it("gives no media, and no marks, when the app gives none or the gateway cannot sign their tickets", async () => {
+    const html = text(
+      "pagina.html",
+      "<main><p>Testo <img src='https://a.example/1.jpg'>.</p></main>",
+    );
+
+    const off = await readMedia(html, { media: false });
+    const unsigned = await readMedia(html, { issue: false });
+
+    for (const { response } of [off, unsigned]) {
+      if (response.status !== "read") throw new Error(response.status);
+      expect(response.media).toBeUndefined();
+      expect(response.parts[0]?.text).toBe("Testo .");
+    }
+    expect(off.issued).toEqual([]);
+  });
+
+  it("reads a page of images alone as a source with its media, and as empty without them", async () => {
+    const html = text(
+      "foto.html",
+      "<main><img src='https://a.example/1.jpg'></main>",
+    );
+
+    expect((await readMedia(html)).response).toMatchObject({
+      status: "read",
+      media: [{ ref: "M1" }],
+    });
+    expect((await readMedia(html, { media: false })).response).toEqual({
+      status: "empty",
+      reader: "html",
+    });
+  });
+
+  it("lets the app's hooks take a medium away or add one, and reads what they leave as outside data", async () => {
+    const note = text(
+      "nota.txt",
+      "https://a.example/tenere.jpg https://a.example/togliere.jpg",
+    );
+
+    const { response } = await readMedia(note, {
+      touchUp: (facts) => ({
+        parts: facts.parts,
+        media: [
+          ...(facts.media as { url: string }[]).filter(
+            (medium) => !medium.url.includes("togliere"),
+          ),
+          { url: "https://a.example/scheda.pdf", kind: "document" },
+          { url: "file:///etc/passwd", kind: "document" },
+          { url: "https://a.example/x.exe", kind: "program" },
+        ],
+      }),
+    });
+
+    if (response.status !== "read") throw new Error(response.status);
+    expect(response.media?.map(({ ref, url }) => ({ ref, url }))).toEqual([
+      { ref: "M1", url: "https://a.example/tenere.jpg" },
+      { ref: "M2", url: "https://a.example/scheda.pdf" },
+    ]);
+    expect(warnings).toHaveBeenCalledWith(
+      "[mapo-ai] The mapo-ai:read hooks gave 2 entries that are no medium: they are left out.",
+    );
+  });
+
+  it("takes the media an app's reader gives with its parts", async () => {
+    const reader: MapoAiReader = {
+      id: "acme",
+      extensions: ["acme"],
+      read: () => ({
+        parts: [
+          { kind: "text", text: "Scheda ![Prodotto](M1)", name: "x.acme" },
+        ],
+        media: [
+          { ref: "M1", url: "https://a.example/prodotto.webp", kind: "image" },
+        ],
+      }),
+    };
+
+    const { response } = await readMedia(text("x.acme", "…"), {
+      readers: [reader],
+    });
+
+    expect(response).toMatchObject({
+      status: "read",
+      parts: [{ text: "Scheda ![Prodotto](M1)" }],
+      media: [{ ref: "M1", url: "https://a.example/prodotto.webp" }],
+    });
+  });
+
+  it("cuts a mark an app's reader or hook writes with a longer alternative text, so the marks of the media left out leave the text", async () => {
+    const long = "Una descrizione lunga del prodotto. ".repeat(12);
+    const reader: MapoAiReader = {
+      id: "acme",
+      extensions: ["acme"],
+      read: () => ({
+        parts: [
+          {
+            kind: "text",
+            text: `Scheda ![${long}](M1) e ![${long}](M2) fine`,
+            name: "x.acme",
+          },
+        ],
+        media: [
+          { ref: "M1", url: "https://a.example/uno.webp", kind: "image" },
+          { ref: "M2", url: "https://a.example/due.webp", kind: "image" },
+        ],
+      }),
+    };
+    const fromHook = (facts: { parts: unknown; media: unknown }) => ({
+      parts: [{ kind: "text", text: `Nota ![${long}](M2) fine` }],
+      media: facts.media,
+    });
+
+    const byReader = await readMedia(text("x.acme", "…"), {
+      readers: [reader],
+      perSource: 1,
+    });
+    const byHook = await readMedia(text("x.acme", "…"), {
+      readers: [reader],
+      perSource: 1,
+      touchUp: fromHook,
+    });
+
+    if (byReader.response.status !== "read") throw new Error();
+    if (byHook.response.status !== "read") throw new Error();
+    const kept = long.replace(/\s+/g, " ").trim().slice(0, 300);
+    expect(byReader.response.parts[0]?.text).toBe(
+      `Scheda ![${kept}](M1) e fine`,
+    );
+    expect(byHook.response.parts[0]?.text).toBe("Nota fine");
+  });
+});
+
+describe("mediaAreOn", () => {
+  it("gives media where links are on, unless the app turns them off or gives none", async () => {
+    const { mediaAreOn } = await import("../runtime/server/media/options");
+    const { readRunOptions } = await import("../runtime/server/run/options");
+    const options = (value: Record<string, unknown>) =>
+      readRunOptions(value, () => undefined);
+
+    expect(mediaAreOn(options({}))).toBe(true);
+    expect(mediaAreOn(options({ readers: { media: false } }))).toBe(false);
+    expect(mediaAreOn(options({ readers: { link: false } }))).toBe(false);
+    expect(mediaAreOn(options({ web: { deny: ["*"] } }))).toBe(false);
+    expect(mediaAreOn(options({ limits: { mediaPerSource: 0 } }))).toBe(false);
+  });
+});
+
+describe("POST /_mapo/ai/read — the media of a source", () => {
+  it("gives each medium a ticket for the user who read the file, signed with the module's secret", async () => {
+    runtime.config.mapoAi = { admin: {}, secret: "k".repeat(32) };
+
+    const { status, body } = await readFile(
+      new File(["Foto: https://museo.example/duomo.jpg"], "nota.txt", {
+        type: "text/plain",
+      }),
+    );
+
+    expect(status).toBe(200);
+    const answer = body as MapoAiReadResponse;
+    if (answer.status !== "read") throw new Error(answer.status);
+    const ticket = answer.media?.[0]?.ticket ?? "";
+    const { mediaTicketKey, readMediaTicket } =
+      await import("../runtime/server/media/ticket");
+    const key = await mediaTicketKey("k".repeat(32));
+    const now = Math.floor(Date.now() / 1000);
+    expect(await readMediaTicket(ticket, key, "2", now)).toMatchObject({
+      status: "valid",
+      facts: {
+        user: "2",
+        url: "https://museo.example/duomo.jpg",
+        kind: "image",
+        origin: "#operator",
+      },
+    });
+  });
+
+  it("gives no media without a usable secret, and says so once", async () => {
+    const { body } = await readFile(
+      new File(["Foto: https://museo.example/duomo.jpg"], "nota.txt", {
+        type: "text/plain",
+      }),
+    );
+
+    expect(body).toMatchObject({ status: "read" });
+    expect((body as { media?: unknown }).media).toBeUndefined();
+    expect(warnings).toHaveBeenCalledWith(
+      "[mapo-ai] NUXT_MAPO_AI_SECRET is not usable, so the media of sources get no ticket and are left out.",
+    );
   });
 });

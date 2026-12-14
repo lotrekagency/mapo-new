@@ -42,6 +42,20 @@ export const MAPO_AI_EFFORTS: readonly MapoAiEffort[] = [
 export const DEFAULT_EFFORT: MapoAiEffort = "low";
 
 /**
+ * The reasoning a call of `write` asks unless `writeEffort` says otherwise:
+ * writing a record's texts is the model's own work, not a copy of a source.
+ */
+export const DEFAULT_WRITE_EFFORT: MapoAiEffort = "medium";
+
+/** The effort a call asks: `writeEffort` for `write`, `effort` for every other task. */
+export function callEffort(
+  call: { effort: MapoAiEffort; writeEffort: MapoAiEffort },
+  task: string,
+): MapoAiEffort {
+  return task === "write" ? call.writeEffort : call.effort;
+}
+
+/**
  * The room an answer keeps for the model's reasoning, which both providers
  * count within the most an answer may write: a model that runs out of it is
  * cut before it answers.
@@ -223,19 +237,23 @@ export function streamFailure(
 /**
  * The usage of a call: the tokens of the whole prompt, of the answer with
  * its reasoning, and of the prompt read from or written to the provider's
- * cache, which cost less and more; a count of zero is left out.
+ * cache, which cost less and more, and the web searches it made; a count
+ * of zero is left out.
  */
 export function cloudUsage(counts: {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  searches?: number;
 }): MapoAiUsage {
+  const searches = counts.searches ?? 0;
   return {
     inputTokens: counts.input,
     outputTokens: counts.output,
     ...(counts.cacheRead > 0 ? { cacheReadTokens: counts.cacheRead } : {}),
     ...(counts.cacheWrite > 0 ? { cacheWriteTokens: counts.cacheWrite } : {}),
+    ...(searches > 0 ? { searches } : {}),
   };
 }
 

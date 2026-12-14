@@ -88,8 +88,9 @@ function whenOf(key: string): string {
 /**
  * What a call cost, in the currency of `prices`, from its tokens: the
  * prompt's tokens at the price of their part (read from the cache, written
- * to it, the others), and the answer's. `undefined` for a model the app
- * does not price.
+ * to it, the others), and the answer's; and its web searches, by the
+ * thousand, where the model's price has `search`. `undefined` for a model
+ * the app does not price.
  */
 export function costOf(
   provider: string,
@@ -111,7 +112,10 @@ export function costOf(
     read * (price.cacheRead ?? price.input) +
     written * (price.cacheWrite ?? price.input) +
     usage.outputTokens * price.output;
-  return rounded(amount / 1_000_000);
+  // The searches cost by the thousand, on top of the tokens, where the
+  // app gives their price; without it they are counted, not priced.
+  const searches = ((usage.searches ?? 0) * (price.search ?? 0)) / 1000;
+  return rounded(amount / 1_000_000 + searches);
 }
 
 /**
@@ -217,6 +221,7 @@ function emptyTotals(): MapoAiUsageTotals {
     cacheWriteTokens: 0,
     cost: 0,
     unpricedCalls: 0,
+    searches: 0,
   };
 }
 
@@ -240,6 +245,7 @@ function add(
   group.outputTokens += record.usage.outputTokens;
   group.cacheReadTokens += record.usage.cacheReadTokens ?? 0;
   group.cacheWriteTokens += record.usage.cacheWriteTokens ?? 0;
+  group.searches += record.usage.searches ?? 0;
   if (cost === undefined) group.unpricedCalls += 1;
   else group.cost = rounded((group.cost ?? 0) + cost);
 }

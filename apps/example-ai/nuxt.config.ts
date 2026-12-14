@@ -100,12 +100,14 @@ export default defineNuxtConfig({
               output: 10,
               cacheRead: 0.1,
               cacheWrite: 2.5,
+              search: 10,
             },
             "gpt-6-luna": {
               input: 0.1,
               output: 0.5,
               cacheRead: 0.01,
               cacheWrite: 0.125,
+              search: 10,
             },
           },
           anthropic: {
@@ -114,26 +116,45 @@ export default defineNuxtConfig({
               output: 20,
               cacheRead: 0.2,
               cacheWrite: 5,
+              search: 10,
             },
             "claude-sonnet-5-5": {
               input: 2,
               output: 10,
               cacheRead: 0.2,
               cacheWrite: 2.5,
+              search: 10,
             },
             "claude-haiku-5-5": {
               input: 0.1,
               output: 0.5,
               cacheRead: 0.01,
               cacheWrite: 0.125,
+              search: 10,
             },
           },
         },
       },
+      // Find, the web search of Magic Fill, on every detail page: the model
+      // of OpenAI or Anthropic searches with its provider's search, and the
+      // pages the operator ticks are read as links. Each search costs money
+      // (the prices above say 10 dollars a thousand); an admin turns it off
+      // for everyone in "How the AI works".
+      search: true,
+      // Write, the second tab of Magic Fill (the tour's stop 14), off unless
+      // the app turns it on: each call costs as an Extract does, and an
+      // admin turns it off for everyone in "How the AI works".
+      write: true,
       // The backend's users and groups, which the settings page searches
       // when an admin assigns a key (server/api/users, server/api/groups).
       settings: { usersApi: "/api/users/", groupsApi: "/api/groups/" },
       ...(isDevelopment ? { web: { allow: ["localhost:3002"] } } : {}),
+      // Magic Fill uploads a source's media into the library's "From the AI"
+      // folder at first (server/utils/media.ts); the operator picks another
+      // for a session. The library is uikit's media manager on the app's
+      // own backend, at its default endpoints, /api/media and
+      // /api/media-folders.
+      mediaFolder: 1,
     },
   },
 });

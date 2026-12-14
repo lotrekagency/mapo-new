@@ -155,6 +155,7 @@ describeBuilt("generated API surface", () => {
     expect(ai).toEqual([
       "MapoAiMagicFillAction",
       "MapoAiMagicFillBanner",
+      "MapoAiMagicFillCleanup",
       "MapoAiMagicFillPanel",
       "MapoAiMagicFillPreview",
       "MapoAiSettings",

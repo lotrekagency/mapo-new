@@ -22,16 +22,21 @@ const props = defineProps<{
 }>();
 
 /** The tasks, in the order the page shows them. */
-const TASKS = ["all", "fill", "extract"] as const;
+const TASKS = ["all", "fill", "extract", "write"] as const;
 /** Characters of one instruction, as the gateway takes them. */
 const MAX_INSTRUCTION = 4000;
 
 const client = useSettingsClient();
 const { t } = client;
-const draft = ref<MapoAiTaskInstructions>({ all: "", fill: "", extract: "" });
+const draft = ref<MapoAiTaskInstructions>({
+  all: "",
+  fill: "",
+  extract: "",
+  write: "",
+});
 const busy = shallowRef(false);
 const notice = shallowRef<{ color: "success" | "error"; text: string }>();
-const previewTask = ref<"fill" | "extract">("fill");
+const previewTask = ref<"fill" | "extract" | "write">("fill");
 const preview = shallowRef<string>();
 
 watch(
@@ -48,6 +53,7 @@ const taskItems = [
     label: t("mapo.ai.settings.behaviour.instructions.extract"),
     value: "extract",
   },
+  { label: t("mapo.ai.settings.behaviour.instructions.write"), value: "write" },
 ];
 
 /** The app's rules for a task, which come before the admins'. */

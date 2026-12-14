@@ -229,6 +229,17 @@ describe("sanitizeFillAnswer — values of each kind", () => {
     });
   });
 
+  it("leaves out of rich text a medium's mark the model copied, whatever the length of its alternative text", () => {
+    const body = aiField("body", "html");
+    const mark = (alt: string) => `La cupola ![${alt}](M1) si apre.`;
+
+    for (const alt of ["Cupola", "c".repeat(300), "c".repeat(400)]) {
+      expect(valueOf(sanitizeOne(body, mark(alt)).outcome)).toBe(
+        "<p>La cupola  si apre.</p>",
+      );
+    }
+  });
+
   it("maps a choice back to the value the record saves", () => {
     const numbered = aiField("rank", "choice", {
       choices: [
@@ -986,6 +997,57 @@ describe("sanitizeFillAnswer — quotes", () => {
     expect(result.warnings).toEqual([
       { kind: "unknown-property", path: "$.evidence" },
     ]);
+  });
+
+  it("says where each quote found stands, with the source's parts: the part, and a PDF's page", () => {
+    const contract = fill([aiField("title"), aiField("place")]);
+    const parts = [
+      { name: "nota.txt", text: "Riapre il Teatro Verdi, dice la nota." },
+      {
+        name: "programma.pdf",
+        text: "[Page 1]\nIntroduzione.\n\n[Page 2]\nIl teatro sta in piazza Guerrazzi.",
+      },
+    ];
+    const result = sanitizeFillAnswer(
+      contract,
+      answer(
+        contract,
+        { title: "Riapre il Teatro Verdi", place: "piazza Guerrazzi" },
+        [
+          quote("title", "Riapre il Teatro Verdi", "a note"),
+          quote("place", "Il teatro sta in piazza Guerrazzi", "p. 9"),
+          quote("place", "in piazza Garibaldi"),
+        ],
+      ),
+      { source: parts.map((part) => part.text).join("\n\n"), parts },
+    );
+
+    expect(result.fields.title).toMatchObject({
+      quotes: [{ where: "a note", found: true, at: { part: "nota.txt" } }],
+    });
+    expect(result.fields.place).toMatchObject({
+      quotes: [
+        // The AI's page is a hint: Mapo says the page that holds the words.
+        { where: "p. 9", found: true, at: { part: "programma.pdf", page: 2 } },
+        { found: false },
+      ],
+    });
+    const place = result.fields.place;
+    const missed = place?.status === "filled" ? place.quotes[1] : undefined;
+    expect(missed).not.toHaveProperty("at");
+  });
+
+  it("says no place without the source's parts", () => {
+    const { outcome } = sanitizeOne(
+      aiField("title"),
+      "riapre il Teatro Verdi",
+      source,
+      [quote("title", "riapre il Teatro Verdi")],
+    );
+
+    expect(outcome).toMatchObject({ quotes: [{ found: true }] });
+    const quotes = outcome?.status === "filled" ? outcome.quotes : [];
+    expect(quotes[0]).not.toHaveProperty("at");
   });
 });
 

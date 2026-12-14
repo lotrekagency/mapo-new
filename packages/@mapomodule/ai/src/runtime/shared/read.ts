@@ -14,6 +14,7 @@ import type {
   MapoAiSourcePart,
 } from "./gateway";
 import { isRecord } from "./guards";
+import { readMapoAiMediaCandidates } from "./media";
 
 /** What {@link readMapoAiFile} needs from the app. */
 export interface MapoAiReadDependencies {
@@ -84,13 +85,34 @@ export function readMapoAiReadResponse(
       : undefined;
   if (answer.status === "unsupported") return { status: "unsupported" };
   if (!reader) return undefined;
-  if (answer.status === "empty") return { status: "empty", reader };
-  if (answer.status === "failed") return { status: "failed", reader };
+  // A reason an older gateway never sends, or one this page does not know,
+  // is left out: the status alone still says what happened.
+  const { reason } = answer;
+  if (answer.status === "empty") {
+    return {
+      status: "empty",
+      reader,
+      ...(reason === "scanned" ? { reason } : {}),
+    };
+  }
+  if (answer.status === "failed") {
+    return {
+      status: "failed",
+      reader,
+      ...(reason === "protected" ? { reason } : {}),
+    };
+  }
   if (answer.status === "too-long") {
     const chars = answer.chars;
     const isCount = Number.isInteger(chars) && Number(chars) >= 0;
+    const isReason = reason === "pages" || reason === "time";
     return isCount
-      ? { status: "too-long", reader, chars: Number(chars) }
+      ? {
+          status: "too-long",
+          reader,
+          chars: Number(chars),
+          ...(isReason ? { reason } : {}),
+        }
       : undefined;
   }
   if (answer.status !== "read") return undefined;
@@ -102,7 +124,20 @@ export function readMapoAiReadResponse(
     const name = typeof part.name === "string" ? { name: part.name } : {};
     return [{ kind: "text", text: String(part.text), ...name }];
   });
-  return parts.length ? { status: "read", reader, parts } : undefined;
+  if (!parts.length) return undefined;
+  const media = readMapoAiMediaCandidates(answer.media);
+  const leftOut = answer.mediaLeftOut;
+  const isLeftOut = Number.isInteger(leftOut) && Number(leftOut) > 0;
+  const unread = answer.pagesUnread;
+  const isUnread = Number.isInteger(unread) && Number(unread) > 0;
+  return {
+    status: "read",
+    reader,
+    parts,
+    ...(media.length ? { media } : {}),
+    ...(media.length && isLeftOut ? { mediaLeftOut: Number(leftOut) } : {}),
+    ...(isUnread ? { pagesUnread: Number(unread) } : {}),
+  };
 }
 
 // ─── read/link ───────────────────────────────────────────────────────────────

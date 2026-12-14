@@ -157,7 +157,19 @@
     },
     "wygEditor": {
       "insertImage": "Inserisci immagine",
-      "requiresUikit": "Richiede {'@'}mapomodule/uikit"
+      "requiresUikit": "Richiede {'@'}mapomodule/uikit",
+      "source": "Sorgente HTML",
+      "sourceHint": "I tag e gli attributi che l'editor non supporta vengono rimossi.",
+      "link": "Link",
+      "linkUrl": "Indirizzo del link",
+      "linkPlaceholder": "https://… oppure /pagina/",
+      "linkApply": "Applica",
+      "linkRemove": "Rimuovi link",
+      "linkCancel": "Chiudi",
+      "linkInvalid": "Indirizzo non valido: usa http, https, mailto, tel o un percorso come /pagina/.",
+      "alignLeft": "Allinea a sinistra",
+      "alignCenter": "Centra",
+      "alignRight": "Allinea a destra"
     },
     "listActions": {
       "bulkActions": "Azioni di gruppo...",
@@ -219,7 +231,6 @@
     },
     "mediaEditor": {
       "details": "Dettagli",
-      "defaultLang": "Predefinita",
       "openInNewTab": "Apri in una nuova scheda",
       "confirmDelete": "Vuoi veramente eliminare \"{name}\"?"
     },
@@ -230,7 +241,6 @@
     },
     "mediaFolders": {
       "folders": "Cartelle",
-      "goBack": "Torna alla radice",
       "noFolders": "Non sono presenti cartelle... Creane una!",
       "newFolder": "Nuova cartella",
       "folderName": "Nome cartella",
@@ -240,10 +250,22 @@
       "audioFolder": "Audio",
       "docFolder": "Documenti",
       "deleteTitle": "Elimina cartella",
-      "confirmDelete": "Eliminare la cartella \"{name}\"? I media al suo interno non verranno eliminati."
+      "confirmDelete": "Eliminare la cartella \"{name}\" e tutto quello che contiene, sottocartelle e media?"
+    },
+    "mediaMove": {
+      "moveTo": "Sposta in…",
+      "title": "Sposta nella cartella",
+      "confirm": "Sposta qui",
+      "moved": "Media spostati: {number}",
+      "failed": "Media non spostati: {number}",
+      "folderTitle": "Sposta la cartella \"{name}\" in",
+      "folderMoved": "Cartella \"{name}\" spostata",
+      "folderFailed": "Cartella \"{name}\" non spostata"
     },
     "mediaGallery": {
       "noMediaFound": "Nessun media trovato",
+      "uploadHere": "Carica qui",
+      "dropHint": "Trascina qui i file per caricarli in {folder}",
       "selectAll": "Seleziona pagina",
       "deselectAll": "Deseleziona pagina",
       "nSelected": "{number} selezionati",
@@ -281,7 +303,12 @@
         "discarded": "Scartato",
         "proven": "Lo dice la sorgente: “{quote}”",
         "provenIn": "La sorgente dice, in {where}: “{quote}”",
+        "quotePlace": {
+          "partPage": "{part}, pagina {page}",
+          "page": "pagina {page}"
+        },
         "notProven": "Nessuna citazione della sorgente lo prova: controllalo.",
+        "mediumPicked": "L'AI l'ha scelto tra i media della sorgente: controlla che sia quello giusto.",
         "quotedNotFound": "L'AI cita “{quote}”, che non è nella sorgente.",
         "notAsked": "Questa pagina non chiede citazioni all'AI: controllalo.",
         "proposes": "L'AI propone “{value}”.",
@@ -316,6 +343,16 @@
           "step": "{value} non è tra i valori che il campo accetta.",
           "pattern": "“{value}” non ha il formato che il campo chiede.",
           "too-many-values": "L'AI propone più valori di quanti il campo ne accetti."
+        },
+        "written": {
+          "lead": "Scritto dall'AI. Fatti: {n}, verificati da una fonte: {verified}.",
+          "unsourced": "Numeri o link che nessuna fonte dà: {items}.",
+          "tooLong": "Ha {chars} caratteri: il campo ne accetta {max}.",
+          "tooShort": "Ha {chars} caratteri: il campo ne vuole almeno {min}.",
+          "placeholders": "Segnaposto da completare: {items}.",
+          "copied": "{words} parole di fila copiate da {part}.",
+          "copiedMaterial": "{words} parole di fila copiate dal materiale.",
+          "library": "L'AI propone un elemento della libreria per “{words}”: sceglilo nel riquadro sopra il form."
         }
       },
       "errors": {
@@ -331,6 +368,8 @@
         "noKey": "Nessuna chiave ti permette ora di chiamare questo modello: scegline un altro, o chiedi a un amministratore.",
         "noProvider": "Nessun modello AI si può chiamare ora: chiedi a un amministratore.",
         "modelOff": "Questo modello non ti è più assegnato: scegline un altro.",
+        "searchOff": "Qui la ricerca web è spenta.",
+        "noSearch": "Questo modello non cerca sul web: scegline un altro.",
         "cutOff": "La risposta dell'AI era troppo lunga ed è stata interrotta: prova con un testo più breve, o con un altro modello.",
         "tooLongForModel": "Il testo, con questo form, è troppo lungo per il modello AI: accorcialo, o scegli un modello che ne legge di più.",
         "unavailable": "L'AI ora non è disponibile: riprova più tardi.",
@@ -338,7 +377,8 @@
         "timeout": "L'AI ci ha messo troppo a rispondere.",
         "network": "Il server non si raggiunge.",
         "badAnswer": "La risposta del server non si è potuta leggere.",
-        "failed": "L'AI non è riuscita a compilare il form."
+        "failed": "L'AI non è riuscita a compilare il form.",
+        "writeOff": "Qui la scrittura dei testi è spenta."
       },
       "magicFill": {
         "action": "Compila con AI",
@@ -360,7 +400,9 @@
           "empty": "Non contiene testo.",
           "too-long": "Troppo lungo: {n} caratteri.",
           "too-large": "Più grande di quanto il server accetta.",
-          "failed": "Non si è potuto leggere."
+          "failed": "Non si è potuto leggere.",
+          "media": "{kind}, controllato: un media della sorgente",
+          "refused": "Rifiutato: {reason}"
         },
         "removeFile": "Togli {name}",
         "links": "Pagine web",
@@ -383,6 +425,32 @@
           "http-error": "Il sito ha risposto {status}.",
           "too-large": "Più grande di quanto il server accetta.",
           "limited": "Troppe pagine in un minuto: riprova tra poco."
+        },
+        "search": {
+          "title": "Trova sul web",
+          "queryLabel": "Cosa cercare",
+          "queryPlaceholder": "Cerca sul web: Piano City Milano",
+          "siteLabel": "Solo in questo sito",
+          "sitePlaceholder": "Solo in questo sito (facoltativo): esempio.it",
+          "find": "Trova",
+          "cancel": "Annulla",
+          "hint": "L'AI cerca sul web le tue parole, con i valori di questo record e le tue istruzioni, che vanno al provider. Ogni ricerca ha un costo.",
+          "searching": "L'AI sta cercando…",
+          "refused": "L'AI non ha cercato: {text}",
+          "searched": "Ha cercato: {queries}",
+          "none": "Nessuna pagina su questo record.",
+          "tick": "Usa {name}",
+          "add": "Aggiungi ai link ({count})",
+          "preview": "Anteprima",
+          "previewOf": "Anteprima di {name}",
+          "nothing": "Niente da cercare: scrivi cosa cercare, o compila un campo come il titolo."
+        },
+        "readDetails": {
+          "scanned": "Una scansione: nessun testo da leggere.",
+          "protected": "Protetto da password: non si può leggere.",
+          "pages": "Più pagine di quante l'AI ne accetta.",
+          "time": "Troppo lento da leggere.",
+          "unread": "Pagine senza testo, non lette: {n}"
         },
         "linkReasons": {
           "scheme": "non è l'indirizzo di una pagina web",
@@ -423,7 +491,10 @@
             "unsupported": "un tipo che l'AI non compila",
             "conflict": "form e backend non concordano",
             "too-deep": "annidato troppo in profondità"
-          }
+          },
+          "media": "Media della sorgente",
+          "request": "La tua richiesta",
+          "fieldsToWrite": "Campi da scrivere"
         },
         "model": "Provider e modello",
         "sentTo": "Quello che invii va a {provider}.",
@@ -438,7 +509,10 @@
           "too-long": "Testo e file hanno {chars} caratteri: l'AI ne accetta {max}.",
           "too-many-parts": "Troppe parti: l'AI ne accetta {max}.",
           "instructions-too-long": "Le istruzioni hanno {chars} caratteri: l'AI ne accetta {max}.",
-          "no-instructions": "Questa app non accetta istruzioni: cancellale."
+          "no-instructions": "Questa app non accetta istruzioni: cancellale.",
+          "no-request": "Scrivi cosa deve scrivere l'AI.",
+          "no-fields": "Spunta un campo da scrivere.",
+          "request-too-long": "La richiesta ha {chars} caratteri: l'AI ne accetta {max}."
         },
         "phases": {
           "describing": "Leggo cosa contiene il record…",
@@ -486,7 +560,114 @@
           "undoAll": "Annulla tutto",
           "again": "Compila con AI",
           "refused": "L'AI ha rifiutato: {refusal}",
-          "unreadable": "La risposta dell'AI non si è potuta leggere: non è stato compilato nulla."
+          "unreadable": "La risposta dell'AI non si è potuta leggere: non è stato compilato nulla.",
+          "writtenTitle": "Scritti dall'AI",
+          "writtenHint": "Testi per campi vuoti: leggi ciascuno con i suoi fatti e le loro fonti, poi applica quelli spuntati."
+        },
+        "media": {
+          "kinds": {
+            "image": "immagine",
+            "video": "video",
+            "audio": "audio",
+            "document": "documento"
+          },
+          "searching": "Cerco nella libreria dei media…",
+          "fetching": "Scarico e controllo…",
+          "ready": "Controllato, {size}: si carica con il suo valore",
+          "noUpload": "Controllato: non puoi aggiungere media, scaricalo",
+          "inLibrary": "In libreria: {title}",
+          "again": "Si carica di nuovo",
+          "uploaded": "Caricato: {title}",
+          "refused": "Rifiutato: {reason}",
+          "failed": "Non scaricato",
+          "expired": "Scaduto: rileggi la sorgente",
+          "missing": "Riallega il file",
+          "download": "Scarica",
+          "downloadOne": "Scarica {name}",
+          "uploadAgain": "Carica comunque",
+          "applyWithout": "Applica senza immagini",
+          "folder": "Cartella dei caricamenti: {name}",
+          "root": "la radice",
+          "appFolder": "la cartella dell'app",
+          "change": "Cambia",
+          "pickFolder": "Cartella dei caricamenti",
+          "pickFolderConfirm": "Carica qui",
+          "uploading": "Caricamento {done} di {total}…",
+          "confirmTitle": "Carica nella libreria dei media",
+          "confirmMessage": "{n} media vanno in {folder}: {names}. Si caricano puliti, e ognuno tiene nella descrizione l'indirizzo da cui viene.",
+          "confirmAction": "Carica",
+          "unreadable": "La risposta della libreria non è un media",
+          "refusals": {
+            "empty": "un file vuoto",
+            "unknown": "un tipo che Mapo non conosce",
+            "active": "può eseguire codice",
+            "archive": "un archivio",
+            "image-format": "un formato d'immagine che Mapo non sa pulire",
+            "office-legacy": "un documento Office nel formato vecchio",
+            "macros": "macro od oggetti incorporati",
+            "external": "carica contenuti da fuori",
+            "pdf-active": "un PDF che agisce da solo",
+            "pdf-encrypted": "un PDF cifrato",
+            "not-image": "non è un'immagine",
+            "not-video": "non è un video",
+            "not-audio": "non è un audio",
+            "not-document": "non è un documento",
+            "pixels": "troppi pixel",
+            "frames": "troppi fotogrammi",
+            "unreadable": "danneggiato, o illeggibile",
+            "app": "i controlli dell'app"
+          },
+          "cleanup": {
+            "title": "Eliminare i media caricati?",
+            "message": "La sessione ha caricato questi media nella libreria, e il record non li usa. Togli la spunta a quelli da tenere.",
+            "noPermission": "La sessione ha caricato questi media nella libreria, e il record non li usa. Non puoi eliminare media: restano.",
+            "keep": "Tienili tutti",
+            "remove": "Elimina {n}",
+            "ok": "Ok",
+            "failed": "{n} non eliminati"
+          }
+        },
+        "write": {
+          "tab": "Scrivi",
+          "intro": "L'AI scrive i testi che spunti dalla tua richiesta, dai valori del record e dal materiale. Ogni testo ti aspetta, ogni fatto con la sua fonte.",
+          "request": "Cosa deve scrivere l'AI?",
+          "requestPlaceholder": "Un articolo di tre paragrafi sulla serata, per famiglie, con un tono semplice. Il sommario in due righe.",
+          "fields": "Campi da scrivere",
+          "noFields": "Questo record non ha testi né campi media che l'AI possa scrivere.",
+          "empty": "vuoto",
+          "holds": "contiene “{value}”: il testo scritto prende il suo posto",
+          "holdsValue": "ha un valore: il testo scritto prende il suo posto",
+          "upTo": "fino a {max} caratteri",
+          "mediaEmpty": "vuoto: un'immagine o un file del materiale, o le parole per cercarli nella libreria",
+          "mediaHolds": "ha già un elemento: quello trovato prende il suo posto",
+          "material": "Materiale",
+          "record": "I valori del record",
+          "recordHint": "I valori dei campi che l'AI può vedere vanno come materiale, quelli segreti esclusi.",
+          "search": "Cerca anche sul web",
+          "searchHint": "Il modello cerca mentre scrive e le pagine trovate si elencano coi testi. Costa di più e rende la risposta più lenta: spegnila quando il materiale basta.",
+          "run": "Scrivi",
+          "sources": "Pagine della ricerca:",
+          "addSources": "Aggiungi ai link",
+          "factsLabel": "I fatti e le loro fonti",
+          "factsSummary": "Fatti: {verified} verificati, {toCheck} da controllare",
+          "readText": "Leggi il testo intero ({chars} caratteri)",
+          "facts": {
+            "material": "“{fact}”, dal materiale",
+            "materialIn": "“{fact}”, dal materiale, in {where}",
+            "materialNotFound": "“{fact}”: la citazione non è nel materiale, controllalo",
+            "search": "“{fact}”, da una pagina della ricerca",
+            "searchNotFound": "“{fact}”: da una pagina che la ricerca non ha restituito, controllalo",
+            "knowledge": "“{fact}”: da quello che il modello sa, controllalo"
+          },
+          "library": {
+            "searching": "Cerco “{words}” nella libreria dei media…",
+            "found": "La libreria dei media ha questi per “{words}”: scegline uno.",
+            "none": "La libreria dei media non ha niente per “{words}”: scegli un elemento nel campo.",
+            "failed": "Non si può cercare nella libreria dei media: cerca “{words}” nel campo.",
+            "off": "L'AI cercherebbe “{words}” nella libreria dei media: scegli un elemento nel campo.",
+            "chosen": "Scelto per “{words}”: {title}.",
+            "pick": "Scegli {title}"
+          }
         }
       },
       "settings": {
@@ -619,6 +800,7 @@
             "all": "Per ogni compito",
             "fill": "Per compilare un record",
             "extract": "Per estrarre record",
+            "write": "Per scrivere testi",
             "app": "Le regole dell'app: {text}",
             "appNone": "Qui l'app non aggiunge regole.",
             "preview": "Mostra le regole che legge il modello",
@@ -683,6 +865,20 @@
             "removeModel": "Togli {model}",
             "modelNote": "Si salva solo se il server del provider lo elenca, chiesto con la chiave delle tue chiamate. Poi assegnalo nelle chiavi.",
             "cannotAdd": "L'app non consente agli admin di aggiungere modelli a questo provider."
+          },
+          "search": {
+            "title": "Ricerca web",
+            "help": "Trova in Compila con AI: il modello cerca sul web con la ricerca del suo provider, che riceve i valori del record. La accende l'app; voi potete spegnerla per tutti.",
+            "app": "Come l'app: {value}",
+            "all": "accesa in ogni Compila con AI",
+            "pages": "accesa nelle pagine che la chiedono",
+            "off": "Spenta per tutti"
+          },
+          "write": {
+            "title": "Scrittura dei testi",
+            "help": "Scrivi in Compila con AI: il modello scrive i testi di un record dalla richiesta dell'operatore, dai valori del record e dal materiale, ogni fatto con la sua fonte. La accende l'app; voi potete spegnerla per tutti.",
+            "app": "Come l'app: accesa",
+            "off": "Spenta per tutti"
           }
         },
         "usage": {
@@ -698,6 +894,7 @@
           "tokens": "Token (prompt / risposta)",
           "cached": "{n} dalla cache o verso la cache",
           "cost": "Costo",
+          "searches": "Ricerche web",
           "unpriced": "{n} chiamate di modelli senza prezzo dell'app non sono nel costo.",
           "truncated": "Il periodo ha più chiamate di quante se ne leggono in una volta: i numeri sono delle più recenti.",
           "empty": "Nessuna chiamata nel periodo.",
@@ -713,7 +910,9 @@
           "outcome": "Esito",
           "tasks": {
             "fill": "Compilare",
-            "extract": "Estrarre"
+            "extract": "Estrarre",
+            "search": "Ricerca",
+            "write": "Scrivere"
           },
           "outcomes": {
             "answered": "Con risposta",
@@ -744,7 +943,9 @@
             "instructions": "istruzioni",
             "verification": "verifica",
             "secretWords": "campi segreti",
-            "providers": "provider"
+            "providers": "provider",
+            "search": "ricerca web",
+            "write": "scrittura dei testi"
           }
         }
       }

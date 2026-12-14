@@ -157,7 +157,19 @@
     },
     "wygEditor": {
       "insertImage": "Insert image",
-      "requiresUikit": "Requires {'@'}mapomodule/uikit"
+      "requiresUikit": "Requires {'@'}mapomodule/uikit",
+      "source": "HTML source",
+      "sourceHint": "Tags and attributes the editor does not support are removed.",
+      "link": "Link",
+      "linkUrl": "Link address",
+      "linkPlaceholder": "https://… or /page/",
+      "linkApply": "Apply",
+      "linkRemove": "Remove link",
+      "linkCancel": "Close",
+      "linkInvalid": "Invalid address: use http, https, mailto, tel or a path such as /page/.",
+      "alignLeft": "Align left",
+      "alignCenter": "Center",
+      "alignRight": "Align right"
     },
     "listActions": {
       "bulkActions": "Bulk actions...",
@@ -219,7 +231,6 @@
     },
     "mediaEditor": {
       "details": "Details",
-      "defaultLang": "Default",
       "openInNewTab": "Open in new tab",
       "confirmDelete": "Are you sure you want to delete \"{name}\"?"
     },
@@ -230,7 +241,6 @@
     },
     "mediaFolders": {
       "folders": "Folders",
-      "goBack": "Back to root",
       "noFolders": "No folders here... Create a new one!",
       "newFolder": "New folder",
       "folderName": "Folder name",
@@ -240,10 +250,22 @@
       "audioFolder": "Audio",
       "docFolder": "Documents",
       "deleteTitle": "Delete folder",
-      "confirmDelete": "Delete folder \"{name}\"? Media inside it will not be deleted."
+      "confirmDelete": "Delete folder \"{name}\" and everything it contains, subfolders and media?"
+    },
+    "mediaMove": {
+      "moveTo": "Move to…",
+      "title": "Move to folder",
+      "confirm": "Move here",
+      "moved": "Media moved: {number}",
+      "failed": "Media not moved: {number}",
+      "folderTitle": "Move folder \"{name}\" to",
+      "folderMoved": "Folder \"{name}\" moved",
+      "folderFailed": "Folder \"{name}\" not moved"
     },
     "mediaGallery": {
       "noMediaFound": "No media found",
+      "uploadHere": "Upload here",
+      "dropHint": "Drop files here to upload them to {folder}",
       "selectAll": "Select page",
       "deselectAll": "Deselect page",
       "nSelected": "{number} selected",
@@ -281,7 +303,12 @@
         "discarded": "Discarded",
         "proven": "The source says: “{quote}”",
         "provenIn": "The source says, in {where}: “{quote}”",
+        "quotePlace": {
+          "partPage": "{part}, page {page}",
+          "page": "page {page}"
+        },
         "notProven": "No quote of the source proves it: check it.",
+        "mediumPicked": "The AI picked it among the media of the source: check that it is the right one.",
         "quotedNotFound": "The AI quotes “{quote}”, which is not in the source.",
         "notAsked": "This page asks the AI for no quotes: check it.",
         "proposes": "The AI proposes “{value}”.",
@@ -316,6 +343,16 @@
           "step": "{value} is not one of the values this field allows.",
           "pattern": "“{value}” does not have the format this field asks for.",
           "too-many-values": "The AI proposes more values than this field allows."
+        },
+        "written": {
+          "lead": "Written by the AI. Facts: {n}, verified by a source: {verified}.",
+          "unsourced": "Numbers or links no source gives: {items}.",
+          "tooLong": "It has {chars} characters: the field takes {max}.",
+          "tooShort": "It has {chars} characters: the field needs at least {min}.",
+          "placeholders": "Placeholders to fill in: {items}.",
+          "copied": "{words} words in a row copied from {part}.",
+          "copiedMaterial": "{words} words in a row copied from the material.",
+          "library": "The AI proposes a medium of the library for “{words}”: pick it in the banner above the form."
         }
       },
       "errors": {
@@ -331,6 +368,8 @@
         "noKey": "No key lets you call this model now: choose another model, or ask an administrator.",
         "noProvider": "No AI model can be called now: ask an administrator.",
         "modelOff": "This model is no longer given to you: choose another one.",
+        "searchOff": "The web search is off here.",
+        "noSearch": "This model does not search the web: choose another one.",
         "cutOff": "The AI's answer was too long and got cut off: try a shorter text, or another model.",
         "tooLongForModel": "The text, with this form, is too long for the AI model: shorten it, or choose a model that reads more.",
         "unavailable": "The AI is not available now: try again later.",
@@ -338,7 +377,8 @@
         "timeout": "The AI took too long to answer.",
         "network": "The server could not be reached.",
         "badAnswer": "The server's answer could not be read.",
-        "failed": "The AI could not fill the form."
+        "failed": "The AI could not fill the form.",
+        "writeOff": "Writing texts is off here."
       },
       "magicFill": {
         "action": "Fill with AI",
@@ -360,7 +400,9 @@
           "empty": "No text in it.",
           "too-long": "Too long: {n} characters.",
           "too-large": "Larger than the server takes.",
-          "failed": "It could not be read."
+          "failed": "It could not be read.",
+          "media": "{kind}, checked: a medium of the source",
+          "refused": "Refused: {reason}"
         },
         "removeFile": "Remove {name}",
         "links": "Web pages",
@@ -383,6 +425,32 @@
           "http-error": "The site answered {status}.",
           "too-large": "Larger than the server takes.",
           "limited": "Too many pages in a minute: try again shortly."
+        },
+        "search": {
+          "title": "Find on the web",
+          "queryLabel": "What to search for",
+          "queryPlaceholder": "Search the web: Piano City Milano",
+          "siteLabel": "Only on this site",
+          "sitePlaceholder": "Only on this site (optional): example.org",
+          "find": "Find",
+          "cancel": "Cancel",
+          "hint": "The AI searches the web for your words, with this record's values and your instructions, which go to the provider. Every search has a cost.",
+          "searching": "The AI is searching…",
+          "refused": "The AI did not search: {text}",
+          "searched": "Searched: {queries}",
+          "none": "No page about this record.",
+          "tick": "Use {name}",
+          "add": "Add to the links ({count})",
+          "preview": "Preview",
+          "previewOf": "Preview of {name}",
+          "nothing": "Nothing to search for: write what to search for, or fill a field such as the title."
+        },
+        "readDetails": {
+          "scanned": "A scan: no text to read.",
+          "protected": "Protected by a password: it cannot be read.",
+          "pages": "More pages than the AI takes.",
+          "time": "Too slow to read.",
+          "unread": "Pages without text, not read: {n}"
         },
         "linkReasons": {
           "scheme": "not the address of a web page",
@@ -423,7 +491,10 @@
             "unsupported": "not a kind the AI fills",
             "conflict": "the form and the backend disagree",
             "too-deep": "nested too deep"
-          }
+          },
+          "media": "Media of the source",
+          "request": "Your request",
+          "fieldsToWrite": "Fields to write"
         },
         "model": "Provider and model",
         "sentTo": "What you send goes to {provider}.",
@@ -438,7 +509,10 @@
           "too-long": "The text and the files have {chars} characters: the AI takes {max}.",
           "too-many-parts": "Too many parts: the AI takes {max}.",
           "instructions-too-long": "The instructions have {chars} characters: the AI takes {max}.",
-          "no-instructions": "This app takes no instructions: clear them."
+          "no-instructions": "This app takes no instructions: clear them.",
+          "no-request": "Write what the AI should write.",
+          "no-fields": "Tick a field to write.",
+          "request-too-long": "The request has {chars} characters: the AI takes {max}."
         },
         "phases": {
           "describing": "Reading what the record holds…",
@@ -486,7 +560,114 @@
           "undoAll": "Undo all",
           "again": "Fill with AI",
           "refused": "The AI declined: {refusal}",
-          "unreadable": "The AI's answer could not be read: nothing was filled."
+          "unreadable": "The AI's answer could not be read: nothing was filled.",
+          "writtenTitle": "Written by the AI",
+          "writtenHint": "Texts for empty fields: read each one with its facts and their sources, then apply the ticked ones."
+        },
+        "media": {
+          "kinds": {
+            "image": "image",
+            "video": "video",
+            "audio": "audio",
+            "document": "document"
+          },
+          "searching": "Looking in the media library…",
+          "fetching": "Fetching and checking…",
+          "ready": "Checked, {size}: goes up with its value",
+          "noUpload": "Checked: you cannot add media, download it",
+          "inLibrary": "In the library: {title}",
+          "again": "Goes up again",
+          "uploaded": "Uploaded: {title}",
+          "refused": "Refused: {reason}",
+          "failed": "Not fetched",
+          "expired": "Expired: read the source again",
+          "missing": "Attach the file again",
+          "download": "Download",
+          "downloadOne": "Download {name}",
+          "uploadAgain": "Upload anyway",
+          "applyWithout": "Apply without images",
+          "folder": "Upload folder: {name}",
+          "root": "the root",
+          "appFolder": "the app's folder",
+          "change": "Change",
+          "pickFolder": "Folder of the uploads",
+          "pickFolderConfirm": "Upload here",
+          "uploading": "Uploading {done} of {total}…",
+          "confirmTitle": "Upload to the media library",
+          "confirmMessage": "{n} media go into {folder}: {names}. They go up cleaned, and each keeps in its description the address it came from.",
+          "confirmAction": "Upload",
+          "unreadable": "The library's answer is no medium",
+          "refusals": {
+            "empty": "an empty file",
+            "unknown": "a type Mapo does not know",
+            "active": "it can run code",
+            "archive": "an archive",
+            "image-format": "an image format Mapo cannot clean",
+            "office-legacy": "an Office document in the old format",
+            "macros": "macros or embedded objects",
+            "external": "it loads content from outside",
+            "pdf-active": "a PDF that acts on its own",
+            "pdf-encrypted": "an encrypted PDF",
+            "not-image": "it is not an image",
+            "not-video": "it is not a video",
+            "not-audio": "it is not a sound",
+            "not-document": "it is not a document",
+            "pixels": "too many pixels",
+            "frames": "too many frames",
+            "unreadable": "damaged, or unreadable",
+            "app": "the app's checks"
+          },
+          "cleanup": {
+            "title": "Delete the media uploaded?",
+            "message": "The session uploaded these media into the library, and the record does not use them. Untick those to keep.",
+            "noPermission": "The session uploaded these media into the library, and the record does not use them. You cannot delete media: they stay.",
+            "keep": "Keep them all",
+            "remove": "Delete {n}",
+            "ok": "OK",
+            "failed": "{n} not deleted"
+          }
+        },
+        "write": {
+          "tab": "Write",
+          "intro": "The AI writes the texts you tick from your request, the record's values and the material. Every text waits for you, each fact with its source.",
+          "request": "What should the AI write?",
+          "requestPlaceholder": "An article of three paragraphs about the evening, for families, in a plain tone. The summary in two lines.",
+          "fields": "Fields to write",
+          "noFields": "This record has no text or media field the AI may write.",
+          "empty": "empty",
+          "holds": "holds “{value}”: the text written takes its place",
+          "holdsValue": "holds a value: the text written takes its place",
+          "upTo": "up to {max} characters",
+          "mediaEmpty": "empty: a medium of the material, or words to look for in the library",
+          "mediaHolds": "holds a medium: the one found takes its place",
+          "material": "Material",
+          "record": "The record's values",
+          "recordHint": "The values of the fields the AI may see go as material, the secret ones left out.",
+          "search": "Also search the web",
+          "searchHint": "The model searches as it writes, and the pages it finds are listed with the texts. It costs more and makes the answer slower: leave it off when the material is enough.",
+          "run": "Write",
+          "sources": "Pages of the search:",
+          "addSources": "Add to links",
+          "factsLabel": "Facts and their sources",
+          "factsSummary": "Facts: {verified} verified, {toCheck} to check",
+          "readText": "Read the whole text ({chars} characters)",
+          "facts": {
+            "material": "“{fact}”, from the material",
+            "materialIn": "“{fact}”, from the material, in {where}",
+            "materialNotFound": "“{fact}”: its quote is not in the material, check it",
+            "search": "“{fact}”, from a page of the search",
+            "searchNotFound": "“{fact}”: from a page the search did not return, check it",
+            "knowledge": "“{fact}”: from what the model knows, check it"
+          },
+          "library": {
+            "searching": "Searching the media library for “{words}”…",
+            "found": "The media library has these for “{words}”: pick one.",
+            "none": "The media library has nothing for “{words}”: choose a medium in the field.",
+            "failed": "The media library could not be searched: look for “{words}” in the field.",
+            "off": "The AI would look for “{words}” in the media library: choose a medium in the field.",
+            "chosen": "Picked for “{words}”: {title}.",
+            "pick": "Pick {title}"
+          }
         }
       },
       "settings": {
@@ -619,6 +800,7 @@
             "all": "For every task",
             "fill": "To fill a record",
             "extract": "To extract records",
+            "write": "To write texts",
             "app": "The app's rules: {text}",
             "appNone": "The app adds no rule here.",
             "preview": "Show the rules the model reads",
@@ -683,6 +865,20 @@
             "removeModel": "Remove {model}",
             "modelNote": "Saved only if the provider's server lists it, asked with the key your own calls use. Then assign it in the keys.",
             "cannotAdd": "The app lets no admin add models to this provider."
+          },
+          "search": {
+            "title": "Web search",
+            "help": "Find in Fill with AI: the model searches the web with its provider's search, which gets the values of the record. The app turns it on; you can turn it off for everyone.",
+            "app": "As the app: {value}",
+            "all": "on in every Fill with AI",
+            "pages": "on in the pages that ask for it",
+            "off": "Off for everyone"
+          },
+          "write": {
+            "title": "Writing texts",
+            "help": "Write in Fill with AI: the model writes a record's texts from the operator's request, the record's values and the material, each fact with its source. The app turns it on; you can turn it off for everyone.",
+            "app": "As the app: on",
+            "off": "Off for everyone"
           }
         },
         "usage": {
@@ -698,6 +894,7 @@
           "tokens": "Tokens (prompt / answer)",
           "cached": "{n} from or to the cache",
           "cost": "Cost",
+          "searches": "Web searches",
           "unpriced": "{n} calls of models the app gives no price are not in the cost.",
           "truncated": "The period has more calls than one reading takes: the figures are of the newest ones.",
           "empty": "No call in the period.",
@@ -713,7 +910,9 @@
           "outcome": "Outcome",
           "tasks": {
             "fill": "Fill",
-            "extract": "Extract"
+            "extract": "Extract",
+            "search": "Search",
+            "write": "Write"
           },
           "outcomes": {
             "answered": "Answered",
@@ -744,7 +943,9 @@
             "instructions": "instructions",
             "verification": "verification",
             "secretWords": "secret fields",
-            "providers": "providers"
+            "providers": "providers",
+            "search": "web search",
+            "write": "writing texts"
           }
         }
       }

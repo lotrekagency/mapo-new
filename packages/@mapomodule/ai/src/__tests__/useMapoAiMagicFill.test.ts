@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effectScope, ref } from "vue";
-import type { EffectScope } from "vue";
+import type { EffectScope, Ref } from "vue";
 import type {
   AnyFieldDescriptor,
   FieldAnnotations,
@@ -1068,6 +1068,45 @@ describe("useMapoAiMagicFill — files", () => {
     expect(magic.parts.value).toEqual([]);
   });
 
+  it("says why a PDF was read in part or not at all", async () => {
+    const answers = [
+      () => ({
+        status: "read",
+        reader: "pdf",
+        parts: [{ kind: "text", text: "[Page 1]\nHello", name: "a.pdf" }],
+        pagesUnread: 2,
+      }),
+      () => ({ status: "empty", reader: "pdf", reason: "scanned" }),
+      () => ({ status: "failed", reader: "pdf", reason: "protected" }),
+      () => ({ status: "too-long", reader: "pdf", chars: 0, reason: "pages" }),
+    ];
+    gateway({
+      "/_mapo/ai/status": () => STATUS,
+      "/_mapo/ai/read": () => answers.shift()?.(),
+    });
+    const { magic } = mounted(detail());
+    await useMapoAiStatus().refresh();
+
+    for (const name of ["a.pdf", "scan.pdf", "locked.pdf", "long.pdf"]) {
+      magic.attach([new File(["%PDF-1.4"], name)]);
+      await flush();
+    }
+
+    expect(
+      magic.files.value.map(({ name, state, detail, pagesUnread }) => ({
+        name,
+        state,
+        ...(detail ? { detail } : {}),
+        ...(pagesUnread ? { pagesUnread } : {}),
+      })),
+    ).toEqual([
+      { name: "a.pdf", state: "read", pagesUnread: 2 },
+      { name: "scan.pdf", state: "empty", detail: "scanned" },
+      { name: "locked.pdf", state: "failed", detail: "protected" },
+      { name: "long.pdf", state: "too-long", detail: "pages" },
+    ]);
+  });
+
   it("stops reading a file removed meanwhile", async () => {
     const read = held();
     const calls = gateway({
@@ -1334,7 +1373,7 @@ describe("useMapoAiMagicFill — the page's draft", () => {
 
     expect(page.touch).toHaveBeenCalled();
     expect(part?.save()).toMatchObject({
-      format: 2,
+      format: 4,
       rounds: 1,
       answers: [{ provider: { id: "ollama", model: "gemma4:12b" } }],
     });
@@ -1583,5 +1622,591 @@ describe("useMapoAiMagicFill — a refusal before any call", () => {
 
     expect(magic.fill.error.value?.message).toBe("mapo.ai.errors.noKey");
     expect(asked()).toBe(before + 1);
+  });
+});
+
+describe("useMapoAiMagicFill — Find", () => {
+  const SEARCHING = {
+    ...STATUS,
+    links: true,
+    search: "all",
+    providers: [
+      { id: "mock", label: "Mock", models: ["mock"], search: true },
+      { id: "ollama", label: "Ollama", models: ["qwen3.8:27b", "gemma4:12b"] },
+    ],
+    default: { provider: "mock", models: { fill: "mock", extract: "mock" } },
+  };
+  const FESTIVAL = "https://festival.example/autumn";
+  const PRESS = "https://news.example/autumn";
+  const FOUND = {
+    status: "found",
+    pages: [
+      { url: FESTIVAL, title: "Autumn festival", why: "Its own page." },
+      { url: PRESS, date: "2026-10-02" },
+    ],
+    queries: ["autumn festival 2026"],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 10, outputTokens: 5, searches: 1 },
+  };
+
+  async function searching(
+    status: Record<string, unknown> = SEARCHING,
+    routes: Record<string, Route> = {},
+    magicFill?: Record<string, unknown>,
+  ) {
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/search": () => FOUND,
+      "/_mapo/ai/read/link": () => ({ status: "off" }),
+      ...routes,
+    });
+    if (magicFill) {
+      nuxt.app.$router = { currentRoute: ref({ meta: { magicFill } }) };
+    }
+    const form = detail();
+    const { magic } = mounted(form);
+    await useMapoAiStatus().refresh();
+    await flush();
+    return { calls, form, magic };
+  }
+
+  it("is offered where the app turns it on and the chosen provider searches", async () => {
+    const { magic } = await searching();
+
+    expect(magic.search.offered.value).toBe(true);
+    magic.choice.value = {
+      provider: "ollama",
+      model: "gemma4:12b",
+      providerLabel: "Ollama",
+    };
+    expect(magic.search.offered.value).toBe(false);
+  });
+
+  it("is off without the gateway's search, and on a page that asks for it only where the app says pages", async () => {
+    const { search: _search, ...off } = SEARCHING;
+    expect((await searching(off)).magic.search.offered.value).toBe(false);
+
+    const pages = { ...SEARCHING, search: "pages" };
+    expect((await searching(pages)).magic.search.offered.value).toBe(false);
+    const asked = await searching(pages, {}, { search: true });
+    expect(asked.magic.search.offered.value).toBe(true);
+    const turnedOff = await searching(SEARCHING, {}, { search: false });
+    expect(turnedOff.magic.search.offered.value).toBe(false);
+  });
+
+  it("sends the record's description and values, the instructions as a hint, the site and the chosen model, and ticks no page", async () => {
+    const { calls, form, magic } = await searching();
+    form.model.value = { title: "Autumn festival", seo: { title: "" } };
+    magic.instructions.value = "  The 2026 edition  ";
+    magic.search.query.value = "  Autumn festival  Milano ";
+    magic.search.site.value = " festival.example ";
+
+    await magic.search.find();
+
+    const request = calls.find((call) => call.path === "/_mapo/ai/search");
+    expect(request?.options.body).toMatchObject({
+      query: "Autumn festival Milano",
+      entity: {
+        label: "Article",
+        model: "article",
+        fields: { type: "object" },
+      },
+      record: { title: "Autumn festival", seo: { title: "" } },
+      existing: false,
+      instructions: "The 2026 edition",
+      site: "festival.example",
+      provider: { id: "mock", model: "mock" },
+    });
+    expect(magic.search.state.value).toBe("found");
+    expect(magic.search.answer.value).toMatchObject({ queries: FOUND.queries });
+    expect(magic.search.ticked.value).toEqual([]);
+  });
+
+  it("gives the ticked pages as links, in the answer's order, and closes the list", async () => {
+    const { calls, magic } = await searching();
+    await magic.search.find();
+
+    magic.search.tick(PRESS, true);
+    magic.search.tick(FESTIVAL, true);
+    magic.search.tick(PRESS, false);
+    magic.search.tick(PRESS, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(magic.links.value.map((link) => link.url)).toEqual([
+      FESTIVAL,
+      PRESS,
+    ]);
+    expect(
+      calls
+        .filter((call) => call.path === "/_mapo/ai/read/link")
+        .map((call) => (call.options.body as { url: string }).url),
+    ).toEqual([FESTIVAL, PRESS]);
+    expect(magic.search.state.value).toBe("idle");
+    expect(magic.search.answer.value).toBeUndefined();
+  });
+
+  it("previews a page of the answer once, by the link reader, and adds it to the links without reading it again", async () => {
+    const text = `Autumn festival. ${"Concerts in the park. ".repeat(40)}`;
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => ({
+        status: "read",
+        reader: "html",
+        url: FESTIVAL,
+        parts: [{ kind: "text", name: FESTIVAL, text }],
+      }),
+    });
+    await magic.search.find();
+    const reads = () =>
+      calls.filter((call) => call.path === "/_mapo/ai/read/link").length;
+
+    await magic.search.preview(FESTIVAL);
+    await magic.search.preview(FESTIVAL);
+    await magic.search.preview("https://not-found.example/");
+
+    const seen = magic.search.previews.value.get(FESTIVAL);
+    expect(reads()).toBe(1);
+    expect(seen).toMatchObject({ state: "read", chars: text.length });
+    expect(seen?.excerpt).toBe(text.replace(/\s+/g, " ").trim().slice(0, 600));
+    expect(magic.search.previews.value.has("https://not-found.example/")).toBe(
+      false,
+    );
+
+    magic.search.tick(FESTIVAL, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(reads()).toBe(1);
+    expect(magic.links.value).toMatchObject([
+      { url: FESTIVAL, state: "read", chars: text.length },
+    ]);
+    expect(magic.links.value[0]?.parts?.[0]?.text).toBe(text);
+    expect(magic.search.previews.value.size).toBe(0);
+  });
+
+  it("reads a page again when it is added after a preview that did not read it", async () => {
+    const text = "Autumn festival, from 2 to 4 October.";
+    const answers: unknown[] = [
+      { status: "unreachable", reason: "timeout" },
+      {
+        status: "read",
+        reader: "html",
+        url: FESTIVAL,
+        parts: [{ kind: "text", name: FESTIVAL, text }],
+      },
+    ];
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => answers.shift(),
+    });
+    await magic.search.find();
+
+    await magic.search.preview(FESTIVAL);
+    expect(magic.search.previews.value.get(FESTIVAL)).toMatchObject({
+      state: "unreachable",
+      reason: "timeout",
+    });
+    magic.search.tick(FESTIVAL, true);
+    magic.search.addTicked();
+    await flush();
+
+    expect(
+      calls.filter((call) => call.path === "/_mapo/ai/read/link"),
+    ).toHaveLength(2);
+    expect(magic.links.value).toMatchObject([
+      { url: FESTIVAL, state: "read", chars: text.length },
+    ]);
+  });
+
+  it("previews again a page whose reading failed, and forgets the previews at a new search", async () => {
+    let fails = true;
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/read/link": () => {
+        if (fails) throw fetchError(429);
+        return { status: "empty", reader: "html" };
+      },
+    });
+    await magic.search.find();
+
+    await magic.search.preview(PRESS);
+    expect(magic.search.previews.value.get(PRESS)).toMatchObject({
+      state: "limited",
+    });
+    fails = false;
+    await magic.search.preview(PRESS);
+    expect(magic.search.previews.value.get(PRESS)).toMatchObject({
+      state: "empty",
+    });
+    expect(
+      calls.filter((call) => call.path === "/_mapo/ai/read/link"),
+    ).toHaveLength(2);
+
+    await magic.search.find();
+    expect(magic.search.previews.value.size).toBe(0);
+  });
+
+  it("says why a search failed, nothing to search for in words of its own, and asks status again after a refusal", async () => {
+    const { magic } = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => {
+        throw fetchError(422);
+      },
+    });
+    await magic.search.find();
+    expect(magic.search.state.value).toBe("failed");
+    expect(magic.search.error.value).toBe("mapo.ai.magicFill.search.nothing");
+
+    const off = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => {
+        throw Object.assign(fetchError(403), {
+          data: { statusCode: 403, data: { reason: "search-off" } },
+        });
+      },
+    });
+    const asked = () =>
+      off.calls.filter((call) => call.path === "/_mapo/ai/status").length;
+    const before = asked();
+    await off.magic.search.find();
+    await flush();
+    expect(off.magic.search.error.value).toBe("mapo.ai.errors.searchOff");
+    expect(asked()).toBe(before + 1);
+  });
+
+  it("shows the model's refusal, and stops a search under way", async () => {
+    const refused = await searching(SEARCHING, {
+      "/_mapo/ai/search": () => ({
+        ...FOUND,
+        status: "refused",
+        refusal: "I cannot search for this.",
+        pages: undefined,
+      }),
+    });
+    await refused.magic.search.find();
+    expect(refused.magic.search.state.value).toBe("refused");
+
+    const call = held();
+    const { calls, magic } = await searching(SEARCHING, {
+      "/_mapo/ai/search": call.route,
+    });
+    void magic.search.find();
+    await flush();
+    expect(magic.search.state.value).toBe("searching");
+    magic.search.cancel();
+    await flush();
+
+    const request = calls.find((one) => one.path === "/_mapo/ai/search");
+    expect((request?.options.signal as AbortSignal).aborted).toBe(true);
+    expect(magic.search.state.value).toBe("idle");
+  });
+});
+
+describe("useMapoAiMagicFill — Scrivi", () => {
+  const WRITING = {
+    ...STATUS,
+    links: true,
+    write: true,
+    limits: { ...STATUS.limits, maxInstructionsChars: 200 },
+  };
+  /** An event: texts of every kind, a cover, tags, a notice the AI never writes, and a hidden note. */
+  const EVENT: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "excerpt", type: "textarea", label: "Excerpt" },
+    { key: "body", type: "editor", label: "Body" },
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+    { key: "tags", type: "combobox", label: "Tags", attrs: { multiple: true } },
+    { key: "notice", type: "textarea", label: "Notice", ai: { write: false } },
+    { key: "note", type: "textarea", label: "Note", visible: () => false },
+  ];
+  const MUSEUM = "https://museum.example/night";
+
+  function writtenAnswer(extra: Record<string, unknown> = {}) {
+    return {
+      task: "write",
+      status: "answered",
+      result: {
+        readable: true,
+        fields: {
+          excerpt: {
+            status: "written",
+            value: "An evening at the museum.",
+            facts: [
+              {
+                fact: "On 2 October.",
+                source: "material",
+                quote: "2 October",
+                verified: true,
+              },
+            ],
+            checks: { unsourced: ["20 euro"] },
+          },
+          cover: { status: "library", words: "planetarium night" },
+        },
+        warnings: [],
+      },
+      provider: { id: "ollama", model: "gemma4:12b" },
+      prompt: 1,
+      usage: { inputTokens: 10, outputTokens: 5 },
+      ...extra,
+    };
+  }
+
+  async function writing(
+    status: Record<string, unknown> = WRITING,
+    options: {
+      routes?: Record<string, Route>;
+      magicFill?: Record<string, unknown>;
+      model?: Record<string, unknown>;
+      readonly?: Ref<boolean>;
+      fields?: AnyFieldDescriptor[];
+    } = {},
+  ) {
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/run": () => writtenAnswer(),
+      "/_mapo/ai/read/link": () => ({ status: "off" }),
+      ...options.routes,
+    });
+    if (options.magicFill) {
+      nuxt.app.$router = {
+        currentRoute: ref({ meta: { magicFill: options.magicFill } }),
+      };
+    }
+    const form = detail({
+      fields: computed(() => options.fields ?? EVENT),
+      model: ref<Record<string, unknown>>(options.model ?? {}),
+      ...(options.readonly ? { readonly: options.readonly } : {}),
+    });
+    const { magic } = mounted(form);
+    await useMapoAiStatus().refresh();
+    await flush();
+    return { calls, form, magic };
+  }
+
+  it("is offered where the gateway writes, unless the page turns it off or the record cannot be edited", async () => {
+    expect((await writing()).magic.write.offered.value).toBe(true);
+    const { write: _write, ...off } = WRITING;
+    expect((await writing(off)).magic.write.offered.value).toBe(false);
+    const onPage = await writing(WRITING, { magicFill: { write: false } });
+    expect(onPage.magic.write.offered.value).toBe(false);
+
+    const locked = ref(false);
+    const { magic } = await writing(WRITING, { readonly: locked });
+    locked.value = true;
+    expect(magic.write.offered.value).toBe(false);
+  });
+
+  it("lists the texts and media fields the form shows, ticking every empty text of a new record and a media field only when the material gives media", async () => {
+    const { magic } = await writing(WRITING, {
+      model: { body: "<p>Already written.</p>" },
+    });
+
+    expect(magic.write.fields.value).toEqual([
+      { key: "title", label: "Title", kind: "string", holds: false },
+      { key: "excerpt", label: "Excerpt", kind: "text", holds: false },
+      {
+        key: "body",
+        label: "Body",
+        kind: "html",
+        holds: true,
+        current: "Already written.",
+      },
+      {
+        key: "cover",
+        label: "Cover",
+        kind: "media",
+        mediaKinds: ["image"],
+        holds: false,
+      },
+    ]);
+    // A new record: every empty text, the title too; no image without media.
+    expect(magic.write.ticked.value).toEqual(["title", "excerpt"]);
+
+    magic.write.tick("title", false);
+    magic.write.tick("cover", true);
+    expect(magic.write.ticked.value).toEqual(["excerpt", "cover"]);
+  });
+
+  it("leaves out the parts of a field whose accessor converts it whole, as an SEO field's", async () => {
+    const { magic } = await writing(WRITING, {
+      fields: [
+        { key: "title", type: "text", label: "Title" },
+        {
+          key: "seo",
+          type: "seo",
+          label: "SEO",
+          accessor: { set: ({ val }) => val },
+        },
+      ],
+    });
+
+    expect(magic.write.fields.value.map((field) => field.key)).toEqual([
+      "title",
+    ]);
+  });
+
+  it("needs a request and a field, never a source", async () => {
+    const { magic } = await writing();
+
+    expect(magic.write.problems.value).toEqual([{ kind: "no-request" }]);
+    magic.write.request.value = "A summary for families.";
+    for (const key of ["title", "excerpt", "body", "cover"]) {
+      magic.write.tick(key, false);
+    }
+    expect(magic.write.problems.value).toEqual([{ kind: "no-fields" }]);
+    magic.write.tick("excerpt", true);
+    expect(magic.write.problems.value).toEqual([]);
+  });
+
+  it("sends the request, the ticked fields and the record, and every text waits in its own group", async () => {
+    const { calls, form, magic } = await writing(WRITING, {
+      model: { title: "Night of the planets" },
+    });
+    magic.open.value = true;
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary for families.";
+
+    await magic.write.write();
+
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(run?.options.body).toMatchObject({
+      task: "write",
+      instructions: "A summary for families.",
+      parts: [],
+      write: {
+        fields: ["excerpt", "body"],
+        record: { title: "Night of the planets" },
+      },
+    });
+    expect(run?.options.body).not.toHaveProperty("write.search");
+    expect(magic.open.value).toBe(false);
+    expect(magic.summary.value?.written).toMatchObject([
+      {
+        key: "excerpt",
+        value: "An evening at the museum.",
+        reasons: [],
+        written: { checks: { unsourced: ["20 euro"] } },
+      },
+      // The cover's words wait for a medium of the library, which this
+      // page has none of: never ticked.
+      {
+        key: "cover",
+        media: true,
+        written: { library: "planetarium night" },
+      },
+    ]);
+    // Nothing goes in by itself; a text with a number no source gives
+    // waits for the operator's own tick.
+    expect(form.model.value).toEqual({ title: "Night of the planets" });
+    expect(magic.selected.value).toEqual([]);
+    magic.select("excerpt", true);
+    magic.applySelected();
+    expect(form.model.value).toMatchObject({
+      excerpt: "An evening at the museum.",
+    });
+  });
+
+  it("leaves the record out when asked, and lets the model search where Find is offered and the operator asks it, its pages to add as links", async () => {
+    const searching = {
+      ...WRITING,
+      search: "all",
+      providers: [
+        { id: "mock", label: "Mock", models: ["mock"], search: true },
+      ],
+      default: { provider: "mock", models: { fill: "mock", extract: "mock" } },
+    };
+    const { calls, magic } = await writing(searching, {
+      routes: {
+        "/_mapo/ai/run": () =>
+          writtenAnswer({ sources: [{ url: MUSEUM, title: "The night" }] }),
+      },
+    });
+    magic.write.request.value = "A summary.";
+    magic.write.record.value = false;
+    // Offered, but off until the operator ticks it: a call without the
+    // search keeps the provider's structured output.
+    expect(magic.write.searches.value).toBe(true);
+    expect(magic.write.search.value).toBe(false);
+    await magic.write.write();
+    const plain = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(plain?.options.body).not.toHaveProperty("write.search");
+    calls.length = 0;
+    magic.write.search.value = true;
+
+    await magic.write.write();
+
+    const run = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(run?.options.body).toMatchObject({
+      task: "write",
+      write: { fields: ["title", "excerpt", "body"], search: true },
+    });
+    expect(run?.options.body).not.toHaveProperty("write.record");
+    expect(magic.write.sources.value).toEqual([
+      { url: MUSEUM, title: "The night" },
+    ]);
+
+    magic.write.addSources();
+    expect(magic.write.sources.value).toEqual([]);
+    expect(magic.links.value.map((link) => link.url)).toEqual([MUSEUM]);
+  });
+
+  it("goes back to Extract when Scrivi is turned off, and asks status again after a refusal", async () => {
+    let status: Record<string, unknown> = WRITING;
+    const calls = gateway({
+      "/_mapo/ai/status": () => status,
+      "/_mapo/ai/run": () => {
+        throw Object.assign(fetchError(403), {
+          data: { data: { reason: "write-off" } },
+        });
+      },
+    });
+    const { magic } = mounted(detail({ fields: computed(() => EVENT) }));
+    await useMapoAiStatus().refresh();
+    await flush();
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary.";
+    const { write: _write, ...off } = WRITING;
+    status = off;
+
+    await magic.write.write();
+    await flush();
+
+    expect(magic.fill.error.value?.message).toBe("mapo.ai.errors.writeOff");
+    const asked = calls.filter((call) => call.path === "/_mapo/ai/status");
+    expect(asked.length).toBeGreaterThan(1);
+    expect(magic.write.offered.value).toBe(false);
+    expect(magic.mode.value).toBe("extract");
+  });
+
+  it("previews a call of Scrivi with its request, its fields and the record", async () => {
+    const { calls, magic } = await writing(WRITING, {
+      routes: {
+        "/_mapo/ai/run/preview": () => ({
+          task: "write",
+          provider: { id: "ollama", model: "gemma4:12b" },
+          prompt: 1,
+          instructions: "Rules",
+          operator: "A summary.",
+          parts: [{ name: "Record", chars: 10 }],
+          entities: [],
+        }),
+      },
+      model: { title: "Night" },
+    });
+    magic.mode.value = "write";
+    magic.write.request.value = "A summary.";
+
+    await magic.loadPreview();
+
+    const asked = calls.find((call) => call.path === "/_mapo/ai/run/preview");
+    expect(asked?.options.body).toMatchObject({
+      task: "write",
+      instructions: "A summary.",
+      write: {
+        fields: ["excerpt", "body"],
+        record: { title: "Night" },
+      },
+    });
+    expect(magic.preview.value.answer?.task).toBe("write");
+    magic.write.request.value = "Another summary.";
+    expect(magic.preview.value.stale).toBe(true);
   });
 });

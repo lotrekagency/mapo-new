@@ -7,8 +7,10 @@ import type {
 } from "@mapomodule/form/types";
 import MapoAiMagicFillAction from "../runtime/components/MapoAiMagicFillAction.vue";
 import MapoAiMagicFillBanner from "../runtime/components/MapoAiMagicFillBanner.vue";
+import MapoAiMagicFillCleanup from "../runtime/components/MapoAiMagicFillCleanup.vue";
 import MapoAiMagicFillPanel from "../runtime/components/MapoAiMagicFillPanel.vue";
 import MapoAiMagicFillPreview from "../runtime/components/MapoAiMagicFillPreview.vue";
+import type { MapoAiMediaLibrary } from "../runtime/composables/magicFillMedia";
 import { useMapoAiMagicFill } from "../runtime/composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../runtime/composables/useMapoAiMagicFill";
 import { useMapoAiStatus } from "../runtime/composables/useMapoAiStatus";
@@ -246,6 +248,37 @@ const USlideover: Component = {
   },
 };
 
+/** Each modal mounted, and whether it is open. */
+const modals: Array<{ readonly open: boolean }> = [];
+
+/** As Nuxt UI's: its title, description, body and footer while open. */
+const UModal: Component = {
+  name: "UModal",
+  props: { open: Boolean, title: String, description: String },
+  emits: ["update:open"],
+  setup(
+    props: { open?: boolean; title?: string; description?: string },
+    { slots }: SetupContext,
+  ) {
+    const stub = {
+      get open() {
+        return props.open === true;
+      },
+    };
+    modals.push(stub);
+    onUnmounted(() => modals.splice(modals.indexOf(stub), 1));
+    return () =>
+      props.open
+        ? h("div", null, [
+            props.title ?? "",
+            props.description ?? "",
+            slots.body?.(),
+            slots.footer?.(),
+          ])
+        : h("div");
+  },
+};
+
 /** Each collapsible mounted: its trigger's label, whether it is open, and a click on its trigger. */
 interface CollapsibleStub {
   readonly label: string;
@@ -285,13 +318,69 @@ const UCollapsible: Component = {
   },
 };
 
+/** Each `UTabs` mounted: its items' values, the one chosen, and a choice as a person makes it. */
+interface TabsStub {
+  readonly values: string[];
+  readonly value: string;
+  select(value: string): void;
+}
+const tabs: TabsStub[] = [];
+
+/** As Nuxt UI's without content: the items' labels, one chosen. */
+const UTabs: Component = {
+  name: "UTabs",
+  props: { modelValue: [String, Number], items: Array },
+  emits: ["update:modelValue"],
+  setup(
+    props: {
+      modelValue?: string | number;
+      items?: Array<{ label?: string; value?: string }>;
+    },
+    { emit }: SetupContext<["update:modelValue"]>,
+  ) {
+    const stub: TabsStub = {
+      get values() {
+        return (props.items ?? []).map((item) => String(item.value));
+      },
+      get value() {
+        return String(props.modelValue ?? "");
+      },
+      select(value) {
+        emit("update:modelValue", value);
+      },
+    };
+    tabs.push(stub);
+    onUnmounted(() => tabs.splice(tabs.indexOf(stub), 1));
+    return () =>
+      h(
+        "div",
+        null,
+        (props.items ?? []).map((item) => item.label ?? ""),
+      );
+  },
+};
+
+/** As Nuxt UI's: its label, its control, its help. */
+const UFormField: Component = {
+  name: "UFormField",
+  props: { label: String, help: String },
+  setup(props: { label?: string; help?: string }, { slots }: SetupContext) {
+    return () =>
+      h("div", null, [props.label ?? "", slots.default?.(), props.help ?? ""]);
+  },
+};
+
 const STUBS: Record<string, Component> = {
   UButton,
+  UTabs,
+  UFormField,
   UCheckbox,
   USlideover,
+  UModal,
   UCollapsible,
   UAlert,
   UIcon: passthrough("UIcon"),
+  UAvatar: passthrough("UAvatar"),
   UTextarea: passthrough("UTextarea"),
   UInput,
   UFileUpload: passthrough("UFileUpload"),
@@ -299,6 +388,7 @@ const STUBS: Record<string, Component> = {
   // Registered by name, as the module registers them for the app.
   MapoAiMagicFillPanel,
   MapoAiMagicFillPreview,
+  MapoAiMagicFillCleanup,
 };
 
 const STATUS = {
@@ -417,11 +507,12 @@ let app: App<HeadlessNode> | undefined;
 function mountDetail(
   form: MapoAiMagicFillDetail,
   extra: Component[] = [],
+  library?: MapoAiMediaLibrary,
 ): HeadlessNode {
   const root: Component = {
     render: () => [
-      h(MapoAiMagicFillBanner, { detail: form }),
-      h(MapoAiMagicFillAction, { detail: form }),
+      h(MapoAiMagicFillBanner, { detail: form, library }),
+      h(MapoAiMagicFillAction, { detail: form, library }),
       ...extra.map((part) => h(part, { detail: form })),
     ],
   };
@@ -439,11 +530,13 @@ const checkbox = (label: string) =>
 const APPLY_SELECTED = "mapo.ai.magicFill.summary.applySelected";
 
 beforeEach(() => {
+  tabs.splice(0);
   inputs.splice(0);
   buttons.splice(0);
   checkboxes.splice(0);
   alerts.splice(0);
   slideovers.splice(0);
+  modals.splice(0);
   collapsibles.splice(0);
   requests.splice(0);
   runs.splice(0);
@@ -579,6 +672,37 @@ describe("Magic Fill's parts on a detail", () => {
     await settle();
     expect(form.model.value.title).toBe("About us");
     expect(checkbox("Title")).toBeUndefined();
+  });
+
+  it("say where the gateway found the proof of a value that waits", async () => {
+    gateway(STATUS, {
+      title: {
+        status: "filled",
+        value: "About us",
+        verified: true,
+        quotes: [
+          {
+            quote: "Title: About us",
+            where: "",
+            found: true,
+            at: { part: "programma.pdf", page: 2 },
+          },
+        ],
+      },
+    });
+    const form = { ...detail(FIELDS), isNew: computed(() => false) };
+    form.model.value = { title: "Home" };
+    const root = mountDetail(form);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.text.value = "Title: About us";
+
+    await magic.extract();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.fill.provenIn");
+    expect(textOf(root)).not.toContain("mapo.ai.fill.proven ");
   });
 
   it("name a choice by its label and a record by its name, and leave a record found under another name unticked", async () => {
@@ -1036,6 +1160,383 @@ describe("Magic Fill's panel: links", () => {
   });
 });
 
+describe("Magic Fill's panel: Find", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+  ];
+  const SITE = "mapo.ai.magicFill.search.siteLabel";
+  const QUERY = "mapo.ai.magicFill.search.queryLabel";
+  const FIND = "mapo.ai.magicFill.search.find";
+  const ADD = "mapo.ai.magicFill.search.add";
+  const SEE = "mapo.ai.magicFill.search.preview";
+  const SEARCHING = {
+    ...STATUS,
+    links: true,
+    search: "all",
+    providers: [{ id: "mock", label: "Mock", models: ["mock"], search: true }],
+  };
+  const FOUND = {
+    status: "found",
+    pages: [
+      {
+        url: "https://festival.example/autumn",
+        title: "Autumn festival",
+        why: "The festival's own page.",
+      },
+      { url: "https://news.example/autumn", date: "2026-10-02" },
+    ],
+    queries: ["autumn festival 2026"],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 1, outputTokens: 1, searches: 1 },
+  };
+
+  async function opened(
+    status: Record<string, unknown>,
+    backend: Record<string, unknown> = {},
+  ): Promise<HeadlessNode> {
+    gateway(
+      status,
+      {},
+      {
+        "/_mapo/ai/search": FOUND,
+        "/_mapo/ai/read/link": { status: "off" },
+        ...backend,
+      },
+    );
+    const root = mountDetail(detail(FIELDS));
+    await useMapoAiStatus().refresh();
+    await settle();
+    button("mapo.ai.magicFill.action")?.click();
+    await settle();
+    return root;
+  }
+
+  it("offer Find only where status turns the search on and the provider searches", async () => {
+    await opened({ ...STATUS, links: true });
+    expect(button(FIND)).toBeUndefined();
+
+    app?.unmount();
+    await opened({ ...SEARCHING, providers: STATUS.providers });
+    expect(button(FIND)).toBeUndefined();
+
+    app?.unmount();
+    await opened(SEARCHING);
+    expect(button(FIND)).toBeDefined();
+    expect(inputs.find((one) => one.label === SITE)).toBeDefined();
+  });
+
+  it("come first in the panel, and search the operator's words on Enter", async () => {
+    await opened(SEARCHING);
+    const query = inputs.find((one) => one.label === QUERY);
+    const link = inputs.find(
+      (one) => one.label === "mapo.ai.magicFill.linkLabel",
+    );
+
+    expect(query).toBeDefined();
+    expect(inputs.indexOf(query!)).toBeLessThan(inputs.indexOf(link!));
+    query?.type("Autumn festival");
+    await settle();
+    query?.enter();
+    await settle();
+
+    expect(query?.value).toBe("Autumn festival");
+    expect(requests).toContain("/_mapo/ai/search");
+    expect(checkboxes).toHaveLength(2);
+  });
+
+  it("say why a preview read nothing, and offer it again", async () => {
+    const root = await opened(SEARCHING, {
+      "/_mapo/ai/read/link": { status: "unreachable", reason: "timeout" },
+    });
+    button(FIND)?.click();
+    await settle();
+
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.linkStates.unreachable");
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(2);
+  });
+
+  it("keep Add to the links off while a ticked page is read for its preview", async () => {
+    await opened(SEARCHING, {
+      "/_mapo/ai/read/link": new Promise(() => undefined),
+    });
+    button(FIND)?.click();
+    await settle();
+
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+    checkboxes[0]?.click();
+    await settle();
+
+    expect(button(ADD)?.disabled).toBe(true);
+    checkboxes[1]?.click();
+    checkboxes[0]?.click();
+    await settle();
+    expect(button(ADD)?.disabled).toBe(false);
+  });
+
+  it("preview a found page's text, read once by the link reader, and add it without reading it again", async () => {
+    const root = await opened(SEARCHING, {
+      "/_mapo/ai/read/link": {
+        status: "read",
+        reader: "html",
+        url: "https://festival.example/autumn",
+        parts: [
+          {
+            kind: "text",
+            name: "festival.example/autumn",
+            text: "The autumn festival returns to the park.",
+          },
+        ],
+      },
+    });
+    button(FIND)?.click();
+    await settle();
+
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(2);
+    buttons.find((one) => one.label === SEE)?.click();
+    await settle();
+
+    expect(textOf(root)).toContain("The autumn festival returns to the park.");
+    expect(buttons.filter((one) => one.label === SEE)).toHaveLength(1);
+    checkboxes[0]?.click();
+    await settle();
+    button(ADD)?.click();
+    await settle();
+    expect(
+      requests.filter((path) => path === "/_mapo/ai/read/link"),
+    ).toHaveLength(1);
+    expect(textOf(root)).toContain("mapo.ai.magicFill.linkStates.read");
+  });
+
+  it("list the pages found with what the model searched, none ticked, and add the ticked ones to the links", async () => {
+    const root = await opened(SEARCHING);
+
+    button(FIND)?.click();
+    await settle();
+
+    expect(requests).toContain("/_mapo/ai/search");
+    const text = textOf(root);
+    expect(text).toContain("mapo.ai.magicFill.search.searched");
+    expect(text).toContain("Autumn festival");
+    expect(text).toContain("The festival's own page.");
+    expect(text).toContain("news.example/autumn");
+    expect(checkboxes.map((one) => one.checked)).toEqual([false, false]);
+    expect(button(ADD)?.disabled).toBe(true);
+
+    checkboxes[1]?.click();
+    await settle();
+    expect(button(ADD)?.disabled).toBe(false);
+    button(ADD)?.click();
+    await settle();
+
+    expect(
+      requests.filter((path) => path === "/_mapo/ai/read/link"),
+    ).toHaveLength(1);
+    expect(checkboxes).toEqual([]);
+    expect(textOf(root)).toContain("news.example/autumn");
+  });
+});
+
+describe("Magic Fill's panel and banner: Scrivi", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "excerpt", type: "textarea", label: "Excerpt" },
+  ];
+  const WRITING = { ...STATUS, links: true, write: true };
+  const WRITE = "mapo.ai.magicFill.write.run";
+  const MUSEUM = "https://museum.example/night";
+  const WRITTEN = {
+    task: "write",
+    status: "answered",
+    result: {
+      readable: true,
+      fields: {
+        excerpt: {
+          status: "written",
+          value: "An evening at the museum.",
+          facts: [
+            {
+              fact: "On 2 October.",
+              source: "material",
+              quote: "2 October",
+              verified: true,
+            },
+            {
+              fact: "Opened in 1998.",
+              source: "knowledge",
+              url: "https://wiki.example/museum",
+              verified: false,
+            },
+          ],
+          checks: { unsourced: ["20 euro"] },
+        },
+      },
+      warnings: [],
+    },
+    sources: [{ url: MUSEUM, title: "The night" }],
+    provider: { id: "mock", model: "mock" },
+    prompt: 1,
+    usage: { inputTokens: 1, outputTokens: 1 },
+  };
+
+  async function opened(status: Record<string, unknown>) {
+    gateway(status, {}, { "/_mapo/ai/read/link": { status: "off" } });
+    const form = detail(FIELDS);
+    const root = mountDetail(form);
+    await useMapoAiStatus().refresh();
+    await settle();
+    button("mapo.ai.magicFill.action")?.click();
+    await settle();
+    return { form, root };
+  }
+
+  it("offer the tabs only where status says the gateway writes", async () => {
+    await opened(STATUS);
+    expect(tabs).toEqual([]);
+
+    app?.unmount();
+    await opened(WRITING);
+    expect(tabs[0]?.values).toEqual(["extract", "write"]);
+    expect(tabs[0]?.value).toBe("extract");
+  });
+
+  it("show the request, the fields to write, ticked as they start, and the record, without Extract's instructions", async () => {
+    const { form, root } = await opened(WRITING);
+
+    tabs[0]?.select("write");
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.request");
+    // A new record: every empty text is ticked, the title too.
+    expect(checkbox("Title")?.checked).toBe(true);
+    expect(checkbox("Excerpt")?.checked).toBe(true);
+    expect(checkbox("mapo.ai.magicFill.write.record")?.checked).toBe(true);
+    expect(
+      collapsibles.some(
+        (one) => one.label === "mapo.ai.magicFill.instructions",
+      ),
+    ).toBe(false);
+    // Scrivi waits for a request, never for a source.
+    expect(button(WRITE)?.disabled).toBe(true);
+    useMapoAiMagicFill(form).write.request.value = "A summary for families.";
+    await settle();
+    expect(button(WRITE)?.disabled).toBe(false);
+  });
+
+  it("list each text written with its facts, their sources and the checks, and the search's pages to add as links", async () => {
+    const { form, root } = await opened(WRITING);
+    tabs[0]?.select("write");
+    useMapoAiMagicFill(form).write.request.value = "A summary.";
+    await settle();
+    runs.push(WRITTEN);
+
+    button(WRITE)?.click();
+    await settle();
+    await settle();
+
+    // The whole text, to read before it goes in; the facts behind one line.
+    expect(
+      collapsibles.some((one) =>
+        one.label.startsWith("mapo.ai.magicFill.write.readText"),
+      ),
+    ).toBe(true);
+    expect(textOf(root)).toContain("An evening at the museum.");
+    expect(textOf(root)).not.toContain(
+      "mapo.ai.magicFill.write.facts.material",
+    );
+    for (const facts of collapsibles.filter((one) =>
+      one.label.startsWith("mapo.ai.magicFill.write.factsSummary"),
+    ))
+      facts.toggle();
+    await settle();
+    const text = textOf(root);
+    expect(text).toContain("mapo.ai.magicFill.summary.writtenTitle");
+    expect(text).toContain("mapo.ai.magicFill.write.facts.material");
+    expect(text).toContain("mapo.ai.magicFill.write.facts.knowledge");
+    expect(text).toContain("mapo.ai.fill.written.unsourced");
+    // An address the model gave of its own is shown whole, never a link.
+    expect(button("wiki.example/museum")).toBeUndefined();
+    expect(text).toContain("https://wiki.example/museum");
+    expect(button("The night")).toBeDefined();
+    // A text with a number no source gives waits for the operator's tick.
+    expect(checkbox("Excerpt")?.checked).toBe(false);
+
+    button("mapo.ai.magicFill.write.addSources")?.click();
+    await settle();
+    expect(textOf(root)).not.toContain("mapo.ai.magicFill.write.sources");
+    expect(button("The night")).toBeUndefined();
+    expect(useMapoAiMagicFill(form).links.value[0]?.url).toBe(MUSEUM);
+
+    checkbox("Excerpt")?.click();
+    await settle();
+    button(APPLY_SELECTED)?.click();
+    await settle();
+    expect(form.model.value.excerpt).toBe("An evening at the museum.");
+  });
+});
+
+describe("Magic Fill's banner: a medium of the library for Scrivi", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "title", type: "text", label: "Title" },
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+  ];
+  const NIGHT = {
+    id: 7,
+    file: "https://cdn.example/media/notte.jpg",
+    title: "Notte",
+    mime_type: "image/jpeg",
+  };
+
+  it("say what the library found for the AI's words, tick the cover once the operator picks it, and apply it", async () => {
+    gateway({ ...STATUS, write: true });
+    const library: MapoAiMediaLibrary = {
+      canAdd: () => true,
+      canDelete: () => true,
+      find: vi.fn(async () => [NIGHT]),
+      upload: vi.fn(async () => ({})),
+      remove: vi.fn(async () => []),
+      confirm: vi.fn(async () => true),
+    };
+    const form = detail(FIELDS);
+    const root = mountDetail(form, [], library);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.write.request.value = "A cover.";
+    runs.push({
+      task: "write",
+      status: "answered",
+      result: {
+        readable: true,
+        fields: { cover: { status: "library", words: "planetario notte" } },
+        warnings: [],
+      },
+      provider: { id: "mock", model: "mock" },
+      prompt: 1,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+
+    await magic.write.write();
+    await settle();
+    await settle();
+
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.library.found");
+    expect(checkbox("Cover")?.disabled).toBe(true);
+    magic.media.pick("cover", 7);
+    await settle();
+    expect(textOf(root)).toContain("mapo.ai.magicFill.write.library.chosen");
+    expect(checkbox("Cover")?.checked).toBe(true);
+    button(APPLY_SELECTED)?.click();
+    await settle();
+    expect(form.model.value.cover).toEqual(NIGHT);
+    expect(library.upload).not.toHaveBeenCalled();
+  });
+});
+
 describe("Magic Fill's banner: what waits", () => {
   const TAGS: AnyFieldDescriptor[] = [
     {
@@ -1133,5 +1634,174 @@ describe("Magic Fill's banner: what waits", () => {
     await settle();
 
     expect(revealField).toHaveBeenCalledWith("title");
+  });
+});
+
+describe("Magic Fill's banner: media", () => {
+  const FIELDS: AnyFieldDescriptor[] = [
+    { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+    { key: "gallery", type: "media-m2m", label: "Gallery" },
+  ];
+  const MEDIA_STATUS = {
+    ...STATUS,
+    contract: 3,
+    links: true,
+    media: true,
+    mediaFolder: 12,
+  };
+  const PAGE = "https://museo.example/notte";
+  const LINK_ANSWER = {
+    status: "read",
+    reader: "html",
+    url: PAGE,
+    parts: [
+      {
+        kind: "text",
+        text: "La cupola ![La cupola di notte](M1). Il telescopio ![](M2).",
+        name: "museo.example/notte",
+      },
+    ],
+    media: [
+      {
+        ref: "M1",
+        url: "https://museo.example/img/cupola.jpg",
+        kind: "image",
+        alt: "La cupola di notte",
+        ticket: "t-cupola",
+      },
+      {
+        ref: "M2",
+        url: "https://museo.example/img/telescopio.png",
+        kind: "image",
+        ticket: "t-telescopio",
+      },
+    ],
+  };
+  const NAMES: Record<string, [string, string]> = {
+    "t-cupola": ["cupola.jpg", "image/jpeg"],
+    "t-telescopio": ["telescopio.png", "image/png"],
+  };
+  const media = (value: unknown) => ({
+    status: "filled",
+    value,
+    verified: false,
+    quotes: [],
+    media: true,
+  });
+
+  /** The gateway of the other tests, with `media` answering each ticket's file. */
+  function mediaGateway(fields: Record<string, unknown>): void {
+    gateway(MEDIA_STATUS, fields, { "/_mapo/ai/read/link": LINK_ANSWER });
+    const raw = async (
+      _path: string,
+      options: { body: { ticket: string } },
+    ) => {
+      const [name, type] = NAMES[options.body.ticket] ?? ["x", "x/x"];
+      return {
+        _data: new Blob([`bytes of ${name}`], { type }),
+        headers: new Headers({
+          "content-type": type,
+          "content-disposition": `attachment; filename="${name}"`,
+        }),
+      };
+    };
+    nuxt.app.$mapoFetch = Object.assign(
+      nuxt.app.$mapoFetch as (path: string) => Promise<unknown>,
+      { raw },
+    );
+  }
+
+  /** A library in memory: nothing found, every upload a new medium. */
+  function library() {
+    let next = 100;
+    return {
+      canAdd: () => true,
+      canDelete: () => true,
+      find: vi.fn(async (_search: string) => [] as unknown[]),
+      upload: vi.fn(async (payload: { file: File; title?: string }) => ({
+        id: next++,
+        file: `https://cdn.example/media/${payload.file.name}`,
+        title: payload.title,
+        mime_type: payload.file.type,
+      })),
+      remove: vi.fn(async (ids: number[]) =>
+        ids.map((id) => ({ id, removed: true })),
+      ),
+      confirm: vi.fn(async (_asked: { title: string }) => true),
+    } satisfies MapoAiMediaLibrary;
+  }
+
+  const settleAll = async () => {
+    for (let round = 0; round < 6; round += 1) await settle();
+  };
+
+  it("show what became of each medium, upload them once confirmed, and offer to delete them after Undo all", async () => {
+    mediaGateway({ cover: media("M1"), gallery: media(["M1", "M2"]) });
+    const form = detail(FIELDS);
+    const shelf = library();
+    const root = mountDetail(form, [], shelf);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.attachLink(PAGE);
+    await settleAll();
+
+    await magic.extract();
+    await settleAll();
+
+    // Each medium by its name, checked and ready to go up, into the folder.
+    const text = textOf(root);
+    expect(text).toContain("cupola.jpg");
+    expect(text).toContain("telescopio.png");
+    expect(text).toContain("mapo.ai.magicFill.media.ready");
+    expect(text).toContain("mapo.ai.magicFill.media.folder");
+    expect(checkbox("Cover")?.checked).toBe(true);
+    // A medium the AI picked says so, never that no quote proves it.
+    expect(text).toContain("mapo.ai.fill.mediumPicked");
+    expect(text).not.toContain("mapo.ai.magicFill.summary.reasons.not-proven");
+
+    button(APPLY_SELECTED)?.click();
+    await settleAll();
+
+    expect(shelf.confirm).toHaveBeenCalledTimes(1);
+    expect(shelf.upload).toHaveBeenCalledTimes(2);
+    expect(form.model.value.cover).toMatchObject({ id: 100 });
+    expect(form.model.value.gallery).toMatchObject([{ id: 100 }, { id: 101 }]);
+
+    button("mapo.ai.magicFill.summary.undoAll")?.click();
+    await settleAll();
+
+    expect(form.model.value.cover).toBeUndefined();
+    expect(modals.some((one) => one.open)).toBe(true);
+    expect(textOf(root)).toContain("mapo.ai.magicFill.media.cleanup.title");
+    button("mapo.ai.magicFill.media.cleanup.remove")?.click();
+    await settleAll();
+
+    expect(shelf.remove).toHaveBeenCalledWith([100, 101]);
+    expect(modals.some((one) => one.open)).toBe(false);
+  });
+
+  it("keep every medium when the operator closes the cleaning", async () => {
+    mediaGateway({ cover: media("M1") });
+    const form = detail(FIELDS);
+    const shelf = library();
+    mountDetail(form, [], shelf);
+    await useMapoAiStatus().refresh();
+    await settle();
+    const magic = useMapoAiMagicFill(form);
+    magic.attachLink(PAGE);
+    await settleAll();
+    await magic.extract();
+    await settleAll();
+    button(APPLY_SELECTED)?.click();
+    await settleAll();
+
+    button("mapo.ai.magicFill.summary.undoAll")?.click();
+    await settleAll();
+    button("mapo.ai.magicFill.media.cleanup.keep")?.click();
+    await settleAll();
+
+    expect(shelf.remove).not.toHaveBeenCalled();
+    expect(modals.some((one) => one.open)).toBe(false);
   });
 });

@@ -39,8 +39,7 @@ export function mapoAiLinkDependencies(
     timeout: options.web.timeout,
     maxBytes: options.limits.maxFileBytes,
     ...(LANGUAGES.test(languages) ? { languages } : {}),
-    fetcher:
-      registeredMapoAiFetcher() ?? mapoFetcher(rules, options.web.userAgent),
+    fetcher: mapoAiLinkFetcher(rules, options.web.userAgent),
     read: mapoAiReadDependencies(event, session),
     count: () =>
       refuseOverLimit(
@@ -52,6 +51,17 @@ export function mapoAiLinkDependencies(
 /** Whether `read/link` reads pages, as `status` says it. */
 export function mapoAiLinksAreOn(event?: H3Event): boolean {
   return linksAreOn(mapoAiRunOptions(event));
+}
+
+/**
+ * The fetcher of links and of a source's media: the app's, else Mapo's,
+ * whose guard of the network opens the hosts of `rules` only.
+ */
+export function mapoAiLinkFetcher(
+  rules: MapoAiLinkRules,
+  userAgent: string,
+): MapoAiFetcher {
+  return registeredMapoAiFetcher() ?? mapoFetcher(rules, userAgent);
 }
 
 /**

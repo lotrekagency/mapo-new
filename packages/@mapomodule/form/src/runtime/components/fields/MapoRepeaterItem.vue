@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, watchEffect } from "vue";
+import { ref, computed, inject, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AnyFieldDescriptor,
@@ -11,6 +11,7 @@ import { useMapoForm, injectMapoForm } from "../../composables/useMapoForm.js";
 import { useFocusMode } from "../../composables/useFocusMode.js";
 import { annotationGroups, entriesUnder } from "../../utils/annotations.js";
 import MapoFormAnnotationBadges from "../MapoFormAnnotationBadges.vue";
+import { isFieldRemoved, isFieldShown } from "../../utils/tabVisibility.js";
 import MapoFormField from "../MapoFormField.vue";
 
 const { t } = useI18n();
@@ -160,6 +161,25 @@ const itemAnnotationGroups = computed(() =>
   ),
 );
 
+// ─── Visibility ──────────────────────────────────────────────────────────────
+
+// Each field of the item sits in a grid cell, and the cell follows the field as
+// it does in a form section: `visible` removes it with the field, so it leaves
+// no gap in its row; `show` hides it and keeps the field mounted, with its
+// state. The predicates read the item's model, like the fields inside.
+const keptFields = computed(() =>
+  props.fields.filter((field) => !isFieldRemoved(field, localModel.value)),
+);
+
+function isShown(field: AnyFieldDescriptor): boolean {
+  return isFieldShown(field, localModel.value);
+}
+
+// With no field to show, the item body goes as well: empty, its padding would
+// still open a blank strip under the header.
+const hasKeptFields = computed(() => keptFields.value.length > 0);
+const hasShownFields = computed(() => keptFields.value.some(isShown));
+
 // ─── Preview label ────────────────────────────────────────────────────────────
 
 const label = computed(
@@ -179,6 +199,11 @@ const isCompressed = computed(() => {
   return hasMiniCard && (props.totalItems ?? 0) >= threshold;
 });
 
+// The item body renders while the item is open, not shrunk to its mini-card,
+// and `visible` keeps one of its fields.
+const isOpen = computed(() => expanded.value && !isCompressed.value);
+const rendersBody = computed(() => isOpen.value && hasKeptFields.value);
+
 const miniCard = computed(() =>
   miniCardAttrs.value?.miniCard?.(localModel.value, props.index),
 );
@@ -197,17 +222,26 @@ const statusColorClass = computed(
 // ─── Focus Mode ──────────────────────────────────────────────────────────────
 
 const focusMode = useFocusMode();
+// An item shown in focus mode gets no focus mode button (see MapoFocusPortal).
+const inFocusMode = inject("mapoInFocusMode", false);
 
 function enterFocusMode() {
+  // What focus mode got, then what it last handed back. It hands back its
+  // whole copy, so only the keys it changed since are applied: a value the
+  // item got meanwhile (an inline write still in its debounce when focus mode
+  // opened) stays. The watcher on `localModel` emits the change.
+  let handed = { ...localModel.value };
   focusMode.enter({
     descriptor: props.repeaterDescriptor as AnyFieldDescriptor,
     fields: props.fields,
-    model: { ...localModel.value },
+    model: handed,
     errors: itemErrors,
     annotations: itemAnnotations,
     onUpdate: (val) => {
-      localModel.value = { ...val };
-      emit("update:item", localModel.value);
+      for (const key of Object.keys(val)) {
+        if (val[key] !== handed[key]) localModel.value[key] = val[key];
+      }
+      handed = { ...val };
     },
     registry: props.registry,
     languages: props.languages,
@@ -379,6 +413,7 @@ function enterFocusMode() {
 
         <!-- Focus mode -->
         <UButton
+          v-if="!inFocusMode"
           size="xs"
           variant="ghost"
           color="neutral"
@@ -437,9 +472,14 @@ function enterFocusMode() {
 
     <!-- ── Item body (fields) ──────────────────────────────────────────────── -->
     <!-- COL_SPAN: Tailwind v4 requires static classes — do not use dynamic template literals. -->
-    <div v-if="expanded && !isCompressed" class="grid grid-cols-12 gap-5 p-4">
+    <div
+      v-if="rendersBody"
+      v-show="hasShownFields"
+      class="grid grid-cols-12 gap-5 p-4"
+    >
       <div
-        v-for="field in fields"
+        v-for="field in keptFields"
+        v-show="isShown(field)"
         :key="field.key as string"
         :class="{
           'col-span-1': field.cols === 1,

@@ -3,8 +3,9 @@
  * "What I send to the AI", in Magic Fill's panel: what a call would send
  * now, as the gateway composes it with `run/preview`, which calls no
  * provider. The model; the rules and instructions the model reads (Mapo's,
- * the app's, the admins', the record); the operator's instructions; the
- * source, by part and length; the fields the AI may fill and those kept
+ * the app's, the admins', the record); the operator's instructions, or
+ * Write's request; the source, by part and length; the fields the AI may
+ * fill, or write, and those kept
  * away from it, with why. Never a key. Asked when it is shown with nothing
  * current to show, and again on request: a change to the panel marks it
  * stale and asks nothing by itself, so opening it again or typing spends
@@ -46,6 +47,19 @@ const sourceLines = computed(() => {
         : t("mapo.ai.magicFill.preview.pasted", { n: part.chars }),
     );
 });
+
+/** The media of the source, as the model reads them: reference, kind, file. */
+const mediaLines = computed(() =>
+  (answer.value?.media ?? []).map((medium) =>
+    [
+      medium.ref,
+      t(`mapo.ai.magicFill.media.kinds.${medium.kind}`),
+      medium.name ?? "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ),
+);
 
 /** Why a field is kept away, in words; a reason this client does not name, as written. */
 function reasonText(reason: string): string {
@@ -106,7 +120,11 @@ function reasonText(reason: string): string {
       </div>
       <div v-if="answer.operator">
         <dt class="font-medium">
-          {{ t("mapo.ai.magicFill.preview.operator") }}
+          {{
+            answer.task === "write"
+              ? t("mapo.ai.magicFill.preview.request")
+              : t("mapo.ai.magicFill.preview.operator")
+          }}
         </dt>
         <dd>
           <pre
@@ -123,10 +141,22 @@ function reasonText(reason: string): string {
           </ul>
         </dd>
       </div>
+      <div v-if="mediaLines.length">
+        <dt class="font-medium">{{ t("mapo.ai.magicFill.preview.media") }}</dt>
+        <dd>
+          <ul>
+            <li v-for="line in mediaLines" :key="line">{{ line }}</li>
+          </ul>
+        </dd>
+      </div>
       <template v-for="(entity, index) in answer.entities" :key="index">
         <div>
           <dt class="font-medium">
-            {{ t("mapo.ai.magicFill.preview.fields") }}
+            {{
+              answer.task === "write"
+                ? t("mapo.ai.magicFill.preview.fieldsToWrite")
+                : t("mapo.ai.magicFill.preview.fields")
+            }}
           </dt>
           <dd>
             {{

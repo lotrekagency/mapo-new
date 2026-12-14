@@ -61,6 +61,15 @@ export const EVENT_FIELDS: AnyFieldDescriptor[] = [
     tab: "Content",
     translatable: true,
   },
+  // A medium with the event's own alternative text and caption: Magic Fill
+  // picks one of the source's images, and gives it the source's words.
+  {
+    key: "poster",
+    type: "enhanced-media",
+    label: "Poster",
+    tab: "Content",
+    attrs: { mime: "image/*" },
+  },
   {
     key: "booking_url",
     type: "url",
@@ -153,6 +162,14 @@ export const EVENT_FIELDS: AnyFieldDescriptor[] = [
         },
       },
       { key: "role", type: "text", label: "Role", cols: 6 },
+      // A medium inside each item: Magic Fill proposes a photo of the
+      // source for a speaker, which goes up with the speaker's item.
+      {
+        key: "photo",
+        type: "media",
+        label: "Photo",
+        attrs: { mime: "image/*" },
+      },
     ],
   },
   // A backoffice user, by email: few enough to list for the AI, but an

@@ -34,6 +34,48 @@ export interface MapoAiProviderCapabilities {
   streaming: boolean;
   /** Can call tools, for a conversational agent. The gateway calls none. */
   tools: boolean;
+  /**
+   * Searches the web with the provider's own search, during a call the
+   * gateway turns it on for (`search` in the request). The search only
+   * reads the web: the model gets no other tool and no action. Absent: it
+   * does not search, and the gateway never asks it to.
+   */
+  search?: boolean;
+}
+
+/**
+ * The web search the gateway turns on for one call: the most searches the
+ * model may make, and the sites it may or may not search, by host
+ * (`example.org`, its subdomains included).
+ */
+export interface MapoAiProviderSearch {
+  /** Searches the call may make at most. */
+  maxSearches: number;
+  /** Only these sites: the operator's "only on this site". */
+  allowedDomains?: readonly string[];
+  /** Never these sites: the hosts the app keeps out. */
+  blockedDomains?: readonly string[];
+}
+
+/** A page a provider's search returned. */
+export interface MapoAiSearchResult {
+  /** Its address: `http:` or `https:`. */
+  url: string;
+  /** Its title, as the search gave it. */
+  title?: string;
+  /** When it was published or updated, as the search wrote it. */
+  date?: string;
+}
+
+/**
+ * What the provider's search did in a call, read from the provider's own
+ * data, never from the text of the model: the queries it ran, the pages it
+ * returned, and the searches to pay.
+ */
+export interface MapoAiProviderSearchFound {
+  queries: string[];
+  results: MapoAiSearchResult[];
+  searches: number;
 }
 
 /** A model a provider's server has, as `listModels()` reads it. */
@@ -46,9 +88,13 @@ export interface MapoAiModelInfo {
   images?: boolean;
 }
 
-/** What the gateway asks a provider. */
+/**
+ * What the gateway asks a provider. `task` is `search` for a call that
+ * finds a record's pages on the web: the gateway makes one only to a
+ * provider that declares `capabilities.search`, always with `search`.
+ */
 export interface MapoAiProviderRequest {
-  task: AiContract["task"];
+  task: AiContract["task"] | "search";
   /** The model to call, one the app allows. */
   model: string;
   /**
@@ -75,6 +121,13 @@ export interface MapoAiProviderRequest {
    * when no level has one. Never log it.
    */
   apiKey?: string;
+  /**
+   * The web search of this call, for a provider that declares
+   * `capabilities.search`: absent, the call searches nothing. The answer
+   * then holds the JSON in its text, as the prompt's schema says, without
+   * the provider's structured outputs.
+   */
+  search?: MapoAiProviderSearch;
 }
 
 /**
@@ -83,11 +136,24 @@ export interface MapoAiProviderRequest {
  * `model`, the model that answered, when it is not the one asked: a
  * provider that retried the call on another model, as Anthropic does when
  * its safety filters decline a request. The gateway's answer and its audit
- * name that model.
+ * name that model. With `search`, what the web search of a call that had
+ * one did; `usage.searches` counts the searches to pay.
  */
 export type MapoAiProviderAnswer =
-  | { status: "answered"; output: unknown; usage: MapoAiUsage; model?: string }
-  | { status: "refused"; refusal: string; usage: MapoAiUsage; model?: string };
+  | {
+      status: "answered";
+      output: unknown;
+      usage: MapoAiUsage;
+      model?: string;
+      search?: MapoAiProviderSearchFound;
+    }
+  | {
+      status: "refused";
+      refusal: string;
+      usage: MapoAiUsage;
+      model?: string;
+      search?: MapoAiProviderSearchFound;
+    };
 
 /** A source of answers the gateway can call. */
 export interface MapoAiProvider {

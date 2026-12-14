@@ -7,10 +7,12 @@
  * same from the same descriptions.
  *
  * Safety comes first. A secret, a read-only value, an excluded field or a
- * media field never becomes fillable, wherever the schema says so: beside a
- * union, inside one of its branches, behind a `$ref`, on an object around a
- * dotted key, in a part of the schema the form's reader cannot read, inside
- * the items of a list, or in any declaration of a nested value.
+ * file never becomes fillable, wherever the schema says so: beside a union,
+ * inside one of its branches, behind a `$ref`, on an object around a dotted
+ * key, in a part of the schema the form's reader cannot read, inside the
+ * items of a list, or in any declaration of a nested value. A media field
+ * (`media`, `media-m2m`, `enhanced-media`) is fillable only when the source
+ * gives media of a kind it takes, and then only with one of them.
  */
 import { ATTRS_KEYWORD, FIELD_KEYWORD } from "@mapomodule/utils";
 import type { JSONSchema } from "@mapomodule/utils";
@@ -21,13 +23,16 @@ import {
 import { readAiOptions } from "./dialect";
 import type { AiPropertyOptions } from "./dialect";
 import { isRecord } from "./guards";
+import { mapoAiMediaKindsOf } from "./media";
+import type { MapoAiMediaKind } from "./media";
 
 // ─── The model ───────────────────────────────────────────────────────────────
 
 /**
  * The kind of value the AI writes into a field. Two are not a single value:
  * `coordinates`, a point of a map field (`{ lat, lng }`), and `list`, the
- * items of a repeater, each with its own fields (`items`).
+ * items of a repeater, each with its own fields (`items`). `media` is the
+ * reference of one of the source's media (`M3`), which the operator uploads.
  */
 export type AiValueKind =
   | "string"
@@ -45,6 +50,7 @@ export type AiValueKind =
   | "choice"
   | "relation"
   | "coordinates"
+  | "media"
   | "list";
 
 /**
@@ -54,7 +60,8 @@ export type AiValueKind =
  *   names a password, a token, a secret or an API, private or access key;
  * - `readonly`: the form does not let the operator change it;
  * - `excluded`: `x-mapo-ai` or the entity's `exclude` list keeps the AI out;
- * - `media`: a file or a media, on either side;
+ * - `media`: a file, on either side; or a media field when the source
+ *   gives no media of a kind it takes;
  * - `relation`: a relation whose endpoint is unknown, so no record can be
  *   looked up;
  * - `unsupported`: a list without choices, a value without a JSON type, a
@@ -119,6 +126,8 @@ export interface AiField {
   description?: string;
   /** The developer's guidance for the AI, from `x-mapo-ai`. */
   hint?: string;
+  /** Guidance for `write` only, in place of `hint` (`ai.writeHint`). */
+  writeHint?: string;
   /** The form or the backend needs a value. */
   required: boolean;
   /** One value per language: the AI fills the current one only. */
@@ -134,15 +143,33 @@ export interface AiField {
   /** Where a `relation` field looks its records up. */
   endpoint?: string;
   /**
+   * For a `media` field: how its value holds media (`one` for `media`,
+   * `many` for `media-m2m`, `enhanced` for `enhanced-media`, a medium with
+   * its alternative text and caption) and the kinds of media it takes, by
+   * its `mime`.
+   */
+  media?: AiMediaField;
+  /**
    * A `relation` whose records never go to the AI as a list, even when
    * few: `x-mapo-ai` with `list: false` on either side. The AI writes the
    * name it reads, which is searched afterwards.
    */
   unlisted?: boolean;
+  /**
+   * A field the AI never writes in `write` (Write): `x-mapo-ai` with
+   * `write: false` on either side. Extract may still fill it.
+   */
+  unwritable?: boolean;
   /** Limits the value must respect; for a `list`, the number of its items. */
   constraints: AiConstraints;
   /** What each item of a `list` holds. */
   items?: AiItems;
+}
+
+/** How a media field holds media, and which. */
+export interface AiMediaField {
+  shape: "one" | "many" | "enhanced";
+  kinds: MapoAiMediaKind[];
 }
 
 /** A field the AI never fills, and why. */
@@ -255,6 +282,12 @@ export interface BuildAiEntityOptions {
    * add to Mapo's, which nothing removes.
    */
   secretWords?: readonly string[];
+  /**
+   * The kinds of the media the source gives. A media field that takes one
+   * of them is fillable, with the reference of a medium; without any, every
+   * media field is left alone.
+   */
+  mediaKinds?: readonly MapoAiMediaKind[];
 }
 
 // ─── Looking through a property ──────────────────────────────────────────────
@@ -289,6 +322,13 @@ function allOfPartsOf(schema: JSONSchema): JSONSchema[] {
 }
 
 const MEDIA_TYPES = new Set(["file", "media", "media-m2m", "enhanced-media"]);
+
+/** The form's media fields, and how each holds media: the AI may pick one of the source's. */
+const MEDIA_SHAPES: Readonly<Record<string, AiMediaField["shape"]>> = {
+  media: "one",
+  "media-m2m": "many",
+  "enhanced-media": "enhanced",
+};
 
 /** A property seen through its `$ref`s and wrappers. */
 interface PropertyView {
@@ -422,6 +462,13 @@ function isSecretView(view: PropertyView): boolean {
   );
 }
 
+/** A file the backend takes as an upload, wherever the schema says so: never filled. */
+function isFileView(view: PropertyView): boolean {
+  return view.variants.some(
+    (schema) => schema[FIELD_KEYWORD] === "file" || schema.format === "binary",
+  );
+}
+
 /** A file or a media, wherever the schema says so. */
 function isMediaView(view: PropertyView): boolean {
   return view.variants.some((schema) => {
@@ -435,20 +482,30 @@ function isMediaView(view: PropertyView): boolean {
  * `x-mapo-ai` belongs to the property: the hint comes from the property and
  * the schemas on the way to its value, never from one of its choices. An
  * exclusion anywhere keeps the whole field out, and so does `list: false`
- * keep its records from the AI.
+ * keep its records from the AI, and `write: false` its text from `write`.
  */
 function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   const hint = view.path.map(readAiOptions).find((option) => option.hint)?.hint;
+  const writeHint = view.path
+    .map(readAiOptions)
+    .find((option) => option.writeHint)?.writeHint;
+  const kind = view.path.map(readAiOptions).find((option) => option.kind)?.kind;
   const isExcluded = view.variants.some(
     (schema) => readAiOptions(schema).exclude === true,
   );
   const isUnlisted = view.variants.some(
     (schema) => readAiOptions(schema).list === false,
   );
+  const isUnwritable = view.variants.some(
+    (schema) => readAiOptions(schema).write === false,
+  );
   return {
     ...(hint ? { hint } : {}),
+    ...(writeHint ? { writeHint } : {}),
+    ...(kind ? { kind } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
+    ...(isUnwritable ? { write: false } : {}),
   };
 }
 
@@ -539,10 +596,14 @@ interface Side {
   readonly: boolean;
   secret: boolean;
   media: boolean;
+  /** A file: a media field never picks a medium for it. */
+  file: boolean;
   translatable: boolean;
   multiple: boolean;
   choices?: AiChoice[];
   endpoint?: string;
+  /** The `mime` of a media field. */
+  mime?: string;
   constraints: AiConstraints;
   /**
    * Mapo cannot read the value: the reader failed on it, or a `$ref` points
@@ -648,12 +709,17 @@ function sideOf(descriptor: Descriptor, view: PropertyView): Side {
     secret:
       descriptor.noDraft === true || isPasswordInput || isSecretView(view),
     media: MEDIA_TYPES.has(fieldType) || isMediaView(view),
+    file: fieldType === "file" || isFileView(view),
     translatable:
       descriptor.translatable === true ||
       keyword(view, "translatable") === true,
-    multiple: attrs.multiple === true || fieldType === "m2m",
+    multiple:
+      attrs.multiple === true ||
+      fieldType === "m2m" ||
+      fieldType === "media-m2m",
     choices: choicesOf(attrs),
     endpoint: typeof endpoint === "string" && endpoint ? endpoint : undefined,
+    mime: typeof attrs.mime === "string" ? attrs.mime : undefined,
     constraints: constraintsOf(view),
     unreadable: view.unresolved,
   });
@@ -676,6 +742,7 @@ function unreadableSide(
     readonly: anyVariant(view, "readOnly", true),
     secret: isSecretView(view),
     media: isMediaView(view),
+    file: isFileView(view),
     translatable: keyword(view, "translatable") === true,
     multiple: false,
     constraints: constraintsOf(view),
@@ -709,6 +776,9 @@ interface KeepOutFlags {
   readonly: boolean;
   exclude: boolean;
   media: boolean;
+  file: boolean;
+  /** `write: false`: what keeps a text out of `write` only. */
+  unwritable: boolean;
 }
 
 const NO_FLAGS: Readonly<KeepOutFlags> = {
@@ -716,6 +786,8 @@ const NO_FLAGS: Readonly<KeepOutFlags> = {
   readonly: false,
   exclude: false,
   media: false,
+  file: false,
+  unwritable: false,
 };
 
 /**
@@ -782,6 +854,8 @@ function flagsOf(
     readonly: views.some((view) => anyVariant(view, "readOnly", true)),
     exclude: views.some((view) => aiOptionsOf(view).exclude === true),
     media: views.some(isMediaView),
+    file: views.some(isFileView),
+    unwritable: views.some((view) => aiOptionsOf(view).write === false),
   };
 }
 
@@ -971,6 +1045,8 @@ function schemaLookup(root: JSONSchema, warnings: AiEntityWarning[]): Lookup {
         inherited.readonly = inherited.readonly || flags.readonly;
         inherited.exclude = inherited.exclude || flags.exclude;
         inherited.media = inherited.media || flags.media;
+        inherited.file = inherited.file || flags.file;
+        inherited.unwritable = inherited.unwritable || flags.unwritable;
         if (!items.length) return { inherited };
         // A list may have no item: nothing in its items is required.
         isRequired = false;
@@ -990,6 +1066,8 @@ function schemaLookup(root: JSONSchema, warnings: AiEntityWarning[]): Lookup {
       inherited.readonly = inherited.readonly || flags.readonly;
       inherited.exclude = inherited.exclude || flags.exclude;
       inherited.media = inherited.media || flags.media;
+      inherited.file = inherited.file || flags.file;
+      inherited.unwritable = inherited.unwritable || flags.unwritable;
       isRequired = isRequired && isRequiredIn(outsideAlternatives, segment);
 
       const isValue = index === segments.length - 1;
@@ -1092,6 +1170,9 @@ const JSON_TYPES_BY_KIND: Readonly<
   coordinates: ["object"],
 };
 
+/** Kinds of text, which `ai.kind` may change into one another. */
+const PROSE_FIELD_KINDS = new Set<AiValueKind>(["string", "text", "html"]);
+
 /** Kinds a backend `enum` can narrow to a choice. */
 const NARROWABLE_KINDS = new Set<AiValueKind>([
   "string",
@@ -1116,6 +1197,9 @@ function kindOfType(
 ): KindOrSkip | undefined {
   // A point of the map field: written by the source in digits, or not at all.
   if (type === "map") return { kind: "coordinates", borrowed: false };
+  // A media field the checks let in: the reference of one of the source's media.
+  if (Object.hasOwn(MEDIA_SHAPES, type))
+    return { kind: "media", borrowed: false };
   if (isNestedType(type)) return { reason: "unsupported" };
   const isNumber = type === "number" || type === "slider";
   if (isNumber) {
@@ -1467,6 +1551,10 @@ interface Nesting {
   translatable: boolean;
   /** The app's and the admins' words of secrets, as sequences of words: the same at every depth. */
   secretWords?: readonly (readonly string[])[];
+  /** The kinds of the media the source gives: the same at every depth. */
+  mediaKinds?: readonly MapoAiMediaKind[];
+  /** The fields are those of a list's items, not of an object. */
+  items?: boolean;
   /**
    * What the schemas around this entity say about one of its keys: every
    * declaration on the way, in `allOf` parts, union branches and conditions.
@@ -1493,6 +1581,8 @@ function anyFlags(
     readonly: a.readonly || b.readonly,
     exclude: a.exclude || b.exclude,
     media: a.media || b.media,
+    file: a.file || b.file,
+    unwritable: a.unwritable || b.unwritable,
   };
 }
 
@@ -1503,7 +1593,12 @@ function withFlags(side: Side, flags: Readonly<KeepOutFlags>): Side {
     secret: side.secret || flags.secret,
     readonly: side.readonly || flags.readonly,
     media: side.media || flags.media,
-    ai: flags.exclude ? { ...side.ai, exclude: true } : side.ai,
+    file: side.file || flags.file,
+    ai: {
+      ...side.ai,
+      ...(flags.exclude ? { exclude: true } : {}),
+      ...(flags.unwritable ? { write: false } : {}),
+    },
   };
 }
 
@@ -1562,11 +1657,31 @@ function keepOutReason(input: FieldInput): AiSkipReason | undefined {
     backend?.ai.exclude === true ||
     inherited.exclude;
   if (isExcluded) return "excluded";
-  // The AI never writes a file or a media id, whichever side says so.
+  // The AI never writes a file, whichever side says so. A media field only
+  // picks one of the source's media, of a kind it takes.
   const isMedia = field.media || backend?.media === true || inherited.media;
-  if (isMedia) return "media";
+  if (isMedia && !picksMedium(input)) return "media";
   if (field.unreadable) return "unsupported";
   return undefined;
+}
+
+/**
+ * A media field of the form, which no declaration calls a file, that takes
+ * a kind of the media the source gives: the AI may pick one of them for it.
+ * Only a field of the record or of the items of one of its lists: the page
+ * writes the media of those, and a field deeper, or in an object, stays out.
+ */
+function picksMedium(input: FieldInput): boolean {
+  const { field, backend, inherited, nesting } = input;
+  const isFile = field.file || backend?.file === true || inherited.file;
+  if (isFile) return false;
+  const isOwn = nesting.depth === 0;
+  const isListItems = nesting.items === true && nesting.depth === 1;
+  if (!isOwn && !isListItems) return false;
+  const isMediaField = Object.hasOwn(MEDIA_SHAPES, field.fieldType);
+  if (!isMediaField) return false;
+  const given = nesting.mediaKinds ?? [];
+  return mapoAiMediaKindsOf(field.mime).some((kind) => given.includes(kind));
 }
 
 /** The checks every field takes first: the conflicts to warn about, and what keeps the AI out. */
@@ -1598,7 +1713,11 @@ function mergeField(
 
   const kindOrSkip = kindOf(field, described);
   if ("reason" in kindOrSkip) return skip(kindOrSkip.reason);
-  const baseKind = kindOrSkip.kind;
+  // `ai.kind` names the kind of a text whose type does not say it, as an
+  // app's own rich text editor read as a string: a text's kind only.
+  const declaredKind = field.ai.kind ?? described?.ai.kind;
+  const isText = PROSE_FIELD_KINDS.has(kindOrSkip.kind);
+  const baseKind = isText && declaredKind ? declaredKind : kindOrSkip.kind;
   if (!hasValueType(baseKind, field, described)) return skip("unsupported");
 
   const endpoint = field.endpoint ?? described?.endpoint;
@@ -1638,6 +1757,7 @@ function mergeField(
     label: field.label ?? described?.label,
     description: field.description ?? described?.description,
     hint: field.ai.hint ?? described?.ai.hint,
+    writeHint: field.ai.writeHint ?? described?.ai.writeHint,
     required: field.required || backend?.required === true,
     translatable: field.translatable || input.nesting.translatable,
     multiple: field.multiple || isBorrowedList,
@@ -1646,13 +1766,30 @@ function mergeField(
     // A backend that keeps the records away is heard even when Mapo could
     // not read the rest of its description, as an exclusion is.
     unlisted: isRelation && isUnlisted(field, backend) ? true : undefined,
+    // As an exclusion, heard from a backend Mapo could not read whole, and
+    // from every declaration of a nested value.
+    unwritable:
+      isUnwritable(field, backend) || input.inherited.unwritable
+        ? true
+        : undefined,
+    media: kind === "media" ? mediaFieldOf(field) : undefined,
     constraints,
   });
+}
+
+/** How a media field holds media, and the kinds it takes. */
+function mediaFieldOf(field: Side): AiMediaField {
+  const shape = MEDIA_SHAPES[field.fieldType] ?? "one";
+  return { shape, kinds: mapoAiMediaKindsOf(field.mime) };
 }
 
 /** Either side says `list: false` of the field. */
 function isUnlisted(field: Side, backend: Side | undefined): boolean {
   return field.ai.list === false || backend?.ai.list === false;
+}
+
+function isUnwritable(field: Side, backend: Side | undefined): boolean {
+  return field.ai.write === false || backend?.ai.write === false;
 }
 
 // ─── Nested values ───────────────────────────────────────────────────────────
@@ -1808,6 +1945,7 @@ function innerNesting(
   refs: readonly string[],
   names: string,
   around: (key: string) => AroundFlags,
+  items = false,
 ): Nesting {
   const { nesting, field } = input;
   return {
@@ -1817,6 +1955,8 @@ function innerNesting(
     translatable: nesting.translatable || field.translatable,
     around,
     ...(nesting.secretWords ? { secretWords: nesting.secretWords } : {}),
+    ...(nesting.mediaKinds ? { mediaKinds: nesting.mediaKinds } : {}),
+    ...(items ? { items } : {}),
   };
 }
 
@@ -1969,8 +2109,12 @@ function listField(
   if (!deciding) return skip("unsupported");
   const isCycle = deciding.refs.some((name) => nesting.chain.has(name));
   if (isCycle || nesting.depth >= MAX_NESTED_LEVELS) return skip("unsupported");
-  const inner = innerNesting(input, deciding.refs, field.key, (child) =>
-    input.flagsAt(`${field.key}.*.${child}`),
+  const inner = innerNesting(
+    input,
+    deciding.refs,
+    field.key,
+    (child) => input.flagsAt(`${field.key}.*.${child}`),
+    true,
   );
   const other = formDecides ? itemsOf(nested.backend) : undefined;
   const items = itemsModel(
@@ -2053,7 +2197,14 @@ export function buildAiEntity(
   options: BuildAiEntityOptions = {},
 ): AiEntity {
   const secretWords = secretSequences(options.secretWords);
-  const top: Nesting = secretWords.length ? { ...TOP, secretWords } : TOP;
+  const mediaKinds = options.mediaKinds?.length
+    ? { mediaKinds: [...options.mediaKinds] }
+    : {};
+  const top: Nesting = {
+    ...TOP,
+    ...(secretWords.length ? { secretWords } : {}),
+    ...mediaKinds,
+  };
   return buildEntity(sources, options, top);
 }
 

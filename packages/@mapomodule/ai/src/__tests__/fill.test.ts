@@ -283,6 +283,36 @@ describe("readMapoAiFillResponse", () => {
     });
   });
 
+  it("keeps where the gateway found a quote, and leaves out a place it cannot read", () => {
+    const quotes = [
+      { quote: "A", where: "", found: true, at: { part: "a.pdf", page: 3 } },
+      { quote: "B", where: "", found: true, at: { part: "b.txt" } },
+      { quote: "C", where: "", found: true, at: { part: "", page: 0 } },
+      { quote: "D", where: "", found: true, at: { page: 1.5, part: 7 } },
+      { quote: "E", where: "", found: false, at: { part: "e.txt" } },
+      { quote: "F", where: "", found: true, at: "page 2" },
+    ];
+    const fields = {
+      title: { status: "filled", value: "x", verified: true, quotes },
+    };
+
+    const response = readMapoAiFillResponse(answered(fields));
+    const title =
+      response?.status === "answered"
+        ? response.result.fields.title
+        : undefined;
+
+    expect(title?.status === "filled" && title.quotes).toEqual([
+      { quote: "A", where: "", found: true, at: { part: "a.pdf", page: 3 } },
+      { quote: "B", where: "", found: true, at: { part: "b.txt" } },
+      { quote: "C", where: "", found: true },
+      { quote: "D", where: "", found: true },
+      // Only a quote found has a place.
+      { quote: "E", where: "", found: false },
+      { quote: "F", where: "", found: true },
+    ]);
+  });
+
   it("keeps a key such as __proto__ as data", () => {
     const fields = JSON.parse(
       '{"__proto__": {"status": "filled", "value": "x", "verified": true, "quotes": []}}',
@@ -861,6 +891,19 @@ describe("mapoAiValueText", () => {
     expect(mapoAiValueText({ id: 3 })).toBe("3");
     expect(mapoAiValueText({ lat: 45.46, lng: 9.19 })).toBe("45.46, 9.19");
     expect(mapoAiValueText(["a", "b"])).toBe("a, b");
+  });
+
+  it("reads the entities of rich text, as the operator reads it, and leaves a plain text as it is", () => {
+    expect(
+      mapoAiValueText(
+        "<p>La cupola dell&#39;osservatorio &amp; il cielo &#x2014; &quot;sì&quot;</p>",
+      ),
+    ).toBe('La cupola dell\'osservatorio & il cielo — "sì"');
+    // An entity it does not know stays as written.
+    expect(mapoAiValueText("<p>&unknown; &#0;</p>")).toBe("&unknown; &#0;");
+    // A text that is no HTML keeps its ampersands, and a comparison its signs.
+    expect(mapoAiValueText("R&amp;D")).toBe("R&amp;D");
+    expect(mapoAiValueText("1 < 2 and 3 > 2")).toBe("1 < 2 and 3 > 2");
   });
 
   it("has no text for a list of items, and cuts a long text", () => {

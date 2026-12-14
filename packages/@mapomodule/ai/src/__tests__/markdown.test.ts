@@ -4,6 +4,10 @@ import {
   markdownToHtml,
   markdownToText,
 } from "../runtime/shared/markdown";
+import {
+  MAPO_AI_MAX_MEDIA_TEXT,
+  withoutMediaMarks,
+} from "../runtime/shared/media";
 
 describe("markdownToHtml — the restricted set", () => {
   it.each([
@@ -123,6 +127,27 @@ describe("markdownToHtml — everything else is text", () => {
   });
 });
 
+describe("markdownToHtml — images", () => {
+  it("leaves an image out, a source's mark of a medium as any other, and keeps the links around it", () => {
+    const markdown =
+      "La cupola ![La cupola di notte](M1) si apre. ![x](https://a.example/x.jpg) [Il programma](https://museo.example/p.pdf)";
+
+    expect(markdownToHtml(markdown)).toBe(
+      '<p>La cupola  si apre.  <a href="https://museo.example/p.pdf">Il programma</a></p>',
+    );
+    expect(markdownToText(markdown)).toBe("La cupola  si apre.  Il programma");
+    expect(markdownLinks(markdown)).toEqual(["https://museo.example/p.pdf"]);
+  });
+
+  it("reads an image with as long an alternative text as a source's mark of a medium may hold", () => {
+    const alt = "a".repeat(MAPO_AI_MAX_MEDIA_TEXT);
+    const markdown = `La cupola ![${alt}](M1) si apre.`;
+
+    expect(markdownToHtml(markdown)).toBe("<p>La cupola  si apre.</p>");
+    expect(withoutMediaMarks(markdown)).toBe("La cupola si apre.");
+  });
+});
+
 describe("markdownToHtml — size", () => {
   it("stays linear on a text full of brackets", () => {
     const started = performance.now();
@@ -130,6 +155,29 @@ describe("markdownToHtml — size", () => {
 
     expect(html).toBe(`<p>${"[".repeat(100_000)}</p>`);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("markdownToHtml — headings, for write", () => {
+  it("makes h2 and h3 of headings, and a block of a line all in bold", () => {
+    const markdown =
+      "# The night\nThe dome opens.\n\n### Tickets\n**What to bring**\nA coat.";
+    expect(markdownToHtml(markdown, { headings: true })).toBe(
+      "<h2>The night</h2><p>The dome opens.</p><h3>Tickets</h3><p><strong>What to bring</strong></p><p>A coat.</p>",
+    );
+    expect(markdownToText(markdown, { headings: true })).toBe(
+      "The night\nThe dome opens.\nTickets\nWhat to bring\nA coat.",
+    );
+    // Without the option a heading stays text, as an extraction reads it.
+    expect(markdownToHtml("## The night\nThe dome opens.")).toBe(
+      "<p>The night The dome opens.</p>",
+    );
+  });
+
+  it("closes a heading only at hashes after a space, as Markdown does", () => {
+    expect(
+      markdownToHtml("## Learning C#\n### Tickets ###", { headings: true }),
+    ).toBe("<h2>Learning C#</h2><h3>Tickets</h3>");
   });
 });
 

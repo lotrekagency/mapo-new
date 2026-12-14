@@ -137,9 +137,11 @@ export function searchDocs(
   // Sections of a page that is broadly about the topic beat an incidental
   // mention elsewhere: give every chunk a share of its siblings' scores.
   const pageTotals = new Map<string, number>();
+  const pageMatches = new Map<string, number>();
   for (const [chunkIndex, score] of scores) {
     const { path } = chunks[chunkIndex]!;
     pageTotals.set(path, (pageTotals.get(path) ?? 0) + score);
+    pageMatches.set(path, (pageMatches.get(path) ?? 0) + 1);
   }
 
   const phrase = query.trim().toLowerCase();
@@ -148,9 +150,11 @@ export function searchDocs(
 
   const ranked = [...scores.entries()].map(([chunkIndex, score]) => {
     const chunk = chunks[chunkIndex]!;
-    let final =
-      score +
-      PAGE_CONTEXT_WEIGHT * ((pageTotals.get(chunk.path) ?? score) - score);
+    // The siblings count by the square root of how many match: a long page
+    // with many passing mentions must not outweigh a page about the topic.
+    const siblings = (pageTotals.get(chunk.path) ?? score) - score;
+    const matching = Math.max(1, (pageMatches.get(chunk.path) ?? 1) - 1);
+    let final = score + (PAGE_CONTEXT_WEIGHT * siblings) / Math.sqrt(matching);
 
     // A query term in the title or the file path is a strong topical signal
     // that BM25 dilutes across the whole section.

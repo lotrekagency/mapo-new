@@ -17,6 +17,7 @@ const form = useMapoForm<T>({
   registry:     FieldRegistry,
   draftKey?:    MaybeRef<string | undefined>,    // enable draft persistence
   annotations?: MaybeRef<FieldAnnotations | undefined>, // marks on the fields, see Field annotations
+  onUpdate?:    (model: T) => void,   // after a field wrote into `model` (in place)
 })
 ```
 

@@ -172,6 +172,10 @@ const hasUnpriced = computed(() => {
             </dd>
           </div>
         </dl>
+        <p v-if="usage.totals.searches" class="text-xs text-muted">
+          {{ t("mapo.ai.settings.usage.searches") }}:
+          {{ numbers.format(usage.totals.searches) }}
+        </p>
         <p v-if="hasUnpriced" class="text-xs text-muted">
           {{
             t("mapo.ai.settings.usage.unpriced", {

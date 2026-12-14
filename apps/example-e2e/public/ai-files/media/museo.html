@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <title>La notte della cupola · Museo</title>
+    <!-- What the page names for itself: Open Graph's image and the JSON-LD's. -->
+    <meta property="og:image" content="cupola.jpg" />
+    <meta property="og:image:alt" content="La cupola di notte" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "name": "La notte della cupola",
+        "image": ["telescopio.png"]
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Outside the main content: never a medium of the page. -->
+    <header><img src="stella.gif" alt="Il logo del museo" /></header>
+    <main>
+      <h1>La notte della cupola</h1>
+      <p>Sabato 16 gennaio la cupola dell'osservatorio si apre alle 21.</p>
+      <figure>
+        <img
+          src="cupola.jpg"
+          srcset="cupola.jpg 64w"
+          alt="La cupola di notte"
+        />
+        <figcaption>La cupola, vista dal cortile.</figcaption>
+      </figure>
+      <p>
+        Il telescopio
+        <img src="telescopio.png" alt="Il telescopio rifrattore" />
+        è del 1886.
+      </p>
+      <p>
+        Una foto da un telefono:
+        <img src="cupola-iphone.heic" alt="La cupola da un telefono" />
+      </p>
+      <!-- A tracking pixel and an icon: left out. -->
+      <img src="stella.gif" width="1" height="1" />
+      <img src="stella.gif" width="16" height="16" />
+      <p>Il cielo: <img src="stella.gif" alt="Una stella" /></p>
+      <video title="La cupola che si apre">
+        <source src="cupola.mp4" type="video/mp4" />
+        Il browser non riproduce il video.
+      </video>
+      <p>
+        Il <a href="programma.pdf">programma della serata</a>, e quello
+        <a href="programma-js.pdf">interattivo</a>.
+      </p>
+      <p>
+        Una foto mandata da un visitatore: <a href="trappola.jpg">la cupola</a>.
+      </p>
+    </main>
+  </body>
+</html>

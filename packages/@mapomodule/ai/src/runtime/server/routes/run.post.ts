@@ -1,8 +1,8 @@
 import { defineEventHandler, isError, setResponseHeader } from "h3";
-import type { H3Event } from "h3";
 import type { MapoAiRunResponse } from "../../shared/gateway";
 import { isRecord } from "../../shared/guards";
 import { requireMapoAiSession } from "../auth/nitro";
+import { clientGone } from "../gone";
 import { mapoAiRunDependencies } from "../run/nitro";
 import { readRunRequest } from "../run/request";
 import { runMapoAi } from "../run/run";
@@ -44,31 +44,3 @@ export default defineEventHandler(async (event): Promise<MapoAiRunResponse> => {
     gone.stop();
   }
 });
-
-/**
- * A signal aborted when the client goes away before its answer is
- * written: the response closes unfinished. Where the server has no Node
- * response, as on an edge runtime, it never aborts, and a call runs until
- * it answers or its time is up.
- */
-function clientGone(event: H3Event): {
-  signal: AbortSignal;
-  stop: () => void;
-} {
-  const controller = new AbortController();
-  const response = event.node?.res;
-  const canListen = typeof response?.once === "function";
-  if (!response || !canListen) {
-    return { signal: controller.signal, stop: () => undefined };
-  }
-  const onClose = () => {
-    if (!response.writableEnded) controller.abort();
-  };
-  // Closed already: the page went away before the handler ran.
-  if (response.destroyed) onClose();
-  else response.once("close", onClose);
-  return {
-    signal: controller.signal,
-    stop: () => response.off("close", onClose),
-  };
-}

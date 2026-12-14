@@ -56,6 +56,25 @@ describe("searchDocs", () => {
     expect(bare.every((hit) => hit.path.startsWith("uikit/form/"))).toBe(true);
   });
 
+  it("lets a page's other sections add less than in proportion to how many they are", () => {
+    // A long page with many sections that mention the query's words must
+    // not outweigh the short page about it only by its length.
+    const topOf = (count: number) => {
+      const sections = Array.from(
+        { length: count },
+        (_, n) =>
+          `## Part ${n}\n\nEach field of this part has a type; the app may add a new field to it.\n`,
+      ).join("\n");
+      const docs = makeKnowledge({
+        "modules/big.md": `# Big\n\n${sections}`,
+        "howto/other.md": "# Other\n\n## Colours\n\nColours of the labels.\n",
+      });
+      return searchDocs(docs, "add a new field type")[0]?.score ?? 0;
+    };
+
+    expect(topOf(80) / topOf(20)).toBeLessThan(1.5);
+  });
+
   it("respects the limit and returns nothing for gibberish", () => {
     expect(searchDocs(knowledge, "field", { limit: 1 })).toHaveLength(1);
     expect(searchDocs(knowledge, "zzzqqq")).toEqual([]);

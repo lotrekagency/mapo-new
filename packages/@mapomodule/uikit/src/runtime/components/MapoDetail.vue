@@ -38,7 +38,8 @@ import type {
   UseFormFromSchemaOptions,
 } from "@mapomodule/form/types";
 import { usePermissions } from "@mapomodule/store/runtime/composables/usePermissions";
-import { languagesFromMetadata } from "../utils/langInfo";
+import { languagesFromMetadata, restrictLanguages } from "../utils/langInfo";
+import { useContentLanguages } from "../utils/contentLanguages";
 import { holdsFormValue } from "../utils/formValues";
 import { DETAIL_KEY } from "../composables/useMapoDetail";
 import type { MapoDetailContext, MapoDetailDraftPart } from "../types/detail";
@@ -149,9 +150,9 @@ const props = withDefaults(
      */
     previewField?: string;
     /**
-     * Override the language list regardless of what `lang_info.site_languages`
-     * returns from the backend. Takes precedence over both `languages` prop and
-     * the auto-derived list.
+     * Override the language list regardless of what the backend declares
+     * (`lang_info.languages`). Takes precedence over the `languages` prop, the
+     * auto-derived list and the app's `mapo.uikit.contentLanguages`.
      */
     forceLanguages?: string[];
     /**
@@ -289,7 +290,10 @@ const isSaving = computed(() => {
   return savingAndLeaving || savingAndStaying;
 });
 const isDeleting = computed(() => pendingAction.value === "delete");
-const currentLang = ref(props.languages[0] ?? "");
+// Set by the `activeLangs` watcher below, to the first language actually
+// offered: `languages[0]` can be one `mapo.uikit.contentLanguages` hides or
+// puts later.
+const currentLang = ref("");
 const draftBanner = ref<{
   savedAt: Date;
   restore: () => void;
@@ -323,17 +327,25 @@ const mainCols = computed(() => 12 - props.sidebarCols);
 // metadata, so the host page doesn't hard-code a language list — and a model
 // that is not registered for translation shows no switcher at all, rather than
 // tabs whose extra values the backend would drop.
-// forceLanguages > props.languages > derived.
+// forceLanguages > (props.languages > derived), narrowed to the app's
+// `mapo.uikit.contentLanguages`.
 const derivedLangs = ref<string[]>([]);
+const contentLanguages = useContentLanguages();
 const activeLangs = computed<string[]>(() => {
   if (props.forceLanguages?.length) return props.forceLanguages;
-  if (props.languages.length) return props.languages;
-  return derivedLangs.value;
+  const declared = props.languages.length
+    ? props.languages
+    : derivedLangs.value;
+  return restrictLanguages(declared, contentLanguages);
 });
+// Start on the first language, and move there when the current one is not
+// offered (any more): the first of `languages` can be one the app hides.
 watch(
   activeLangs,
   (langs) => {
-    if (!currentLang.value && langs.length) currentLang.value = langs[0]!;
+    const isOffered = langs.includes(currentLang.value);
+    if (isOffered || !langs.length) return;
+    currentLang.value = langs[0]!;
   },
   { immediate: true },
 );
@@ -430,6 +442,7 @@ function removeUnownedDraft(): void {
 
 function clearDraft() {
   unclaimedParts.clear();
+  unclaimedDiscards.clear();
   const key = draftStorageKey();
   if (key && typeof localStorage !== "undefined") localStorage.removeItem(key);
 }
@@ -456,9 +469,14 @@ function checkDraft() {
       restoreParts(entry.parts);
       draftBanner.value = null;
     };
+    let isDiscarded = false;
     const discard = () => {
       localStorage.removeItem(key);
       draftBanner.value = null;
+      // The parts are told once, however often the page calls it.
+      if (isDiscarded) return;
+      isDiscarded = true;
+      discardParts(entry.parts);
     };
     draftBanner.value = { savedAt, restore, discard };
     emit("draft-found", entry.model, savedAt, restore, discard);
@@ -474,6 +492,8 @@ function checkDraft() {
 const draftParts = new Map<string, MapoDetailDraftPart>();
 /** Data of a restored draft whose part was not there yet: it gets it when it comes. */
 const unclaimedParts = new Map<string, unknown>();
+/** Data of a discarded draft whose part was not there yet: it is told when it comes. */
+const unclaimedDiscards = new Map<string, unknown>();
 
 function addDraftPart(key: string, part: MapoDetailDraftPart): () => void {
   draftParts.set(key, part);
@@ -481,6 +501,11 @@ function addDraftPart(key: string, part: MapoDetailDraftPart): () => void {
     const data = unclaimedParts.get(key);
     unclaimedParts.delete(key);
     restorePart(part, data);
+  }
+  if (unclaimedDiscards.has(key)) {
+    const data = unclaimedDiscards.get(key);
+    unclaimedDiscards.delete(key);
+    discardPart(part, data);
   }
   const remove = () => {
     if (draftParts.get(key) === part) draftParts.delete(key);
@@ -510,6 +535,28 @@ function restoreParts(parts: unknown): void {
     kept.delete(key);
   }
   for (const [key, data] of kept) unclaimedParts.set(key, data);
+}
+
+function discardPart(part: MapoDetailDraftPart, data: unknown): void {
+  try {
+    part.discard?.(data);
+  } catch {
+    // A component's failure leaves the draft discarded.
+  }
+}
+
+/**
+ * Tells each part of a discarded draft what the draft held for it, as read
+ * from the storage: only a part it holds something for.
+ */
+function discardParts(parts: unknown): void {
+  const isRecord =
+    typeof parts === "object" && parts !== null && !Array.isArray(parts);
+  for (const [key, data] of isRecord ? Object.entries(parts) : []) {
+    const part = draftParts.get(key);
+    if (part) discardPart(part, data);
+    else unclaimedDiscards.set(key, data);
+  }
 }
 
 /** What the parts keep, by key; `undefined` when none keeps anything. */

@@ -31,15 +31,15 @@ Descriptor typing guidance:
 
 ### Emits
 
-| Event               | Payload | Description                         |
-| ------------------- | ------- | ----------------------------------- |
-| `update:modelValue` | `T`     | Emitted whenever any field changes. |
+| Event               | Payload | Description                                                                                    |
+| ------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `update:modelValue` | `T`     | Emitted whenever a field changes, with `modelValue` itself: the fields write into it in place. |
 
 ### Slots
 
-| Slot          | Description                                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `field.{key}` | Override the rendering of a specific field. Receives `{ field: FieldDescriptor, model: T \| undefined, currentLang: string }`. |
+| Slot          | Description                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `field.{key}` | Override the rendering of a specific field. Receives `{ field: FieldDescriptor, model: T \| undefined, currentLang: string }`. The field's `visible` and `show` still apply to the grid cell the slot fills. |
 
 ### Exposed Methods
 
@@ -81,30 +81,31 @@ Low-level wrapper that resolves a `FieldDescriptor` to its registered component,
 
 ## MapoFormGroup
 
-Collapsible section that groups related fields under a heading.
+Collapsible card that groups related fields under a heading, with an optional sub-tab bar. The card shows only while one of its fields does (→ [Tab and group layout](./index.md#tab-and-group-layout)).
 
 ### Props
 
-| Prop              | Type                | Default        | Description                        |
-| ----------------- | ------------------- | -------------- | ---------------------------------- |
-| `name`            | `string`            | — **required** | Group identifier.                  |
-| `label`           | `string`            | —              | Group heading label.               |
-| `fields`          | `FieldDescriptor[]` | — **required** | Fields belonging to this group.    |
-| `initialExpanded` | `boolean`           | —              | Whether the group starts expanded. |
+| Prop              | Type                                | Default                  | Description                                                                                                                                           |
+| ----------------- | ----------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | `string`                            | — **required**           | Group identifier.                                                                                                                                     |
+| `label`           | `string`                            | —                        | Group heading label.                                                                                                                                  |
+| `fields`          | `AnyFieldDescriptor[]`              | — **required**           | Fields of the group outside any sub-tab, in a 12-column grid above the sub-tab bar.                                                                   |
+| `subtabs`         | `Map<string, AnyFieldDescriptor[]>` | —                        | Sub-tab name → its fields, shown as a tab bar inside the card (`MapoForm` builds it from `subtab`). A sub-tab with no field to show leaves the bar.   |
+| `initialExpanded` | `boolean`                           | module `groups.expanded` | Whether the group starts expanded. When omitted, the module option [`groups.expanded`](./index.md#tab-and-group-layout) decides (defaults to `true`). |
 
 ---
 
 ## MapoFormFlatSection
 
-Flat grid layout for fields that belong to no group. Renders fields in a 12-column responsive grid and provides the same field-expand overlay as `MapoFormGroup` — without a collapsible heading.
+Flat grid layout for fields that belong to no group. Renders fields in a 12-column grid and provides the same field-expand overlay as `MapoFormGroup` — without a collapsible heading. A field hidden by `visible` or `show` takes its grid cell with it; with no field to show, the grid goes too.
 
-Used internally by `MapoForm` for fields that have no `group` or `tab` set.
+Used internally by `MapoForm` and `MapoFormTabs` for the fields that have no `group`, one grid per tab.
 
 ### Props
 
-| Prop     | Type                | Default        | Description                   |
-| -------- | ------------------- | -------------- | ----------------------------- |
-| `fields` | `FieldDescriptor[]` | — **required** | Fields to render in the grid. |
+| Prop     | Type                   | Default        | Description                   |
+| -------- | ---------------------- | -------------- | ----------------------------- |
+| `fields` | `AnyFieldDescriptor[]` | — **required** | Fields to render in the grid. |
 
 ### Slots
 
@@ -149,7 +150,7 @@ Full-screen overlay for editing a Repeater item in focus mode. Mount once inside
 
 ### Props / Emits / Slots
 
-None — controlled internally by `MapoRepeater` via a shared provide/inject.
+None — it shows the item that `useFocusMode().enter()` opened; each repeater item calls it from its maximize button.
 
 ---
 
@@ -252,14 +253,23 @@ When `modelValue` is a URL string ending in an image extension (`.jpg`, `.png`, 
 
 ### MapoWygEditor
 
-WYSIWYG rich-text editor powered by TipTap. Output is sanitized HTML.
+WYSIWYG rich-text editor powered by Tiptap v2. Its value is the editor's HTML; the HTML it receives is sanitized before the editor loads it.
 
 | Prop         | Type               | Description          |
 | ------------ | ------------------ | -------------------- |
 | `modelValue` | `unknown`          | HTML string.         |
 | `descriptor` | `EditorDescriptor` | Field configuration. |
 
-The toolbar includes a disabled **Insert Image** button (placeholder for Phase 6 — Media Manager). It becomes active once `MapoMediaManagerDialog` is available.
+The **Insert image** button opens `MapoMediaManagerDialog` when `@mapomodule/uikit` is installed, and is disabled otherwise. A read-only or disabled field disables the toolbar and the editing; the source toggle stays active.
+
+#### `descriptor.attrs`
+
+| Key          | Type                  | Default | Description                                                                                                                                                                                                                       |
+| ------------ | --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extensions` | `unknown[]`           | `[]`    | Tiptap v2 extensions loaded after the built-in ones (StarterKit, Link, Underline, Image).                                                                                                                                         |
+| `source`     | `boolean`             | `true`  | Adds an HTML source toggle at the end of the toolbar; what the source view saves is sanitized and normalized. The default comes from the module option `editor.source`. See [HTML source view](./add-fields.md#html-source-view). |
+| `textAlign`  | `boolean`             | `false` | Adds left, centre and right alignment buttons and loads Tiptap's TextAlign. The default comes from the module option `editor.textAlign`. See [Text alignment](./add-fields.md#text-alignment).                                    |
+| `toolbar`    | `EditorToolbarItem[]` | `[]`    | Buttons after the built-in ones, past a separator. See [Custom toolbar buttons](./add-fields.md#custom-toolbar-buttons).                                                                                                          |
 
 ---
 
@@ -368,7 +378,7 @@ Modal gallery used by `MapoRepeater` to choose a template when adding an item. I
 
 ## MapoRepeaterItem
 
-Single item inside a `MapoRepeater`. Handles both full-form and mini-card views.
+Single item inside a `MapoRepeater`. Handles both full-form and mini-card views. A field hidden by `visible` or `show` takes its grid cell with it; with no field to show, the item keeps only its header.
 
 ### Props
 

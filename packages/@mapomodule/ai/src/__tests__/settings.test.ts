@@ -407,6 +407,7 @@ describe("the admins' settings of how the AI works", () => {
       all: "Write dates in Italian.",
       fill: "",
       extract: "",
+      write: "",
     });
     expect(change.record.providers).toEqual({
       acme: { models: ["acme-9"] },
@@ -472,7 +473,12 @@ describe("the admins' settings of how the AI works", () => {
   it("applies the record over the app's options, within what the app allows", () => {
     const record = {
       ...emptyAdminSettings(),
-      instructions: { all: "Write dates in Italian.", fill: "", extract: "" },
+      instructions: {
+        all: "Write dates in Italian.",
+        fill: "",
+        extract: "",
+        write: "",
+      },
       verification: { soleNumber: false },
       secretWords: ["iban", "vault"],
       providers: {
@@ -498,6 +504,89 @@ describe("the admins' settings of how the AI works", () => {
     expect(options.providers.openai?.promptCache).toBe(false);
     // On only where both leave them on.
     expect(options.providers.anthropic?.fallbacks).toBe(false);
+  });
+
+  it("lets the admins turn the web search off and back to the app's, never on", () => {
+    const searching = { ...app, search: "pages" as const };
+    const off = withSettingsInput(
+      emptyAdminSettings(),
+      readSettingsInput({ search: false }),
+      searching,
+      { at, by },
+    );
+
+    expect(off.blocks).toEqual(["search"]);
+    expect(off.record.search).toBe(false);
+    expect(withAdminSettings(searching, off.record).search).toBe(false);
+    expect(settingsAnswer(searching, off.record, []).search).toEqual({
+      app: "pages",
+      admin: false,
+      value: false,
+    });
+
+    const back = withSettingsInput(
+      off.record,
+      readSettingsInput({ search: true }),
+      searching,
+      { at, by },
+    );
+    expect(back.record).not.toHaveProperty("search");
+    expect(withAdminSettings(searching, back.record).search).toBe("pages");
+    // `true` never turns on a search the app leaves off.
+    expect(withAdminSettings(app, back.record).search).toBe(false);
+    expect(settingsAnswer(app, back.record, []).search).toEqual({
+      app: false,
+      value: false,
+    });
+  });
+
+  it("lets the admins turn writing texts off and back to the app's, never on", () => {
+    // The app turns it on: the admins may turn it off, and back.
+    const writing = { ...app, write: true };
+    const off = withSettingsInput(
+      emptyAdminSettings(),
+      readSettingsInput({ write: false, instructions: { write: " Warm. " } }),
+      writing,
+      { at, by },
+    );
+
+    expect(off.blocks).toEqual(["instructions", "write"]);
+    expect(off.record.write).toBe(false);
+    expect(off.record.instructions.write).toBe("Warm.");
+    expect(withAdminSettings(writing, off.record).write).toBe(false);
+    expect(settingsAnswer(writing, off.record, []).write).toEqual({
+      app: true,
+      admin: false,
+      value: false,
+    });
+    const back = withSettingsInput(
+      off.record,
+      readSettingsInput({ write: true }),
+      writing,
+      { at, by },
+    );
+    expect(back.record).not.toHaveProperty("write");
+    expect(withAdminSettings(writing, back.record).write).toBe(true);
+    // `true` never turns on what the app leaves off, as it does by default.
+    expect(app.write).toBe(false);
+    expect(withAdminSettings(app, back.record).write).toBe(false);
+  });
+
+  it("opens a record saved before writing texts existed, with no instructions for it", () => {
+    const record = readAdminSettingsRecord({
+      v: 1,
+      instructions: { all: "A", fill: "", extract: "" },
+      verification: {},
+      secretWords: [],
+      providers: {},
+    });
+
+    expect(record?.instructions).toEqual({
+      all: "A",
+      fill: "",
+      extract: "",
+      write: "",
+    });
   });
 
   it("answers the settings beside the app's and Mapo's", () => {

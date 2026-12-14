@@ -28,6 +28,8 @@ export interface MapoAiServerSettings {
   contextTokens?: number;
   /** How much a cloud model reasons. */
   effort?: MapoAiEffort;
+  /** How much a cloud model reasons when it writes a record's texts. */
+  writeEffort?: MapoAiEffort;
   /** Whether a cloud provider keeps the stable part of the prompt in its cache. */
   promptCache?: boolean;
   /** For `anthropic`: `false` when the app or the admins turn its fallbacks off. */
@@ -36,13 +38,21 @@ export interface MapoAiServerSettings {
 
 /** What Mapo's cloud providers take of their settings. */
 function cloudSettings(
-  { baseURL, apiKey, effort, promptCache, fallbacks }: MapoAiServerSettings,
+  {
+    baseURL,
+    apiKey,
+    effort,
+    writeEffort,
+    promptCache,
+    fallbacks,
+  }: MapoAiServerSettings,
   fallback: string,
 ) {
   return {
     baseURL: baseURL ?? fallback,
     ...(apiKey ? { apiKey } : {}),
     ...(effort ? { effort } : {}),
+    ...(writeEffort ? { writeEffort } : {}),
     ...(promptCache ? { promptCache } : {}),
     ...(fallbacks === false ? { fallbacks } : {}),
   };

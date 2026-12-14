@@ -306,7 +306,8 @@ registration recipe. The ranker therefore adds:
 
 - **light stemming** so `paginate` / `paginated` / `pagination` collapse to one term;
 - **page context** — a section gets a share of the score of its sibling sections, so a page that is
-  broadly about the topic beats an incidental mention elsewhere;
+  broadly about the topic beats an incidental mention elsewhere; the siblings count by the square
+  root of how many match, so a long page does not win by its length alone;
 - **title/path affinity**, ignoring generic segments (`api`, `index`, `uikit`, …);
 - **a reference penalty** on props/slots/emits tables, lifted when the query is explicitly about an
   API surface ("what props does MapoDetail accept");

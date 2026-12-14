@@ -9,13 +9,17 @@ import {
   toWebHandler,
 } from "h3";
 import type { H3Event } from "h3";
+import { fieldsToJsonSchema } from "@mapomodule/form/runtime/utils/fieldsToJsonSchema";
 import { createStorage, prefixStorage } from "unstorage";
 import type { Storage } from "unstorage";
 import memoryDriver from "unstorage/drivers/memory";
 import type { MapoAiProvider } from "../runtime/server/providers/types";
 import { readAuditRecord } from "../runtime/server/run/audit";
 import type { MapoAiAuditRecord } from "../runtime/server/run/audit";
-import type { MapoAiPromptContext } from "../runtime/server/run/run";
+import type {
+  MapoAiPromptContext,
+  MapoAiSourceContext,
+} from "../runtime/server/run/run";
 import { createSealedStorage } from "../runtime/server/storage/sealed";
 import { MAPO_AI_GATEWAY_PATH } from "../runtime/shared/gateway";
 import { documented } from "./servers";
@@ -382,7 +386,8 @@ describe("POST /_mapo/ai/run — the request", () => {
         const chunk = "x".repeat(64 * 1024);
         let sent = 0;
         const write = (): void => {
-          while (sent < 40) {
+          // Just past the bound: the base, a record's values, the source's.
+          while (sent < 52) {
             sent++;
             if (!request.write(chunk)) {
               request.once("drain", write);
@@ -437,6 +442,118 @@ describe("POST /_mapo/ai/run — the request", () => {
       value: "yes it is",
     });
     expect(({} as Record<string, unknown>).type).toBeUndefined();
+  });
+});
+
+/** An article with a cover and a body: the media of a source go there. */
+const MEDIA_FIELDS = fieldsToJsonSchema([
+  { key: "title", type: "text", label: "Title" },
+  { key: "body", type: "editor", label: "Body" },
+  { key: "cover", type: "media", label: "Cover", attrs: { mime: "image/*" } },
+]);
+
+/** The media of a source, as the page names them to `run`. */
+const SOURCE_MEDIA = [
+  { ref: "M1", kind: "image", alt: "La cupola di notte", name: "cupola.jpg" },
+  { ref: "M2", kind: "document", name: "programma.pdf" },
+] as const;
+
+function mediaBody(
+  text: string,
+  media: unknown = SOURCE_MEDIA,
+): Record<string, unknown> {
+  return {
+    task: "fill",
+    entity: { fields: MEDIA_FIELDS, label: "Article", model: "article" },
+    parts: [{ kind: "text", text }],
+    media,
+  };
+}
+
+describe("POST /_mapo/ai/run — the media of a source", () => {
+  it("refuses media named twice, too many, or on an extraction", async () => {
+    const handle = await gateway();
+    const twice = [SOURCE_MEDIA[0], { ...SOURCE_MEDIA[0], kind: "video" }];
+    const many = Array.from({ length: 101 }, (_, index) => ({
+      ref: `M${index + 1}`,
+      kind: "image",
+    }));
+    const extraction = {
+      task: "extract",
+      entities: [{ fields: MEDIA_FIELDS, type: "article" }],
+      parts: [{ kind: "text", text: "Una pagina." }],
+      media: SOURCE_MEDIA,
+    };
+
+    for (const body of [
+      mediaBody("Una pagina.", twice),
+      mediaBody("Una pagina.", many),
+      mediaBody("Una pagina.", [{ ref: "X1", kind: "image" }]),
+      extraction,
+    ]) {
+      expect((await handle(runRequest(body))).status).toBe(400);
+    }
+  });
+
+  it("lets a media field pick a medium, never verified, and keeps the medium's place in rich text", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "museum",
+        answer: {
+          values: {
+            title: "La notte dei pianeti",
+            body: "La cupola ![La cupola di notte](M1) si apre alle 21.",
+            cover: "M1",
+          },
+          evidence: [
+            {
+              field: "title",
+              quote: "La notte dei pianeti",
+              where: "",
+            },
+          ],
+        },
+      },
+    ]);
+    const text =
+      "#mock:fixture=museum\nLa notte dei pianeti. La cupola ![La cupola di notte](M1) si apre alle 21.";
+
+    const response = await (await gateway())(runRequest(mediaBody(text)));
+
+    expect(response.status).toBe(200);
+    const body = await json(response);
+    if (body.status !== "answered" || body.task !== "fill") throw new Error();
+    expect(body.result.fields.cover).toMatchObject({
+      status: "filled",
+      value: "M1",
+      verified: false,
+    });
+    expect(body.result.fields.body).toMatchObject({
+      status: "filled",
+      value:
+        '<p>La cupola <img data-mapo-ai-media="M1" alt="La cupola di notte"> si apre alle 21.</p>',
+    });
+  });
+
+  it("leaves the media fields alone without media, as before", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "no-media",
+        answer: { values: { title: "La notte dei pianeti", body: "" } },
+      },
+    ]);
+    const body = mediaBody("#mock:fixture=no-media\nLa notte dei pianeti.");
+    delete body.media;
+
+    const response = await (await gateway())(runRequest(body));
+
+    expect(response.status).toBe(200);
+    const answer = await json(response);
+    if (answer.status !== "answered" || answer.task !== "fill")
+      throw new Error();
+    expect(answer.result.fields.cover).toBeUndefined();
   });
 });
 
@@ -700,6 +817,63 @@ describe("POST /_mapo/ai/run — an answer of the mock", () => {
 
     if (body.status !== "answered" || body.task !== "fill") throw new Error();
     expect(body.result.fields.title).toMatchObject({ value: "About us" });
+  });
+
+  it("verifies no quote in the mark of a medium: its alternative text is not the page's text", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    registerMapoAiMockFixtures([
+      {
+        name: "alt",
+        answer: {
+          values: { title: "Duomo di Milano", summary: "", status: "" },
+          evidence: [{ field: "title", quote: "Duomo di Milano", where: "" }],
+        },
+      },
+      {
+        name: "text",
+        answer: {
+          values: { title: "La cupola si apre", summary: "", status: "" },
+          evidence: [{ field: "title", quote: "La cupola si apre", where: "" }],
+        },
+      },
+    ]);
+    const title = async (fixture: string) => {
+      const source = `#mock:fixture=${fixture}\nLa cupola ![Duomo di Milano](M1) si apre.`;
+      const body = await json(
+        await (
+          await gateway()
+        )(runRequest(fillBody(source))),
+      );
+      if (body.status !== "answered" || body.task !== "fill") throw new Error();
+      return body.result.fields.title;
+    };
+
+    expect(await title("alt")).toMatchObject({ verified: false });
+    expect(await title("text")).toMatchObject({ verified: true });
+  });
+
+  it("verifies no quote in the mark of a medium whose alternative text is longer than a mark holds", async () => {
+    const { registerMapoAiMockFixtures } = await providers();
+    const alt = `Duomo di Milano, ${"la facciata di marmo e le guglie, ".repeat(10)}`;
+    registerMapoAiMockFixtures([
+      {
+        name: "long-alt",
+        answer: {
+          values: { title: "Duomo di Milano", summary: "", status: "" },
+          evidence: [{ field: "title", quote: "Duomo di Milano", where: "" }],
+        },
+      },
+    ]);
+    const source = `#mock:fixture=long-alt\nLa cupola ![${alt}](M1) si apre.`;
+
+    const body = await json(
+      await (
+        await gateway()
+      )(runRequest(fillBody(source))),
+    );
+
+    if (body.status !== "answered" || body.task !== "fill") throw new Error();
+    expect(body.result.fields.title).toMatchObject({ verified: false });
   });
 
   it("passes the app's verification rules to the sanitizer", async () => {
@@ -1390,6 +1564,202 @@ describe("POST /_mapo/ai/run — the prompt and the app's providers", () => {
   });
 });
 
+describe("POST /_mapo/ai/run — where a quote was found", () => {
+  it("says the part and the page of a PDF a quote stands in, whatever the AI says", async () => {
+    const body = await json(
+      await (
+        await gateway()
+      )(
+        runRequest(
+          fillBody("", {
+            parts: [
+              { kind: "text", text: "Una nota.", name: "nota.txt" },
+              {
+                kind: "text",
+                text: "[Page 1]\nIntroduzione.\n\n[Page 2]\nTitle: About us",
+                name: "programma.pdf",
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+
+    expect(body.status).toBe("answered");
+    if (body.status !== "answered" || body.task !== "fill") return;
+    expect(body.result.fields.title).toMatchObject({
+      verified: true,
+      quotes: [
+        {
+          quote: "Title: About us",
+          found: true,
+          at: { part: "programma.pdf", page: 2 },
+        },
+      ],
+    });
+  });
+});
+
+describe("POST /_mapo/ai/run — the mapo-ai:source hooks", () => {
+  /** A hook that takes every email address out of the parts. */
+  function redactingEmails(): void {
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      for (const part of source.parts) {
+        part.text = part.text.replace(/\S+@\S+/g, "[email]");
+      }
+    });
+  }
+
+  it("lets a hook take a person's data out of the pasted text before the provider reads it", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      providers: { acme: {} },
+    };
+    redactingEmails();
+    const seen: Array<{ prompt: { input: string }; parts: unknown[] }> = [];
+    const { registerMapoAiProvider } = await providers();
+    registerMapoAiProvider({
+      id: "acme",
+      label: "Acme",
+      capabilities: {
+        structuredOutput: "json",
+        pdf: false,
+        images: false,
+        streaming: false,
+        tools: false,
+      },
+      models: ["acme-1"],
+      async run(request) {
+        seen.push(request as never);
+        return {
+          status: "answered",
+          output: { values: { title: "", summary: "", status: "" } },
+          usage: { inputTokens: 3, outputTokens: 1 },
+        };
+      },
+    });
+
+    const response = await (
+      await gateway()
+    )(
+      runRequest(
+        fillBody("Title: About us\nWrite to anna.rossi@example.com", {
+          provider: { id: "acme" },
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    const [request] = seen;
+    expect(request?.prompt.input).toContain("Write to [email]");
+    expect(JSON.stringify(request)).not.toContain("anna.rossi@example.com");
+  });
+
+  it("searches the quotes in the text the hooks leave, which the model read", async () => {
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      source.parts = source.parts.map((part) => ({
+        ...part,
+        text: part.text.replace("About us", "About them"),
+      }));
+    });
+
+    const body = await json(
+      await (
+        await gateway()
+      )(runRequest(fillBody("Title: About us"))),
+    );
+
+    expect(body.status).toBe("answered");
+    if (body.status !== "answered" || body.task !== "fill") return;
+    expect(body.result.fields.title).toMatchObject({
+      value: "About them",
+      verified: true,
+    });
+  });
+
+  it("stops the call when a hook throws: no provider, no audit, nothing counted", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      limits: { perUserPerMinute: 1 },
+    };
+    let fails = true;
+    onHook("mapo-ai:source", () => {
+      if (fails) throw new Error("The redaction service is down");
+    });
+    const handle = await gateway();
+
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      500,
+    );
+    expect(await auditRecords()).toEqual([]);
+    // The one call of the minute is still there.
+    fails = false;
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      200,
+    );
+  });
+
+  it("refuses a source the hooks leave empty, or longer than run takes", async () => {
+    runtime.config.mapoAi = {
+      ...(runtime.config.mapoAi as object),
+      limits: { maxSourceChars: 100 },
+    };
+    let grow = false;
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      source.parts = grow
+        ? [{ kind: "text", text: "x ".repeat(80) }]
+        : [{ kind: "text", text: "   " }];
+    });
+    const handle = await gateway();
+
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      400,
+    );
+    grow = true;
+    expect((await handle(runRequest(fillBody("Title: About us")))).status).toBe(
+      413,
+    );
+  });
+
+  it("runs for the preview too, which says so and counts the parts the hooks leave", async () => {
+    const previews: boolean[] = [];
+    onHook("mapo-ai:source", (context) => {
+      const source = context as MapoAiSourceContext;
+      previews.push(source.preview);
+      source.parts = source.parts.map((part) => ({
+        ...part,
+        text: "Title: X",
+      }));
+    });
+    const preview = (await import("../runtime/server/routes/run-preview.post"))
+      .default;
+    const handle = toWebHandler(
+      createApp().use(
+        createRouter().post(`${MAPO_AI_GATEWAY_PATH}/run/preview`, preview),
+      ),
+    );
+
+    const response = await handle(
+      new Request(`http://localhost${MAPO_AI_GATEWAY_PATH}/run/preview`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "sessionid=editor",
+        },
+        body: JSON.stringify(fillBody("Title: About us")),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as MapoAiRunPreviewResponse;
+    expect(body.parts).toEqual([{ chars: 8 }]);
+    expect(previews).toEqual([true]);
+  });
+});
+
 describe("POST /_mapo/ai/run — a page that goes away", () => {
   /** The run route on a Node server, as Nitro serves it with the node presets. */
   async function nodeGateway(): Promise<{
@@ -1708,5 +2078,26 @@ describe("POST /_mapo/ai/run/preview", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+  it("shows the media of the source as the model reads them, their texts cut", async () => {
+    const alt = "a".repeat(400);
+    const body = mediaBody("Una pagina.", [
+      { ref: "M1", kind: "image", alt, name: "cupola.jpg" },
+    ]);
+
+    const response = await (
+      await previewGateway()
+    )(previewRequest(body, "editor"));
+
+    expect(response.status).toBe(200);
+    const preview = (await response.json()) as MapoAiRunPreviewResponse;
+    expect(preview.media).toEqual([
+      { ref: "M1", kind: "image", alt: "a".repeat(300), name: "cupola.jpg" },
+    ]);
+    expect(preview.entities[0]?.fields.map((field) => field.key)).toEqual([
+      "title",
+      "body",
+      "cover",
+    ]);
   });
 });

@@ -56,6 +56,12 @@ export const AI_QUESTIONS: AiQuestion[] = [
         pass: 'wants: ["extract-records"]',
       },
       {
+        label: "Write the texts of a record",
+        detail:
+          "A description, an excerpt, SEO texts, from the operator's request and the record: Write, in Magic Fill's panel, which the app turns on. Every fact says its source; every text waits for the operator.",
+        pass: 'wants: ["generate-content"]',
+      },
+      {
         label: "Something else",
         detail:
           "Write the need in `need`, and map it to the needs of the catalog (`wants`): the plan says what the module can and cannot do.",
@@ -68,20 +74,26 @@ export const AI_QUESTIONS: AiQuestion[] = [
     id: "sources",
     round: 1,
     question: "What do the operators start from?",
-    why: "The gateway reads text formats today; PDFs and images are not read yet.",
+    why: "The gateway reads text formats, sheets and PDFs; it transcribes no scan and no image.",
     fills: ["wants", "ownFormat"],
     options: [
       {
-        label: "Texts, web pages, Markdown, CSV, Excel, JSON",
+        label: "Texts, web pages, Markdown, CSV, Excel, JSON, PDF",
         detail:
-          "Mapo reads them all: pasted, attached or given as links in Magic Fill's panel.",
-        pass: 'wants: ["files", "links"]',
+          "Mapo reads them all: pasted, attached or given as links in Magic Fill's panel; the images and videos they refer to are proposed for the media fields.",
+        pass: 'wants: ["files", "links", "media"]',
         recommended: true,
       },
       {
-        label: "PDFs, scans or images",
+        label: "Pages found on the web, when the operator has no source",
         detail:
-          "Not yet in Mapo. A reader of the app can turn them into text meanwhile, with a library the app installs.",
+          "Find in Magic Fill's panel: the model of OpenAI or Anthropic searches the web with its provider's search, the operator ticks the pages, which are read as links. Off until the app turns it on; each search is billed.",
+        pass: 'wants: ["web-search"]',
+      },
+      {
+        label: "Scans or images, such as a scanned PDF",
+        detail:
+          "Mapo reads a PDF's text, not a scan's. A reader of the app turns them into text, with an OCR library or a model the app chooses.",
         pass: 'wants: ["pdf-images"]',
       },
       {
@@ -236,7 +248,7 @@ export const AI_QUESTIONS: AiQuestion[] = [
     id: "forms",
     round: 3,
     question: "Where does Magic Fill show, and what must the AI never see?",
-    why: "Magic Fill is on every detail page by default. Fields named as secrets, read-only fields and media never reach the AI; others are kept out with `ai: { exclude: true }`. Rules the AI must always follow, such as the city or the tone, go in `instructions`.",
+    why: "Magic Fill is on every detail page by default. Fields named as secrets, read-only fields and files never reach the AI, and a media field only picks among the source's media, never by itself; others are kept out with `ai: { exclude: true }`. Rules the AI must always follow, such as the city or the tone, go in `instructions`.",
     fills: ["magicFill", "instructions", "wants"],
     options: [
       {

@@ -3,6 +3,8 @@ import { createError } from "h3";
 import { isPerson } from "./people";
 import { isUser, requireUser } from "./session";
 import { isVenue } from "./venues";
+import { readEnhancedField, readMediumField } from "./media";
+import type { EnhancedMedium, Medium } from "./media";
 
 // The events of the example: the large record of the app, where Magic Fill
 // meets most of what a form can hold. In memory, as a small DRF backend
@@ -21,10 +23,12 @@ import { isVenue } from "./venues";
 //   form keeps away with `ai.exclude`.
 // It resets when the server restarts.
 
-/** A speaker of an event: a person (`/api/people`) and their part. */
+/** A speaker of an event: a person (`/api/people`), their part and their photo. */
 export interface EventSpeaker {
   person: number | null;
   role: string;
+  /** A medium of the library (/api/media). */
+  photo: Medium | null;
 }
 
 /** What an event writes in each language. */
@@ -67,6 +71,8 @@ export interface CityEvent {
   /** The id of a backoffice user (`/api/users/`), found by email. */
   contact: number | null;
   speakers: EventSpeaker[];
+  /** The poster: a medium of the library with the event's own alternative text and caption. */
+  poster: EnhancedMedium | null;
   seo: EventSeo;
   /** The editors' own notes: the form keeps them away from the AI. */
   internal_notes: string;
@@ -106,7 +112,8 @@ const events = new Map<number, CityEvent>([
       price: null,
       capacity: 120,
       contact: 2,
-      speakers: [{ person: 1, role: "Host" }],
+      speakers: [{ person: 1, role: "Host", photo: null }],
+      poster: null,
       seo: { title: "", description: "", social_title: "" },
       internal_notes: "Ask the caretaker to keep the side door open.",
       views: 348,
@@ -176,6 +183,7 @@ export function createCityEvent(body: unknown): CityEvent {
     capacity: null,
     contact: null,
     speakers: [],
+    poster: null,
     internal_notes: "",
     ...values,
     seo: { title: "", description: "", social_title: "", ...values.seo },
@@ -340,6 +348,11 @@ function checked(
     if (read.ok) values.speakers = read.speakers;
     else errors.speakers = read.errors;
   }
+  if (has("poster")) {
+    const read = readEnhancedField(data.poster);
+    if (read.ok) values.poster = read.value;
+    else errors.poster = [read.error];
+  }
   if (has("seo")) {
     const read = seoOf(data.seo);
     if (read.ok) values.seo = read.seo;
@@ -464,8 +477,14 @@ function speakersOf(
     const role = item.role ?? "";
     const roleError = textError(role, 100, { blank: true });
     if (roleError) errors.role = [roleError];
-    if (person.ok && !roleError) {
-      speakers.push({ person: person.id, role: String(role) });
+    const photo = readMediumField(item.photo ?? null);
+    if (!photo.ok) errors.photo = [photo.error];
+    if (person.ok && !roleError && photo.ok) {
+      speakers.push({
+        person: person.id,
+        role: String(role),
+        photo: photo.value,
+      });
     }
     return errors;
   });
@@ -659,9 +678,12 @@ export function eventMetadata() {
             children: {
               person: writable("field", "Person"),
               role: writable("string", "Role", { max_length: 100 }),
+              photo: writable("field", "Photo"),
             },
           },
         }),
+        // A medium of the library with the event's own texts.
+        poster: writable("field", "Poster"),
         seo: writable("nested object", "SEO", {
           children: {
             title: writable("string", "Title for search engines", {
