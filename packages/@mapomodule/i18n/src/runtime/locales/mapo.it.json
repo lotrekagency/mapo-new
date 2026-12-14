@@ -352,7 +352,7 @@
           "placeholders": "Segnaposto da completare: {items}.",
           "copied": "{words} parole di fila copiate da {part}.",
           "copiedMaterial": "{words} parole di fila copiate dal materiale.",
-          "library": "L'AI propone un medium della libreria per “{words}”: sceglilo nel riquadro sopra il form."
+          "library": "L'AI propone un elemento della libreria per “{words}”: sceglilo nel riquadro sopra il form."
         }
       },
       "errors": {
@@ -638,8 +638,8 @@
           "holds": "contiene “{value}”: il testo scritto prende il suo posto",
           "holdsValue": "ha un valore: il testo scritto prende il suo posto",
           "upTo": "fino a {max} caratteri",
-          "mediaEmpty": "vuoto: un medium del materiale, o le parole per cercarlo nella libreria",
-          "mediaHolds": "ha un medium: quello trovato prende il suo posto",
+          "mediaEmpty": "vuoto: un'immagine o un file del materiale, o le parole per cercarli nella libreria",
+          "mediaHolds": "ha già un elemento: quello trovato prende il suo posto",
           "material": "Materiale",
           "record": "I valori del record",
           "recordHint": "I valori dei campi che l'AI può vedere vanno come materiale, quelli segreti esclusi.",
@@ -649,6 +649,8 @@
           "sources": "Pagine della ricerca:",
           "addSources": "Aggiungi ai link",
           "factsLabel": "I fatti e le loro fonti",
+          "factsSummary": "Fatti: {verified} verificati, {toCheck} da controllare",
+          "readText": "Leggi il testo intero ({chars} caratteri)",
           "facts": {
             "material": "“{fact}”, dal materiale",
             "materialIn": "“{fact}”, dal materiale, in {where}",
@@ -660,9 +662,9 @@
           "library": {
             "searching": "Cerco “{words}” nella libreria dei media…",
             "found": "La libreria dei media ha questi per “{words}”: scegline uno.",
-            "none": "La libreria dei media non ha niente per “{words}”: scegli un medium nel campo.",
+            "none": "La libreria dei media non ha niente per “{words}”: scegli un elemento nel campo.",
             "failed": "Non si può cercare nella libreria dei media: cerca “{words}” nel campo.",
-            "off": "L'AI cercherebbe “{words}” nella libreria dei media: scegli un medium nel campo.",
+            "off": "L'AI cercherebbe “{words}” nella libreria dei media: scegli un elemento nel campo.",
             "chosen": "Scelto per “{words}”: {title}.",
             "pick": "Scegli {title}"
           }

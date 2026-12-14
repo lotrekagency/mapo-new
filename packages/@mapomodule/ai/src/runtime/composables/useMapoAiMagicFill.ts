@@ -356,6 +356,8 @@ export interface MapoAiMagicFillWriteField {
   kind: "string" | "text" | "html" | "media";
   /** For a text: the longest the field takes, in characters. */
   maxLength?: number;
+  /** For a media field: the kinds of media it takes, by its `mime`. */
+  mediaKinds?: MapoAiMediaKind[];
   /** It holds a value now: what Write writes would replace it. */
   holds: boolean;
   /** What it holds, as text, when it holds a text. */
@@ -1443,12 +1445,14 @@ function magicFillState<T extends object>(
           ? mapoAiValueText(value, 80)
           : "";
       const max = field.constraints.maxLength;
+      const mediaKinds = field.media?.kinds ?? [];
       return [
         {
           key: field.key,
           label: labelOf(field.key),
           kind,
           ...(max !== undefined ? { maxLength: max } : {}),
+          ...(kind === "media" ? { mediaKinds: [...mediaKinds] } : {}),
           holds: found.holds,
           ...(current ? { current } : {}),
         },
@@ -1456,9 +1460,33 @@ function magicFillState<T extends object>(
     });
   });
 
-  /** The panel's own tick: an empty long text, or an empty media field (R240). */
+  /** The kinds of media the panel's material gives now: its files' and its pages'. */
+  const materialMediaKinds = computed(() => {
+    const kinds = new Set<MapoAiMediaKind>();
+    for (const file of files.value) {
+      for (const medium of file.media ?? []) kinds.add(medium.kind);
+      if (file.state === "media" && file.kind) kinds.add(file.kind);
+    }
+    for (const link of links.value) {
+      for (const medium of link.media ?? []) kinds.add(medium.kind);
+    }
+    return kinds;
+  });
+
+  /**
+   * The panel's own tick (R254): an empty text, every one on a new record
+   * and the long ones on a record that exists; an empty media field only
+   * when the material gives a medium of a kind it takes, so no image of
+   * the library is proposed that nobody asked for.
+   */
   function writeTickOf(field: MapoAiMagicFillWriteField): boolean {
-    return !field.holds && field.kind !== "string";
+    if (field.holds) return false;
+    if (field.kind === "media") {
+      const kinds = field.mediaKinds ?? [];
+      return kinds.some((kind) => materialMediaKinds.value.has(kind));
+    }
+    const isNew = detail.isNew?.value === true;
+    return isNew || field.kind !== "string";
   }
 
   function isWriteTicked(key: string): boolean {

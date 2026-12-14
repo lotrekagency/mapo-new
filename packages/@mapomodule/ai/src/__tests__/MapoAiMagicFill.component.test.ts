@@ -1411,7 +1411,8 @@ describe("Magic Fill's panel and banner: Scrivi", () => {
     await settle();
 
     expect(textOf(root)).toContain("mapo.ai.magicFill.write.request");
-    expect(checkbox("Title")?.checked).toBe(false);
+    // A new record: every empty text is ticked, the title too.
+    expect(checkbox("Title")?.checked).toBe(true);
     expect(checkbox("Excerpt")?.checked).toBe(true);
     expect(checkbox("mapo.ai.magicFill.write.record")?.checked).toBe(true);
     expect(
@@ -1437,6 +1438,21 @@ describe("Magic Fill's panel and banner: Scrivi", () => {
     await settle();
     await settle();
 
+    // The whole text, to read before it goes in; the facts behind one line.
+    expect(
+      collapsibles.some((one) =>
+        one.label.startsWith("mapo.ai.magicFill.write.readText"),
+      ),
+    ).toBe(true);
+    expect(textOf(root)).toContain("An evening at the museum.");
+    expect(textOf(root)).not.toContain(
+      "mapo.ai.magicFill.write.facts.material",
+    );
+    for (const facts of collapsibles.filter((one) =>
+      one.label.startsWith("mapo.ai.magicFill.write.factsSummary"),
+    ))
+      facts.toggle();
+    await settle();
     const text = textOf(root);
     expect(text).toContain("mapo.ai.magicFill.summary.writtenTitle");
     expect(text).toContain("mapo.ai.magicFill.write.facts.material");

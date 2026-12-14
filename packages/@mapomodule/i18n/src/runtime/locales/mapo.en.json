@@ -649,6 +649,8 @@
           "sources": "Pages of the search:",
           "addSources": "Add to links",
           "factsLabel": "Facts and their sources",
+          "factsSummary": "Facts: {verified} verified, {toCheck} to check",
+          "readText": "Read the whole text ({chars} characters)",
           "facts": {
             "material": "“{fact}”, from the material",
             "materialIn": "“{fact}”, from the material, in {where}",

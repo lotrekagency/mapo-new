@@ -383,6 +383,103 @@ function factText(fact: AiWrittenFact): string {
   return t("mapo.ai.magicFill.write.facts.knowledge", { fact: words });
 }
 
+/** Characters up to which a text written shows whole at first: a longer one opens on a click. */
+const SHORT_TEXT = 280;
+const textToggles = shallowRef<ReadonlyMap<string, boolean>>(new Map());
+const factToggles = shallowRef<ReadonlyMap<string, boolean>>(new Map());
+
+/** The named entities Mapo's rich text writes. */
+const ENTITIES: Readonly<Record<string, string>> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&nbsp;": " ",
+};
+
+/**
+ * A text written as a person reads it, whole: rich text with a line for
+ * each paragraph, heading and item, its tags out. Plain text, never HTML:
+ * the preview shows words, and the field shows the formatting once applied.
+ */
+function readableText(value: string): string {
+  const isMarkup = /<[a-z/][^>]*>/i.test(value);
+  if (!isMarkup) return value.trim();
+  return value
+    .replace(/<\/(?:p|h2|h3|li)>/gi, "\n")
+    .replace(/<li>/gi, "• ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(
+      /&(?:amp|lt|gt|quot|#39|nbsp);/g,
+      (entity) => ENTITIES[entity] ?? entity,
+    )
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** The whole text of a text written; `""` for anything else. */
+function wholeText(item: MapoAiToConfirm): string {
+  const isWritten = !!item.written && !item.written.library;
+  return isWritten && typeof item.value === "string"
+    ? readableText(item.value)
+    : "";
+}
+
+function isTextOpen(item: MapoAiToConfirm): boolean {
+  return (
+    textToggles.value.get(item.path) ?? wholeText(item).length <= SHORT_TEXT
+  );
+}
+
+function setTextOpen(item: MapoAiToConfirm, open: boolean): void {
+  textToggles.value = new Map([...textToggles.value, [item.path, open]]);
+}
+
+function isFactsOpen(item: MapoAiToConfirm): boolean {
+  return factToggles.value.get(item.path) ?? false;
+}
+
+function setFactsOpen(item: MapoAiToConfirm, open: boolean): void {
+  factToggles.value = new Map([...factToggles.value, [item.path, open]]);
+}
+
+/** The facts of a text written in one line: how many are verified, how many to check. */
+function factsSummary(item: MapoAiToConfirm): string {
+  const facts = item.written?.facts ?? [];
+  const verified = facts.filter((fact) => fact.verified).length;
+  return t("mapo.ai.magicFill.write.factsSummary", {
+    verified,
+    toCheck: facts.length - verified,
+  });
+}
+
+/** A piece of a text written, marked when a check flags it. */
+interface Segment {
+  text: string;
+  flagged: boolean;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The whole text in pieces, each number, link or placeholder a check flags marked. */
+function segmentsOf(item: MapoAiToConfirm): Segment[] {
+  const text = wholeText(item);
+  const checks = item.written?.checks;
+  const flags = [...(checks?.unsourced ?? []), ...(checks?.placeholders ?? [])]
+    .filter((flag) => flag !== "")
+    .sort((one, other) => other.length - one.length);
+  if (!flags.length) return [{ text, flagged: false }];
+  const pattern = new RegExp(`(${flags.map(escapeRegExp).join("|")})`, "g");
+  return text
+    .split(pattern)
+    .filter((part) => part !== "")
+    .map((part) => ({ text: part, flagged: flags.includes(part) }));
+}
+
 /** What the checks found in a text written, one line each. */
 function checkLines(item: MapoAiToConfirm): string[] {
   return item.written ? mapoAiWriteCheckLines(item.written.checks, t) : [];
@@ -774,45 +871,114 @@ function itemMedia(path: string, index: number): MapoAiMagicFillMedium[] {
                   </span>
                 </template>
               </UCheckbox>
-              <!-- A text written: each fact with its source, then what the
-                   checks found. -->
-              <ul
-                v-if="item.written?.facts.length"
-                class="mt-1 space-y-0.5 ps-6 text-xs"
-                :aria-label="t('mapo.ai.magicFill.write.factsLabel')"
+              <!-- A text written, whole, to read before it goes in: the
+                   numbers, links and placeholders the checks flag marked. -->
+              <UCollapsible
+                v-if="wholeText(item)"
+                class="ps-6"
+                :open="isTextOpen(item)"
+                @update:open="setTextOpen(item, $event)"
               >
-                <li
-                  v-for="(fact, at) in item.written.facts"
-                  :key="at"
-                  class="flex items-start gap-1.5"
-                >
-                  <UIcon
-                    :name="fact.verified ? 'i-lucide-check' : 'i-lucide-info'"
-                    class="mt-0.5 size-3.5 shrink-0"
-                    :class="fact.verified ? 'text-success' : 'text-muted'"
-                    aria-hidden="true"
-                  />
-                  <span class="min-w-0 break-words">
-                    {{ factText(fact) }}
-                    <!-- A link only to a page the search returned: an
+                <UButton
+                  color="neutral"
+                  variant="link"
+                  size="xs"
+                  class="p-0"
+                  :label="
+                    t('mapo.ai.magicFill.write.readText', {
+                      chars: wholeText(item).length,
+                    })
+                  "
+                  :trailing-icon="
+                    isTextOpen(item)
+                      ? 'i-lucide-chevron-up'
+                      : 'i-lucide-chevron-down'
+                  "
+                />
+                <template #content>
+                  <p
+                    class="mt-1 whitespace-pre-line rounded-md bg-elevated p-2 text-sm"
+                  >
+                    <template
+                      v-for="(segment, at) in segmentsOf(item)"
+                      :key="at"
+                    >
+                      <mark
+                        v-if="segment.flagged"
+                        class="rounded bg-warning/20 px-0.5 text-default"
+                      >
+                        {{ segment.text }}
+                      </mark>
+                      <template v-else>
+                        {{ segment.text }}
+                      </template>
+                    </template>
+                  </p>
+                </template>
+              </UCollapsible>
+              <!-- Its facts with their sources, one line to open them; then
+                   what the checks found. -->
+              <UCollapsible
+                v-if="item.written?.facts.length"
+                class="ps-6"
+                :open="isFactsOpen(item)"
+                @update:open="setFactsOpen(item, $event)"
+              >
+                <UButton
+                  color="neutral"
+                  variant="link"
+                  size="xs"
+                  class="p-0"
+                  :label="factsSummary(item)"
+                  :trailing-icon="
+                    isFactsOpen(item)
+                      ? 'i-lucide-chevron-up'
+                      : 'i-lucide-chevron-down'
+                  "
+                />
+                <template #content>
+                  <ul
+                    class="mt-1 space-y-0.5 text-xs"
+                    :aria-label="t('mapo.ai.magicFill.write.factsLabel')"
+                  >
+                    <li
+                      v-for="(fact, at) in item.written.facts"
+                      :key="at"
+                      class="flex items-start gap-1.5"
+                    >
+                      <UIcon
+                        :name="
+                          fact.verified ? 'i-lucide-check' : 'i-lucide-info'
+                        "
+                        class="mt-0.5 size-3.5 shrink-0"
+                        :class="fact.verified ? 'text-success' : 'text-muted'"
+                        aria-hidden="true"
+                      />
+                      <span class="min-w-0 break-words">
+                        {{ factText(fact) }}
+                        <!-- A link only to a page the search returned: an
                          address the model gave of its own is shown whole,
                          to read, never one click away. -->
-                    <UButton
-                      v-if="fact.url && fact.verified"
-                      :to="fact.url"
-                      target="_blank"
-                      size="xs"
-                      color="neutral"
-                      variant="link"
-                      class="p-0 align-baseline"
-                      :label="pageName(fact.url)"
-                    />
-                    <template v-else-if="fact.url">
-                      <span class="break-all text-muted">{{ fact.url }}</span>
-                    </template>
-                  </span>
-                </li>
-              </ul>
+                        <UButton
+                          v-if="fact.url && fact.verified"
+                          :to="fact.url"
+                          target="_blank"
+                          size="xs"
+                          color="neutral"
+                          variant="link"
+                          class="p-0 align-baseline"
+                          :label="pageName(fact.url)"
+                        />
+                        <template v-else-if="fact.url">
+                          <span class="break-all text-muted">{{
+                            fact.url
+                          }}</span>
+                        </template>
+                      </span>
+                    </li>
+                  </ul>
+                </template>
+              </UCollapsible>
               <ul
                 v-if="checkLines(item).length"
                 class="mt-1 space-y-0.5 ps-6 text-xs text-warning"

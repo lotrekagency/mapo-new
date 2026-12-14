@@ -1993,7 +1993,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
     expect(magic.write.offered.value).toBe(false);
   });
 
-  it("lists the texts and media fields the form shows, ticking the empty long texts and the empty media fields", async () => {
+  it("lists the texts and media fields the form shows, ticking every empty text of a new record and a media field only when the material gives media", async () => {
     const { magic } = await writing(WRITING, {
       model: { body: "<p>Already written.</p>" },
     });
@@ -2008,13 +2008,20 @@ describe("useMapoAiMagicFill — Scrivi", () => {
         holds: true,
         current: "Already written.",
       },
-      { key: "cover", label: "Cover", kind: "media", holds: false },
+      {
+        key: "cover",
+        label: "Cover",
+        kind: "media",
+        mediaKinds: ["image"],
+        holds: false,
+      },
     ]);
-    expect(magic.write.ticked.value).toEqual(["excerpt", "cover"]);
-
-    magic.write.tick("title", true);
-    magic.write.tick("cover", false);
+    // A new record: every empty text, the title too; no image without media.
     expect(magic.write.ticked.value).toEqual(["title", "excerpt"]);
+
+    magic.write.tick("title", false);
+    magic.write.tick("cover", true);
+    expect(magic.write.ticked.value).toEqual(["excerpt", "cover"]);
   });
 
   it("needs a request and a field, never a source", async () => {
@@ -2022,7 +2029,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
 
     expect(magic.write.problems.value).toEqual([{ kind: "no-request" }]);
     magic.write.request.value = "A summary for families.";
-    for (const key of ["excerpt", "body", "cover"]) {
+    for (const key of ["title", "excerpt", "body", "cover"]) {
       magic.write.tick(key, false);
     }
     expect(magic.write.problems.value).toEqual([{ kind: "no-fields" }]);
@@ -2046,7 +2053,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
       instructions: "A summary for families.",
       parts: [],
       write: {
-        fields: ["excerpt", "body", "cover"],
+        fields: ["excerpt", "body"],
         record: { title: "Night of the planets" },
       },
     });
@@ -2110,7 +2117,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
     const run = calls.find((call) => call.path === "/_mapo/ai/run");
     expect(run?.options.body).toMatchObject({
       task: "write",
-      write: { fields: ["excerpt", "body", "cover"], search: true },
+      write: { fields: ["title", "excerpt", "body"], search: true },
     });
     expect(run?.options.body).not.toHaveProperty("write.record");
     expect(magic.write.sources.value).toEqual([
@@ -2175,7 +2182,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
       task: "write",
       instructions: "A summary.",
       write: {
-        fields: ["excerpt", "body", "cover"],
+        fields: ["excerpt", "body"],
         record: { title: "Night" },
       },
     });
