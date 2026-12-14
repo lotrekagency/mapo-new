@@ -1,3 +1,33 @@
+# @mapomodule/mcp [1.0.0-experimental.3](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-experimental.2...@mapomodule/mcp@1.0.0-experimental.3) (2026-12-14)
+
+### Bug Fixes
+
+- **ai:** give Write the whole record, in its language ([a78a35b](https://github.com/lotrekagency/mapo-new/commit/a78a35bb0eeb31a624e39ebf43eaacd0da26c6cf))
+- **form:** leave no empty cell, group or sub-tab for hidden fields ([bb58ab5](https://github.com/lotrekagency/mapo-new/commit/bb58ab5f6241816a73fd0b2ff989deaaf596a551))
+- **mcp:** describe Magic Fill's cleanup dialog ([0990535](https://github.com/lotrekagency/mapo-new/commit/099053538010094fbef9a0055e971ba0d3b5299c))
+- **mcp:** describe PDFs and the source hook ([67fdf4a](https://github.com/lotrekagency/mapo-new/commit/67fdf4a4b2319942a5ab4c46e4ba2d30da0125f5))
+- **mcp:** describe reading a web page from its link ([f02bc49](https://github.com/lotrekagency/mapo-new/commit/f02bc4977277e8bc73e15dde641a1beab38e5811))
+- **mcp:** describe the AI's media routes and options ([5b071d6](https://github.com/lotrekagency/mapo-new/commit/5b071d6189c6d7467f27eb80a2d37c0d512556f7))
+- **mcp:** describe the media of Magic Fill ([f00b5e1](https://github.com/lotrekagency/mapo-new/commit/f00b5e1484657a78e8b2036a4e2398d7a1b89d89))
+- **mcp:** describe web search ([fd1a02d](https://github.com/lotrekagency/mapo-new/commit/fd1a02de247614f6757ac280dc63b6870f26cf5b))
+- **mcp:** keep long pages from outranking the page that answers ([cd62276](https://github.com/lotrekagency/mapo-new/commit/cd622769a0558f305f5d34e2d6a1ef211b2cc812))
+
+### Features
+
+- **ai,mcp,example-e2e,example-ai:** turn Write off until the app turns it on ([ede3c38](https://github.com/lotrekagency/mapo-new/commit/ede3c38048bac19b38767b65472ae1164c1b20df))
+- **ai:** ask Write for an editor's texts ([348d72a](https://github.com/lotrekagency/mapo-new/commit/348d72aac1691eb0a237577d6ffc115e0455f7c0))
+- **ai:** let an app's editor be rich text, and keep converted parts out of Write ([692d2d9](https://github.com/lotrekagency/mapo-new/commit/692d2d959ec8c85a9ce01fef43df4bf872c8fb38))
+- **ai:** list only the facts a reader can check ([1c7f3bd](https://github.com/lotrekagency/mapo-new/commit/1c7f3bd3f2986fb3872491bdd41b61b347fd9c47))
+- **ai:** read each written text whole before applying it ([a1bf091](https://github.com/lotrekagency/mapo-new/commit/a1bf091166d9a5cb26a21b3a8871e02b770f5bf7))
+- **ai:** search the web from Write only when asked ([006feff](https://github.com/lotrekagency/mapo-new/commit/006feff464e0a2dca2b9ed3246f7f108a33c5d45))
+- **form:** add an HTML source view and custom toolbar buttons to the editor field ([cdb113c](https://github.com/lotrekagency/mapo-new/commit/cdb113cb14b5b48c6d1e737c8608ff8a5ae1325c))
+- **form:** show the editor's HTML source view by default, with an app-wide option ([a6da853](https://github.com/lotrekagency/mapo-new/commit/a6da853303553724b8aaa18affdad53930049001))
+- **form:** style the editor's content and add link and text alignment buttons ([9902433](https://github.com/lotrekagency/mapo-new/commit/9902433e4ed5d4544bbce0156d27d86bc844c69e))
+- **mcp,example-e2e,example-ai:** search for words and preview pages in the MCP and the examples ([4889469](https://github.com/lotrekagency/mapo-new/commit/4889469981e2dfd9f9d68610666227dbadf800cb))
+- **mcp,example-e2e,example-ai:** write a record's texts in the MCP and the examples ([679e08a](https://github.com/lotrekagency/mapo-new/commit/679e08a8048a847f670b63f07ecd357c10a73cff))
+- **mcp,example-e2e,example-ai:** write like an editor in the MCP and the examples ([839d0e9](https://github.com/lotrekagency/mapo-new/commit/839d0e95ad8e0ff6ebdec41d35eb24486abd02bc))
+- **uikit:** limit the editable languages with contentLanguages ([07fc848](https://github.com/lotrekagency/mapo-new/commit/07fc84801fe5b4f0b14d311f541523b840e1b0c2))
+
 # @mapomodule/mcp [1.0.0-experimental.2](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/mcp@1.0.0-experimental.1...@mapomodule/mcp@1.0.0-experimental.2) (2026-11-13)
 
 ### Bug Fixes
