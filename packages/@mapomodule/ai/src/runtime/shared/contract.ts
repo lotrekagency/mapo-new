@@ -45,7 +45,7 @@ import type { MapoAiMediaKind } from "./media";
  * since the gateway compiles it, but every provider receives one
  * (`request.contract`), an app's own included.
  */
-export const AI_CONTRACT_FORMAT_VERSION = 4;
+export const AI_CONTRACT_FORMAT_VERSION = 5;
 
 /**
  * How a relation field is answered: `choice`, one id among a short list of
@@ -1540,17 +1540,24 @@ export function compileExtractContract(
 /** Facts a written text may list, the schema says: the sanitizer keeps as many. */
 export const AI_MAX_FACTS_PER_TEXT = 20;
 
-/** The facts a written text states, each with its source. */
+/**
+ * The facts the texts state that a reader could check, each once with the
+ * texts that state it and its source.
+ */
 function factsSchema(texts: readonly AiContractField[]): JSONSchema {
   return {
     type: "array",
-    description: `Every fact your texts state, at most ${AI_MAX_FACTS_PER_TEXT} for each text: numbers, dates, times, prices, names of people and places, addresses, contacts, quotations. Each with its source.`,
+    description: `The facts your texts state that a reader could check: numbers, dates, times, prices, addresses, contacts and quotations, at most ${AI_MAX_FACTS_PER_TEXT} for each text. Each once, with the fields whose texts state it and its source.`,
     items: {
       type: "object",
       additionalProperties: false,
-      required: ["field", "fact", "source", "quote", "url"],
+      required: ["fields", "fact", "source", "quote", "url"],
       properties: {
-        field: { type: "string", enum: texts.map((field) => field.wire) },
+        fields: {
+          type: "array",
+          description: "The fields whose texts state the fact.",
+          items: { type: "string", enum: texts.map((field) => field.wire) },
+        },
         fact: {
           type: "string",
           description: "The fact, in a few words, as the text states it.",
@@ -1569,7 +1576,7 @@ function factsSchema(texts: readonly AiContractField[]): JSONSchema {
         url: {
           type: "string",
           description:
-            "For search: the address of the page. For knowledge: the address of a source that states it. Otherwise empty.",
+            "For search: the address of the page. For knowledge: the address of a reliable source only when you are sure of it, else empty; never make one up. Otherwise empty.",
         },
       },
     },

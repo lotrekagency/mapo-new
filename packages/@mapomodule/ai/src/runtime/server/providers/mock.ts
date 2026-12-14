@@ -433,7 +433,7 @@ function writeAnswer(
     }
     if (!line) return [field.wire, ""];
     facts.push({
-      field: field.wire,
+      fields: [field.wire],
       fact: line.value,
       source: "material",
       quote: line.line,

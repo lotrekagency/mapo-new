@@ -125,9 +125,15 @@ describe("compileWriteContract", () => {
     const properties = contract.schema.properties ?? {};
     expect(Object.keys(properties)).toEqual(["values", "facts", "library"]);
     const facts = properties.facts as {
-      items: { properties: Record<string, { enum?: string[] }> };
+      items: {
+        properties: Record<
+          string,
+          { enum?: string[]; items?: { enum?: string[] } }
+        >;
+      };
     };
-    expect(facts.items.properties.field?.enum).toEqual([
+    // One fact, with every text that states it.
+    expect(facts.items.properties.fields?.items?.enum).toEqual([
       "title",
       "excerpt",
       "body",
@@ -426,6 +432,46 @@ describe("sanitizeWriteAnswer", () => {
     expect(body.value).toBe("<ul><li>One</li><li>Two, since 1998</li></ul>");
   });
 
+  it("lists a fact once for every text that states it; only a number no fact declares is unsourced", () => {
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: {
+          title: "",
+          excerpt: "Open since 1998, 40 seats.",
+          body: "The museum opened in 1998.",
+          cover: "",
+        },
+        facts: [
+          {
+            fields: ["excerpt", "body"],
+            fact: "The museum opened in 1998.",
+            source: "knowledge",
+            quote: "",
+            url: "",
+          },
+        ],
+      },
+      material(),
+    );
+
+    const excerpt = result.fields.excerpt;
+    const body = result.fields.body;
+    if (excerpt?.status !== "written" || body?.status !== "written")
+      throw new Error("no texts");
+    // What the model knows, with no address: shown as such, never verified.
+    const known = {
+      fact: "The museum opened in 1998.",
+      source: "knowledge",
+      verified: false,
+    };
+    expect(excerpt.facts).toEqual([known]);
+    expect(body.facts).toEqual([known]);
+    // 1998 is declared; 40 is not, so the excerpt waits for a look.
+    expect(excerpt.checks.unsourced).toEqual(["40"]);
+    expect(body.checks.unsourced).toBeUndefined();
+  });
+
   it("reads nothing it cannot use: no values, a fact of another shape, a text that is no text", () => {
     expect(sanitizeWriteAnswer(contract, "nope").readable).toBe(false);
     const result = sanitizeWriteAnswer(
@@ -560,7 +606,7 @@ describe("the prompt of write", () => {
       `# Rules (Mapo, write version ${MAPO_AI_WRITE_PROMPT_VERSION})`,
     );
     expect(prompt.instructions).toContain(
-      "you list it in `facts` with its source",
+      "List in `facts` the facts a reader could check",
     );
     expect(prompt.instructions).toContain("You write the texts of a record of");
     // An editor's rules: the request is followed, the readers come first.

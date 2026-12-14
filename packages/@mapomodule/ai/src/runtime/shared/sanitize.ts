@@ -291,7 +291,7 @@ export interface AiWrittenFact {
 
 /** What the code finds in a written text, for the operator: it changes nothing. */
 export interface AiWriteChecks {
-  /** Numbers and links of the text that neither the material nor a fact with a source gives. */
+  /** Numbers and links of the text that neither the material nor a fact the answer declares gives. */
   unsourced?: string[];
   /** The text is longer than its field takes: its length and the field's most. */
   tooLong?: { chars: number; max: number };
@@ -1704,6 +1704,22 @@ function isFactSource(value: unknown): value is AiFactSource {
   return AI_FACT_SOURCES.some((source) => source === value);
 }
 
+/**
+ * The fields a fact names: `fields`, a list of the texts' wires, or the
+ * single `field` an older answer, or an app's provider, writes.
+ */
+function factFieldsOf(entry: Record<string, unknown>): string[] | undefined {
+  if (Array.isArray(entry.fields)) {
+    const named = entry.fields.filter(
+      (one): one is string => typeof one === "string",
+    );
+    return named.length
+      ? [...new Set(named.map((one) => one.trim()))]
+      : undefined;
+  }
+  return typeof entry.field === "string" ? [entry.field.trim()] : undefined;
+}
+
 /** The facts the answer lists, by the wire of their text, each read and checked. */
 function factsOf(
   texts: readonly AiContractField[],
@@ -1721,25 +1737,21 @@ function factsOf(
   const oneWord = reading.rules.oneWordQuotes;
   raw.forEach((entry: unknown, index) => {
     const at = `$.facts[${index}]`;
-    const name = isRecord(entry) ? entry.field : undefined;
+    const names = isRecord(entry) ? factFieldsOf(entry) : undefined;
     const said = isRecord(entry) ? entry.fact : undefined;
     const source = isRecord(entry) ? entry.source : undefined;
-    const isEntry =
-      typeof name === "string" &&
-      typeof said === "string" &&
-      isFactSource(source);
+    const isEntry = !!names && typeof said === "string" && isFactSource(source);
     if (!isEntry) {
       reading.warnings.push({ kind: "unexpected-shape", path: at });
       return;
     }
-    const wire = name.trim();
-    if (!wires.has(wire)) {
+    const unknown = names.filter((wire) => !wires.has(wire));
+    for (const name of unknown)
       reading.warnings.push({ kind: "unknown-field", path: at, field: name });
-      return;
-    }
-    const facts = byWire.get(wire) ?? [];
+    const known = names.filter((wire) => wires.has(wire));
+    if (!known.length) return;
     const fact = singleLine(withoutControls(said)).slice(0, MAX_FACT);
-    if (!fact || facts.length >= AI_MAX_FACTS_PER_TEXT) return;
+    if (!fact) return;
     const rawQuote = isRecord(entry) ? entry.quote : undefined;
     const rawUrl = isRecord(entry) ? entry.url : undefined;
     const quote =
@@ -1759,15 +1771,21 @@ function factsOf(
       isQuoteFound && reading.parts
         ? quoteAt(reading.parts, quote, oneWord)
         : undefined;
-    facts.push({
+    const written: AiWrittenFact = {
       fact,
       source,
       ...(quote ? { quote } : {}),
       ...(address ? { url: address } : {}),
       verified: isQuoteFound || isSearched,
       ...(place ? { at: place } : {}),
-    });
-    byWire.set(wire, facts);
+    };
+    // One fact, listed under each text that states it.
+    for (const wire of known) {
+      const facts = byWire.get(wire) ?? [];
+      if (facts.length >= AI_MAX_FACTS_PER_TEXT) continue;
+      facts.push(written);
+      byWire.set(wire, facts);
+    }
   });
   return byWire;
 }
@@ -1851,12 +1869,14 @@ function writtenText(
     ? markdownLinks(rich, { headings: true })
     : plainLinksIn(value);
   const chars = lengthOf(isRich ? withMediaPlaceholders(value) : value);
-  // A fact of any text of the answer sources the numbers of every text
-  // that repeats it: a date the body sources is no news in the summary.
+  // A fact of any text of the answer counts for every text that repeats
+  // it, and every fact the answer declares counts: what it says the model
+  // knows shows as such, to check, and only a number no fact declares and
+  // the material does not give is a number the model slipped in unsaid.
   const checked: MapoAiCheckedFact[] = answerFacts.map((fact) => ({
     fact: fact.fact,
     ...(fact.url ? { url: fact.url } : {}),
-    sourced: fact.verified || !!fact.url,
+    sourced: true,
   }));
   const unsourced = unsourcedIn(read, links, checked, material);
   const placeholders = placeholdersIn(read);

@@ -922,19 +922,19 @@ const answer = await $fetch("/_mapo/ai/run", {
 
 **How the model is asked.** The rules of `write` are an editor's: write for the people who read the site, in the voice the request and the app's rules ask for, each field for its own job (a title names the subject, a summary sums it up, a body tells it in full), never padding, never a placeholder, no clichés or empty praise, bold on a few words at most. Each field is described for a writer, never with an extraction's "leave it empty": what it is for, a length to aim at below its most (a long text, unless the request says one, several paragraphs of about 250 to 500 words), and its language, the form's for a translatable text, the request's otherwise. A field's `ai.writeHint` takes the place of its `hint` here, so a hint written for Extract ("in the source's own words") never reaches a writer ([Guide a field](#guide-a-field)). Rich text may have headings, `## ` and `### `, which become `h2` and `h3`, the editor's own; a line all in bold is a paragraph of its own. A text shorter than its field needs is kept, with `tooShort`, as a text too long is.
 
-**What it answers.** `result.fields`, by key: `written` with the text (`value`: rich text as HTML, a medium of the source as its placeholder, with `media: true`), its `facts` and its `checks`; for a media field, `filled` with a medium of the source (`media: true`) or `library` with the `words` to search the app's media library for; `empty`, or `discarded` with its `reason`. With a search, `sources` lists the pages it returned that the link reader would read. Each fact is `{ fact, source, quote?, url?, verified, at? }`:
+**What it answers.** `result.fields`, by key: `written` with the text (`value`: rich text as HTML, a medium of the source as its placeholder, with `media: true`), its `facts` and its `checks`; for a media field, `filled` with a medium of the source (`media: true`) or `library` with the `words` to search the app's media library for; `empty`, or `discarded` with its `reason`. With a search, `sources` lists the pages it returned that the link reader would read. The facts are those a reader could check (numbers, dates, times, prices, addresses, contacts, quotations): the model lists each once with the fields whose texts state it, and the answer gives it under each of them. Each fact is `{ fact, source, quote?, url?, verified, at? }`:
 
 | `source`    | Verified when                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `material`  | Its `quote` stands in the material: the request (as the part "Request"), the record ("Record") or the source; `at` says where |
 | `search`    | Its `url` is a page the call's web search returned                                                                            |
-| `knowledge` | Never: what the model says it knows, with the address it names (`url`)                                                        |
+| `knowledge` | Never: what the model says it knows, with an address only when it is sure of one (`url`)                                      |
 
 The `checks` change nothing; they tell the operator what to look at:
 
 | Check          | What it holds                                                                                      |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `unsourced`    | Numbers and links no source gives; a range, a time or an ISO date counts as a reader reads it      |
+| `unsourced`    | Numbers and links no fact declares and no material gives; ranges, times, dates read as a reader    |
 | `tooLong`      | `{ chars, max }`: the text is longer than its field takes; it is kept, for the operator to shorten |
 | `tooShort`     | `{ chars, min }`: the text is shorter than its field needs; it is kept, for the operator to extend |
 | `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXXX                      |
