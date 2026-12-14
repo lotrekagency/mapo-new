@@ -397,8 +397,19 @@ describe("the prompt of write", () => {
     expect(prompt.input).toContain("Three paragraphs for families.");
     expect(prompt.input).toContain("# The material");
     expect(prompt.input).toContain(
+      'The part named "Record" holds what the record holds now',
+    );
+    expect(prompt.input).toContain(
       '<<<source m name="Record">>>\nTitle: Night\n<<<end m>>>',
     );
+    // Without the record, nothing says what it would be.
+    const without = composeMapoAiPrompt({
+      contract,
+      parts: [{ kind: "text", name: "Testo", text: "The dome opens." }],
+      operator: "Three paragraphs.",
+      mark: "m",
+    });
+    expect(without.input).not.toContain('The part named "Record"');
   });
 });
 

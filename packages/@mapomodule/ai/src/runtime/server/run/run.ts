@@ -56,7 +56,7 @@ import {
   searchModeOf,
   withSearches,
 } from "../search/mode";
-import { searchRecordOf } from "../search/record";
+import { writeRecordOf } from "./record";
 import { MapoAiProviderError } from "../providers/types";
 import type {
   MapoAiProviderFailure,
@@ -549,7 +549,7 @@ async function prepareRun(
     entities: described,
     preview: how.preview,
   });
-  const record = recordPartOf(request, compiled);
+  const record = recordPartOf(request, compiled, options.limits.maxSourceChars);
   const parts = await touchedUpSource(
     session,
     {
@@ -566,17 +566,26 @@ async function prepareRun(
 
 /**
  * The record of a request of `write` as a part of the material, "Record":
- * the simple values of the fields the AI may see, as a search tells them,
- * when the request sends the record and it holds some.
+ * the values of the fields the AI may see, texts whole up to a bound each
+ * (`writeRecordOf()`), within what `maxSourceChars` leaves once the other
+ * parts are counted, when the request sends the record and it holds some.
  */
 function recordPartOf(
   request: MapoAiRunRequest,
   compiled: CompiledRequest,
+  maxSourceChars: number,
 ): MapoAiSourcePart | undefined {
   if (request.task !== "write" || !request.write.record) return undefined;
-  const entity = compiled.sources[0]?.entity;
-  if (!entity) return undefined;
-  const { text } = searchRecordOf(entity, request.write.record);
+  const source = compiled.sources[0];
+  if (!source) return undefined;
+  const others = request.parts.reduce((sum, part) => sum + part.text.length, 0);
+  const room = Math.max(0, maxSourceChars - others);
+  const { text } = writeRecordOf(
+    source.entity,
+    request.write.record,
+    room,
+    source.relationChoices ?? {},
+  );
   return text ? { kind: "text", name: "Record", text } : undefined;
 }
 

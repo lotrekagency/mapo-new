@@ -14,6 +14,7 @@ import { buildAiEntity } from "./entity";
 import type { AiField } from "./entity";
 import {
   MapoAiFillAnswerError,
+  isSafePath,
   mapoAiFieldsSchema,
   mapoAiFillRequest,
   planMapoAiFill,
@@ -21,6 +22,7 @@ import {
   readMapoAiQuoteAt,
   readMapoAiRunBase,
   readMapoAiWarnings,
+  readModelValue,
 } from "./fill";
 import type {
   MapoAiFillAnswer,
@@ -46,7 +48,7 @@ import type {
   AiWriteChecks,
   AiWrittenFact,
 } from "./sanitize";
-import { mapoAiPlainRecord, readMapoAiSearchPage } from "./search";
+import { readMapoAiSearchPage } from "./search";
 
 /**
  * The reference a media field's value names when `write` gave words for
@@ -85,6 +87,14 @@ const MAX_FLAGS = 20;
 const MAX_COPIED = 20;
 /** Pages of a search a reader keeps. */
 const MAX_SOURCES = 20;
+/** Characters of one text of the record `write` sends: the gateway keeps fewer. */
+const MAX_RECORD_TEXT = 20_000;
+/** Values of a list the record keeps, such as a relation's ids. */
+const MAX_RECORD_ITEMS = 100;
+/** Levels of an object the record keeps, such as an `seo` object's parts. */
+const MAX_RECORD_DEPTH = 4;
+/** Keys of one object the record keeps. */
+const MAX_RECORD_KEYS = 500;
 
 /**
  * The body of `run` that writes the texts of the record the input
@@ -106,7 +116,13 @@ export function mapoAiWriteRequest<T>(
     write: {
       fields: [...new Set(input.write.fields)],
       ...(input.write.record
-        ? { record: mapoAiPlainRecord(input.record) }
+        ? {
+            record: mapoAiWriteRecord(
+              input.fields,
+              input.record,
+              input.language,
+            ),
+          }
         : {}),
       ...(input.write.search ? { search: true } : {}),
     },
@@ -116,6 +132,86 @@ export function mapoAiWriteRequest<T>(
   if (fill.provider) request.provider = { ...fill.provider };
   if (fill.media?.length) request.media = fill.media.map((one) => ({ ...one }));
   return request;
+}
+
+/**
+ * The record's values as `write` sends them, for the model to read whole:
+ * every key of the form's model, and a translatable or `synci18n` field in
+ * the language the form shows (`translations.<language>.<key>`, where the
+ * form keeps it), in place of the others. Texts up to 20,000 characters,
+ * numbers, booleans, objects of them and lists of single values (a
+ * relation's ids); a list of objects stays out. The gateway keeps only the
+ * fields the AI may see, and cuts what the model reads.
+ *
+ * @param fields The form's descriptors: which are translatable.
+ * @param record The form's model, as outside data.
+ * @param language The language the form shows; none for a form of one.
+ */
+export function mapoAiWriteRecord<T>(
+  fields: readonly AnyFieldDescriptor<T>[],
+  record: unknown,
+  language: string | undefined,
+): Record<string, unknown> {
+  const model = isRecord(record) ? record : {};
+  const values: Record<string, unknown> = {};
+  for (const key of Object.keys(model).slice(0, MAX_RECORD_KEYS)) {
+    // Every language of every field: the one the form shows comes below.
+    const isTranslations = key === "translations";
+    if (isTranslations || !isSafePath(key)) continue;
+    const value = plainValue(model[key], 1);
+    if (value !== undefined) values[key] = value;
+  }
+  if (!language) return values;
+  for (const field of fields) {
+    const isLocalized = Boolean(field.translatable) || Boolean(field.synci18n);
+    const key = String(field.key ?? "");
+    const isUsable = isLocalized && key !== "" && isSafePath(key);
+    if (!isUsable) continue;
+    const path = `translations.${language}.${key}`;
+    const value = plainValue(readModelValue(model, path), 1);
+    if (value !== undefined) writeOwn(values, key, value);
+  }
+  return values;
+}
+
+/** A value of the record as plain data, within the bounds; `undefined` for none. */
+function plainValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return value.slice(0, MAX_RECORD_TEXT);
+  if (typeof value === "number")
+    return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return value;
+  if (Array.isArray(value)) {
+    const single = value.filter(
+      (one) => typeof one === "string" || typeof one === "number",
+    );
+    return single.length ? single.slice(0, MAX_RECORD_ITEMS) : undefined;
+  }
+  if (!isRecord(value) || depth >= MAX_RECORD_DEPTH) return undefined;
+  const plain: Record<string, unknown> = {};
+  for (const key of Object.keys(value).slice(0, MAX_RECORD_KEYS)) {
+    if (!isSafePath(key)) continue;
+    const kept = plainValue(value[key], depth + 1);
+    if (kept !== undefined) plain[key] = kept;
+  }
+  return Object.keys(plain).length ? plain : undefined;
+}
+
+/** Sets a value at a dotted key through own properties, making the objects on the way. */
+function writeOwn(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  const segments = key.split(".");
+  const last = segments.pop() ?? key;
+  let at = target;
+  for (const segment of segments) {
+    const next = Object.hasOwn(at, segment) ? at[segment] : undefined;
+    const object: Record<string, unknown> = isRecord(next) ? next : {};
+    at[segment] = object;
+    at = object;
+  }
+  at[last] = value;
 }
 
 /**

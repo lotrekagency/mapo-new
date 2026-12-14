@@ -108,7 +108,11 @@ describe("the request of write", () => {
       provider: { id: "mock", model: "mock" },
       write: {
         fields: ["excerpt", "body"],
-        record: { title: "Night of the planets", secret: { a: 1 } },
+        record: {
+          title: "Night of the planets",
+          tags: ["sky"],
+          secret: { a: 1 },
+        },
         search: true,
       },
     });
@@ -116,8 +120,48 @@ describe("the request of write", () => {
     expect(request.parts).toEqual([
       { kind: "text", name: "programme.pdf", text: "2 October" },
     ]);
-    // A list stays out of the record's values, as search sends them.
-    expect(request.write.record).not.toHaveProperty("tags");
+  });
+
+  it("sends the record in the form's language: a translatable text as the form shows it, the others whole", () => {
+    const fields: AnyFieldDescriptor[] = [
+      { key: "title", type: "text", label: "Title", translatable: true },
+      { key: "body", type: "editor", label: "Body", translatable: true },
+      { key: "booking", type: "url", label: "Booking", synci18n: true },
+      { key: "venue", type: "fks", label: "Venue" },
+    ];
+    const notes = "x".repeat(25_000);
+
+    const request = mapoAiWriteRequest({
+      fields,
+      source: "",
+      language: "it",
+      instructions: "Un sommario.",
+      write: { fields: ["body"], record: true },
+      record: {
+        title: "",
+        translations: {
+          it: {
+            title: "La notte dei pianeti",
+            body: "<p>Testo</p>",
+            booking: "https://museo.example/it",
+          },
+          en: { title: "The night of the planets" },
+        },
+        venue: 4,
+        speakers: [{ name: "Anna" }],
+        notes,
+      },
+    });
+
+    // Every language but the form's stays home, and so does a list of
+    // objects; a text keeps 20,000 characters, which the gateway cuts.
+    expect(request.write.record).toEqual({
+      title: "La notte dei pianeti",
+      body: "<p>Testo</p>",
+      booking: "https://museo.example/it",
+      venue: 4,
+      notes: "x".repeat(20_000),
+    });
   });
 
   it("sends no record and no search unless asked", () => {

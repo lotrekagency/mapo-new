@@ -718,7 +718,7 @@ A written text has no quote that proves it. Its facts do: a number, a date, a pr
 
 ### The material, and what leaves the server
 
-The record goes only as the part "Record" that `searchRecordOf()` builds on the server from the entity model, as Find tells it: the fields the AI may see, simple values, cut. It goes before the `mapo-ai:source` hooks, so the app's barrier sees it, and "What I send to the AI" lists it. The request is required: it says what to write, so an app that takes no instructions (`maxInstructionsChars: 0`) has no `write`.
+The record goes only as the part "Record" that `writeRecordOf()` (`server/run/record.ts`) builds on the server from the entity model: the fields the AI may see, texts whole up to 4000 characters each, rich text as Markdown with its paragraphs and headings, a related record by its name where the request lists the relation's records, within what `maxSourceChars` leaves once the other parts are counted, and every cut said in the text (`[cut: N of M characters]`). The browser sends the record by the form's language (`mapoAiWriteRecord()`): a translatable or `synci18n` field from `translations.<language>`. Find keeps its own record, simple values cut to 300 characters (`searchRecordOf()`): a search needs a few words of the record, a writer the whole of it. The prompt says what the part is: the record as it is now, a ticked field's text the one to rewrite. It goes before the `mapo-ai:source` hooks, so the app's barrier sees it, and "What I send to the AI" lists it. The request is required: it says what to write, so an app that takes no instructions (`maxInstructionsChars: 0`) has no `write`.
 
 ### Searching while writing
 

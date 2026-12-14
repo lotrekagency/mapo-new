@@ -32,7 +32,7 @@ const EXTRACT_RULES = [
  * The version of the rules of `write` below, apart from those of `fill` and
  * `extract`: a change to one never shows in the other's audit records.
  */
-export const MAPO_AI_WRITE_PROMPT_VERSION = 1;
+export const MAPO_AI_WRITE_PROMPT_VERSION = 2;
 
 /** Rules of writing a record's texts (Write), in order. */
 const WRITE_RULES = [

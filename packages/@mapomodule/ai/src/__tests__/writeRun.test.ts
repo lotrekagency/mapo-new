@@ -3,11 +3,13 @@ import { createApp, createRouter, toWebHandler } from "h3";
 import { createStorage, prefixStorage } from "unstorage";
 import type { Storage } from "unstorage";
 import memoryDriver from "unstorage/drivers/memory";
+import { MAPO_AI_WRITE_PROMPT_VERSION } from "../runtime/server/prompts/base";
 import { readAuditRecord } from "../runtime/server/run/audit";
 import type { MapoAiAuditRecord } from "../runtime/server/run/audit";
 import type { MapoAiSourceContext } from "../runtime/server/run/run";
 import { createSealedStorage } from "../runtime/server/storage/sealed";
 import { MAPO_AI_GATEWAY_PATH } from "../runtime/shared/gateway";
+import { mapoAiFieldsSchema } from "../runtime/shared/fill";
 import type {
   MapoAiRunPreviewResponse,
   MapoAiRunResponse,
@@ -208,7 +210,7 @@ describe("POST /_mapo/ai/run — write", () => {
       task: "write",
       status: "answered",
       provider: { id: "mock", model: "mock" },
-      prompt: 1,
+      prompt: MAPO_AI_WRITE_PROMPT_VERSION,
     });
     if (answer.task !== "write" || answer.status !== "answered") return;
     expect(answer).not.toHaveProperty("sources");
@@ -236,6 +238,65 @@ describe("POST /_mapo/ai/run — write", () => {
     expect(JSON.stringify(parts)).not.toContain("sk-of-the-record");
     const [record] = await auditRecords();
     expect(record).toMatchObject({ task: "write", outcome: "answered" });
+  });
+
+  it("reads the record whole: a long text, rich text as Markdown, a listed record by its name, a cut said", async () => {
+    const seen: MapoAiSourceContext[] = [];
+    onHook("mapo-ai:source", (context: unknown) => {
+      const source = context as MapoAiSourceContext;
+      seen.push({ ...source, parts: structuredClone(source.parts) });
+    });
+    // Longer than a search is told (300), shorter than the bound (4000).
+    const story = "The dome shows the sky of the night as it was. ".repeat(60);
+    const intro = "Every night the dome turns. ".repeat(200);
+    const fields = mapoAiFieldsSchema([
+      { key: "title", type: "text", label: "Title" },
+      { key: "intro", type: "textarea", label: "Intro" },
+      { key: "story", type: "textarea", label: "Story" },
+      { key: "body", type: "editor", label: "Body" },
+      {
+        key: "venue",
+        type: "fks",
+        label: "Venue",
+        attrs: { endpoint: "/api/venues/", itemText: "name", itemValue: "id" },
+      },
+    ]);
+    const request = write(
+      {
+        entity: {
+          fields,
+          label: "Event",
+          model: "event",
+          relationChoices: {
+            venue: [{ value: 4, label: "Civic Planetarium" }],
+          },
+        },
+      },
+      {
+        fields: ["intro"],
+        record: {
+          title: "Night of the planets",
+          story,
+          body: "<h2>The dome</h2><p>Open <strong>every</strong> night.</p><ul><li>Families</li></ul>",
+          venue: 4,
+          intro,
+        },
+      },
+    );
+
+    const response = await (await gateway())(post(runPath, request));
+
+    expect(response.status).toBe(200);
+    const text = seen[0]?.parts[0]?.text ?? "";
+    expect(seen[0]?.parts[0]?.name).toBe("Record");
+    expect(text).toContain(`Story: ${story.trim()}`);
+    expect(text).toContain("## The dome");
+    expect(text).toContain("**every**");
+    expect(text).toContain("- Families");
+    expect(text).toContain("Venue: Civic Planetarium");
+    expect(text).toMatch(
+      /Intro: Every night the dome turns\. .* … \[cut: \d+ of 5599 characters\]/,
+    );
   });
 
   it("is off where the app or the admins turn it off, and needs the operator's request", async () => {
@@ -335,6 +396,8 @@ describe("POST /_mapo/ai/run — write", () => {
       "body",
       "cover",
     ]);
-    expect(preview.instructions).toContain("Rules (Mapo, write version 1)");
+    expect(preview.instructions).toContain(
+      `Rules (Mapo, write version ${MAPO_AI_WRITE_PROMPT_VERSION})`,
+    );
   });
 });
