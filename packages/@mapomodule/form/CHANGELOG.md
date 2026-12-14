@@ -1,3 +1,24 @@
+# @mapomodule/form [2.0.0-experimental.3](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-experimental.2...@mapomodule/form@2.0.0-experimental.3) (2026-12-14)
+
+### Bug Fixes
+
+- **form:** honour groups.expanded when a group gets no initialExpanded ([1889553](https://github.com/lotrekagency/mapo-new/commit/18895532b4ba6989923862391beb02b5269817f9))
+- **form:** keep focus mode edits and show menus above full-screen layers ([73b8527](https://github.com/lotrekagency/mapo-new/commit/73b8527f5cddd3bc0fc4a7369c38eca6331d6a64))
+- **form:** leave no empty cell in a repeater item for hidden fields ([14d178f](https://github.com/lotrekagency/mapo-new/commit/14d178ff24464fb173e3ac0d6f78b697e9e76611))
+- **form:** leave no empty cell, group or sub-tab for hidden fields ([bb58ab5](https://github.com/lotrekagency/mapo-new/commit/bb58ab5f6241816a73fd0b2ff989deaaf596a551))
+- **form:** show focus mode errors and keep quick repeater changes ([bf64b5b](https://github.com/lotrekagency/mapo-new/commit/bf64b5b34e6c21756cf8db2df5a1584a8ac6b018))
+- **form:** store an emptied number field as null ([92c010e](https://github.com/lotrekagency/mapo-new/commit/92c010e78b203342466ac0ea97d4c70e4bef2ffa))
+
+### Features
+
+- **form:** add an HTML source view and custom toolbar buttons to the editor field ([cdb113c](https://github.com/lotrekagency/mapo-new/commit/cdb113cb14b5b48c6d1e737c8608ff8a5ae1325c))
+- **form:** show the editor's HTML source view by default, with an app-wide option ([a6da853](https://github.com/lotrekagency/mapo-new/commit/a6da853303553724b8aaa18affdad53930049001))
+- **form:** style the editor's content and add link and text alignment buttons ([9902433](https://github.com/lotrekagency/mapo-new/commit/9902433e4ed5d4544bbce0156d27d86bc844c69e))
+
+### Dependencies
+
+- **@mapomodule/i18n:** upgraded to 2.0.0-experimental.3
+
 # @mapomodule/form [2.0.0-experimental.2](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/form@2.0.0-experimental.1...@mapomodule/form@2.0.0-experimental.2) (2026-11-13)
 
 ### Dependencies
