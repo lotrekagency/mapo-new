@@ -7,18 +7,22 @@
 // still fill it. The request below names the fixture "article-write"
 // (server/plugins/mapo-ai-fixtures.ts), which answers with a fact of each
 // source and something for each check; the material is the text to paste.
+// Subtitle and Body are translatable: the record Write reads holds them in
+// the form's language.
 // Try it:
 // - /ai/magic-fill-write/new, with a title: the Write tab lists Title,
-//   Subtitle, Excerpt and Body, Excerpt and Body ticked;
+//   Subtitle, Excerpt and Body; on a new record every empty text is ticked,
+//   so Subtitle, Excerpt and Body, and the title is not, since it holds one;
 // - paste the request and the material, Write: the banner's Written by the
 //   AI lists the excerpt (too long for the backend's 500 characters) and
 //   the body (a number no source gives, a placeholder, a passage copied
-//   from the material), each fact with its source; both wait unticked,
-//   since the checks say to fix them first;
+//   from the material) whole, the number and the placeholder marked, and
+//   their facts behind one line that counts those verified; both wait
+//   unticked, since the checks say to fix them first;
 // - tick the body, Apply selected, then Restore on its mark, or Undo all; reload
 //   and Restore brings the session back, its facts and checks with it;
-// - What I send to the AI shows the request, the part "Record" and the
-//   fields to write.
+// - What I send to the AI shows the request, the part "Record" (the title,
+//   and the body of the language the form shows) and the fields to write.
 // The images from the media library: the sample "Write: images from the
 // library" of /ai/magic-fill-blocks/new. A page turns Write off with
 // definePageMeta({ magicFill: { write: false } }).
@@ -76,8 +80,9 @@ async function copy(label: string, text: string) {
       </template>
       <ol class="list-decimal space-y-2 ps-5 text-sm">
         <li>
-          Write a title, open Fill with AI and choose the Write tab: Excerpt and
-          Body are ticked, the slug is not listed.
+          Write a title, open Fill with AI and choose the Write tab: Subtitle,
+          Excerpt and Body are ticked, the title is not (it holds one), the slug
+          is not listed.
         </li>
         <li>
           Paste the request in "What should the AI write?"
@@ -105,9 +110,10 @@ async function copy(label: string, text: string) {
           Write: the excerpt and the body wait unticked, since the checks say to
           fix them first: the excerpt is longer than the field takes; the body
           has a number no source gives, a placeholder and a passage copied. The
-          body's facts come from the request and the material (verified), from
-          what the model knows and from a page no search returned (their
-          addresses shown whole, never links).
+          banner shows each text whole, the number and the placeholder marked;
+          the body's facts, behind one line, come from the request and the
+          material (verified), from what the model knows and from a page no
+          search returned (their addresses shown whole, never links).
         </li>
         <li>
           Tick the body, Apply selected, then Restore on its mark, or Undo all.

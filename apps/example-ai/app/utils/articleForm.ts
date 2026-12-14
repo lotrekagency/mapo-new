@@ -10,8 +10,26 @@ import type { AnyFieldDescriptor } from "mapomodule/types";
 export const ARTICLE_FIELDS: AnyFieldDescriptor[] = [
   { key: "title", type: "text", label: "Title", required: true },
   { key: "slug", type: "text", label: "Slug" },
-  { key: "subtitle", type: "text", label: "Subtitle" },
-  { key: "excerpt", type: "textarea", label: "Excerpt" },
+  // What Write is told of a text, in place of the field's hint: the
+  // subtitle and the excerpt each have a job of their own.
+  {
+    key: "subtitle",
+    type: "text",
+    label: "Subtitle",
+    ai: {
+      writeHint:
+        "One line under the title, at most twelve words: what the reader gets from the article.",
+    },
+  },
+  {
+    key: "excerpt",
+    type: "textarea",
+    label: "Excerpt",
+    ai: {
+      writeHint:
+        "Two sentences for the list of articles and for social media: the news first, then why it matters.",
+    },
+  },
   { key: "body", type: "editor", label: "Body" },
   // Media of the library (/api/media): Magic Fill proposes the source's
   // images for them, and the operator uploads those they apply.

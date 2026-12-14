@@ -115,7 +115,7 @@ export default defineNitroPlugin(() => {
           excerpt:
             "On 2 October the city museum opens its dome for the Night of the Planets, an evening for the whole family under the autumn sky. From 9 pm the planetarium tells the stars of the season, one constellation after another, in words a child follows; then the astronomers of the local club take everyone out to the telescopes in the courtyard, to see the Moon's craters, Saturn's rings and the star clusters of the season up close. Entry is free for children, and the evening goes on until midnight, as long as the sky stays clear and the families want to look.",
           body: [
-            `The **Night of the Planets** is back ${WRITE.date} at the city museum.`,
+            `The **Night of the Planets** is back ${WRITE.date}.`,
             "",
             `${WRITE.copied.charAt(0).toUpperCase()}${WRITE.copied.slice(1)}.`,
             "",
@@ -124,35 +124,35 @@ export default defineNitroPlugin(() => {
         },
         facts: [
           {
-            field: "body",
+            fields: ["body"],
             fact: "The evening is on 2 October",
             source: "material",
             quote: WRITE.date,
             url: "",
           },
           {
-            field: "body",
+            fields: ["body"],
             fact: "The dome opens at 9 pm",
             source: "material",
             quote: WRITE.dome,
             url: "",
           },
           {
-            field: "body",
+            fields: ["body"],
             fact: "The planetarium has been open since 1998",
             source: "knowledge",
             quote: "",
             url: "https://museum.example/history",
           },
           {
-            field: "body",
+            fields: ["body"],
             fact: "Tickets cost 12 euros",
             source: "search",
             quote: "",
             url: "https://news.example/night-of-the-planets",
           },
           {
-            field: "excerpt",
+            fields: ["excerpt"],
             fact: "Entry is free for children",
             source: "material",
             quote: "free for children",

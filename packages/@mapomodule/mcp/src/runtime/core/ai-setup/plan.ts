@@ -587,7 +587,7 @@ function formsSection(answers: AiSetupAnswers): string {
   }
   if (answers.wants?.includes("generate-content")) {
     lines.push(
-      "- **Write**: the second tab of Magic Fill's panel, on with `write: true` in `mapo.ai`: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, every fact with its source; it searches the web as it writes where Find is offered and the operator ticks Also search the web. Every text waits for the operator. `ai: { write: false }` keeps a field from it; the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
+      "- **Write**: the second tab of Magic Fill's panel, on with `write: true` in `mapo.ai`: the operator writes what to write (the request, up to `limits.maxInstructionsChars`) and ticks the fields, and the model writes them from the request, the record's values (the part \"Record\", through the `mapo-ai:source` hook) and the panel's material, as an editor, with the facts a reader could check and their sources; it searches the web as it writes where Find is offered and the operator ticks Also search the web. Every text waits for the operator. `ai: { write: false }` keeps a field from it, `ai: { writeHint }` says what its text is for, and an editor of the app's own that the backend calls a string needs `kind` set to `html` in its `ai`; `openai` and `anthropic` write with `writeEffort` (`medium` by default); the AI's admins or `definePageMeta({ magicFill: { write: false } })` turn it off.",
     );
   }
   if (answers.wants?.includes("media")) {

@@ -58,9 +58,12 @@ export const WRITE = {
   date: "on 2 October",
   /** Words of the material a fact quotes. */
   dome: "the dome opens at 9 pm",
-  /** The passage of the material the body copies. */
+  /**
+   * The passage of the material the body copies: more than 25 words of
+   * three letters or more in a row, as the copied check counts them.
+   */
   copied:
-    "the dome opens at 9 pm, the planetarium tells the stars of the season and the astronomers of the local club take families to the telescopes in the courtyard until midnight",
+    "the city museum gives the sky every autumn: the dome opens at 9 pm, the planetarium tells the stars of the season and the astronomers of the local club take families to the telescopes in the courtyard until midnight",
 };
 
 /** A source an AI panel offers: AiFillPanel.vue, AiOllamaPanel.vue. */
