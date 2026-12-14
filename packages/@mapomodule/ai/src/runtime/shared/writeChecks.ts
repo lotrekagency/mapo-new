@@ -87,6 +87,101 @@ function statedNumbers(text: string): number[] {
   return numbersIn(forNumbers(text));
 }
 
+/** A piece of a written text, as the banner shows it: flagged when a check names it. */
+export interface MapoAiWrittenPiece {
+  text: string;
+  flagged: boolean;
+}
+
+/** Digits as a text writes a number, with its separators; the sign is read apart. */
+const DIGITS = /\d(?:[\d.,'\u00A0\u202F]*\d)?/g;
+
+/** A flag of `unsourced` that is a number, as the check writes one: `1200`, `-5`, `2.5`. */
+const NUMBER_FLAG = /^-?\d+(?:\.\d+)?$/;
+
+/**
+ * A written text in pieces, each number, link and placeholder its checks
+ * flag marked, as the checks read them: a number by its value, never inside
+ * an address or as a list's numbering (the flag `1200` marks `1.200`, the
+ * flag `25` never the 25 of 2025); a link and a placeholder as written.
+ *
+ * @param text The words a person reads: rich text without its tags.
+ * @param unsourced The numbers and links of `checks.unsourced`.
+ * @param placeholders The placeholders of `checks.placeholders`.
+ */
+export function mapoAiWrittenPieces(
+  text: string,
+  unsourced: readonly string[] = [],
+  placeholders: readonly string[] = [],
+): MapoAiWrittenPiece[] {
+  const spans: (readonly [number, number])[] = [];
+  const isNumberFlag = (flag: string): boolean => NUMBER_FLAG.test(flag);
+  const words = [
+    ...unsourced.filter((flag) => !isNumberFlag(flag)),
+    ...placeholders,
+  ].filter((word) => word !== "");
+  for (const word of words) {
+    let at = text.indexOf(word);
+    while (at !== -1) {
+      spans.push([at, at + word.length]);
+      at = text.indexOf(word, at + word.length);
+    }
+  }
+  const numbers = new Set(unsourced.filter(isNumberFlag));
+  if (numbers.size) spans.push(...numberSpans(text, numbers));
+  return piecesOf(text, spans);
+}
+
+/** Where the text writes one of `numbers`, by value, as the number check reads it. */
+function numberSpans(
+  text: string,
+  numbers: ReadonlySet<string>,
+): (readonly [number, number])[] {
+  const addresses = Array.from(
+    text.matchAll(ADDRESS),
+    (match) => [match.index, match.index + match[0].length] as const,
+  );
+  const spans: (readonly [number, number])[] = [];
+  for (const match of text.matchAll(DIGITS)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const isInAddress = addresses.some(
+      ([from, to]) => start >= from && end <= to,
+    );
+    const before = text.slice(0, start);
+    const isItemNumber =
+      /(?:^|\n)[ \t]*$/.test(before) && /^[.)]\s/.test(text.slice(end));
+    const [value] = numbersIn(match[0]);
+    if (isInAddress || isItemNumber || value === undefined) continue;
+    // A minus, but not a dash between two digits (a range, a date).
+    const isNegative =
+      /[-\u2212]$/.test(before) && !/\d\s*[-\u2010-\u2015\u2212]$/.test(before);
+    if (numbers.has(String(isNegative ? -value : value)))
+      spans.push([isNegative ? start - 1 : start, end]);
+  }
+  return spans;
+}
+
+/** The text cut at the spans, each span flagged; a span over an earlier one is left out. */
+function piecesOf(
+  text: string,
+  spans: readonly (readonly [number, number])[],
+): MapoAiWrittenPiece[] {
+  const pieces: MapoAiWrittenPiece[] = [];
+  const ordered = [...spans].sort(
+    (one, other) => one[0] - other[0] || other[1] - one[1],
+  );
+  let at = 0;
+  for (const [from, to] of ordered) {
+    if (from < at) continue;
+    if (from > at) pieces.push({ text: text.slice(at, from), flagged: false });
+    pieces.push({ text: text.slice(from, to), flagged: true });
+    at = to;
+  }
+  if (at < text.length) pieces.push({ text: text.slice(at), flagged: false });
+  return pieces;
+}
+
 /** The addresses a plain text writes, `http` and `https`, without the punctuation after them. */
 export function plainLinksIn(text: string): string[] {
   const found = text.match(/https?:\/\/[^\s<>"'()[\]]+/gi) ?? [];

@@ -616,7 +616,6 @@ function listedProbe(choice: AiChoice): Probe {
   return { kind: "text", texts: [choice.label, ...(isWord ? [value] : [])] };
 }
 
-/** The string as a value of the field's kind, before its limits. */
 /**
  * A value as its field's kind writes it. `options.headings`: rich text
  * keeps its headings (`write`), which an extraction reads as text.
@@ -1834,12 +1833,16 @@ const CITATION = /\s?\(\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2048})\)\)/gu;
 /**
  * A text without the citations a provider writes into it, and a fact
  * "from the search" for each one whose page the call's search returned:
- * the reader gets the text, the operator the page.
+ * the reader gets the text, the operator the page. Only in a call that
+ * searched: elsewhere a link in parentheses is the model's own, and stays
+ * for the checks to weigh.
  */
 function citationsIn(
   text: string,
   pages: ReadonlySet<string> | undefined,
 ): { text: string; facts: AiWrittenFact[] } {
+  const hasSearched = (pages?.size ?? 0) > 0;
+  if (!hasSearched) return { text, facts: [] };
   const facts: AiWrittenFact[] = [];
   const clean = text.replace(
     CITATION,
@@ -1856,6 +1859,18 @@ function citationsIn(
     },
   );
   return { text: clean, facts };
+}
+
+/**
+ * A fact that backs the numbers it states: one a source verifies, one with
+ * an address, or what the model says it knows, which the banner shows as
+ * such. A fact the model says the material gives, whose quote is not
+ * there, backs none: its numbers are flagged, and its text waits unticked.
+ */
+function isBacking(fact: AiWrittenFact): boolean {
+  const isKnowledge = fact.source === "knowledge";
+  const hasUrl = Boolean(fact.url);
+  return fact.verified || hasUrl || isKnowledge;
 }
 
 /**
@@ -1879,13 +1894,16 @@ function writtenText(
   });
   if (typeof raw !== "string") return discard("format");
   // A model that escapes a line break twice writes the two characters
-  // "\\n": a line break of rich or long text, a space on one line. A
-  // citation a provider writes into the text as it searches ("([site](…))")
-  // leaves the text: a page the search returned becomes a fact of it.
-  const cited = citationsIn(
-    raw.replace(/\\n/g, asked.kind === "string" ? " " : "\n"),
-    material.pages,
-  );
+  // "\\n", and then writes no real line break at all: they are a line
+  // break of rich or long text, a space on one line. A text with real line
+  // breaks keeps them as written (a path, a described escape). A citation
+  // a provider writes into the text as it searches ("([site](…))") leaves
+  // the text: a page the search returned becomes a fact of it.
+  const isEscapedTwice = !raw.includes("\n");
+  const mended = isEscapedTwice
+    ? raw.replace(/\\n/g, asked.kind === "string" ? " " : "\n")
+    : raw;
+  const cited = citationsIn(mended, material.pages);
   const text = cited.text;
   const ownFacts = [...facts, ...cited.facts];
   const one = convert(asked, text, { headings: true });
@@ -1910,14 +1928,15 @@ function writtenText(
     : plainLinksIn(value);
   const chars = lengthOf(isRich ? withMediaPlaceholders(value) : value);
   // A fact of any text of the answer counts for every text that repeats
-  // it, and every fact the answer declares counts: what it says the model
-  // knows shows as such, to check, and only a number no fact declares and
-  // the material does not give is a number the model slipped in unsaid.
+  // it. What the model says it knows counts, shown as such, to check; a
+  // fact it says the material gives counts only when its quote is there,
+  // or with an address. A number no such fact backs and the material does
+  // not give is a number the model slipped in unsaid.
   const checked: MapoAiCheckedFact[] = [...answerFacts, ...cited.facts].map(
     (fact) => ({
       fact: fact.fact,
       ...(fact.url ? { url: fact.url } : {}),
-      sourced: true,
+      sourced: isBacking(fact),
     }),
   );
   const unsourced = unsourcedIn(read, links, checked, material);

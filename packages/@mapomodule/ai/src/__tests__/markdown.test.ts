@@ -173,6 +173,12 @@ describe("markdownToHtml — headings, for write", () => {
       "<p>The night The dome opens.</p>",
     );
   });
+
+  it("closes a heading only at hashes after a space, as Markdown does", () => {
+    expect(
+      markdownToHtml("## Learning C#\n### Tickets ###", { headings: true }),
+    ).toBe("<h2>Learning C#</h2><h3>Tickets</h3>");
+  });
 });
 
 describe("markdownToText", () => {

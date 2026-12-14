@@ -256,6 +256,7 @@ function serverSettingsOf(
     ...(apiKey ? { apiKey } : {}),
     ...(enabled?.contextTokens ? { contextTokens: enabled.contextTokens } : {}),
     ...(enabled?.effort ? { effort: enabled.effort } : {}),
+    ...(enabled?.writeEffort ? { writeEffort: enabled.writeEffort } : {}),
     ...(enabled?.promptCache ? { promptCache: true } : {}),
     ...(enabled?.fallbacks === false ? { fallbacks: false } : {}),
   };

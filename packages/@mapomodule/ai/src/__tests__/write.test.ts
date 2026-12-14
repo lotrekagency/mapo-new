@@ -15,6 +15,7 @@ import { mapoAiMediaKindsOf } from "../runtime/shared/media";
 import { sanitizeWriteAnswer } from "../runtime/shared/sanitize";
 import {
   copiedIn,
+  mapoAiWrittenPieces,
   placeholdersIn,
   unsourcedIn,
 } from "../runtime/shared/writeChecks";
@@ -450,6 +451,22 @@ describe("sanitizeWriteAnswer", () => {
     expect(body.value).toBe("<ul><li>One</li><li>Two, since 1998</li></ul>");
   });
 
+  it("leaves a backslash and an n alone in a text whose line breaks are real", () => {
+    const written = "Save it in C:\\new.\nThen open it.";
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: { title: "", excerpt: written, body: "", cover: "" },
+        facts: [],
+      },
+      material(),
+    );
+
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.value).toBe(written);
+  });
+
   it("lists a fact once for every text that states it; only a number no fact declares is unsourced", () => {
     const result = sanitizeWriteAnswer(
       contract,
@@ -490,6 +507,38 @@ describe("sanitizeWriteAnswer", () => {
     expect(body.checks.unsourced).toBeUndefined();
   });
 
+  it("lets no fact from the material back a number when its quote is not in the material", () => {
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: {
+          title: "",
+          excerpt: "Tickets cost 25 euro.",
+          body: "",
+          cover: "",
+        },
+        facts: [
+          {
+            fields: ["excerpt"],
+            fact: "Tickets cost 25 euro.",
+            source: "material",
+            quote: "tickets cost 25 euro",
+            url: "",
+          },
+        ],
+      },
+      material(),
+    );
+
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.facts).toMatchObject([
+      { source: "material", verified: false },
+    ]);
+    // The model says the material gives it, and the material does not.
+    expect(excerpt.checks.unsourced).toEqual(["25"]);
+  });
+
   it("takes a provider's citation out of a text, a page of the search as its fact, and gives a link to such a page", () => {
     const page = "https://museum.example/night";
     const result = sanitizeWriteAnswer(
@@ -524,6 +573,28 @@ describe("sanitizeWriteAnswer", () => {
     expect(body.checks.unsourced).toBeUndefined();
   });
 
+  it("keeps a link in parentheses in a call that did not search: it is the model's, no provider's citation", () => {
+    const written =
+      "Book online ([the tickets](https://museum.example/tickets)).";
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: { title: "", excerpt: written, body: "", cover: "" },
+        facts: [],
+      },
+      material(),
+    );
+
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.value).toBe(written);
+    expect(excerpt.facts).toEqual([]);
+    // A link no source gives: the operator looks at it.
+    expect(excerpt.checks.unsourced).toEqual([
+      "https://museum.example/tickets",
+    ]);
+  });
+
   it("reads nothing it cannot use: no values, a fact of another shape, a text that is no text", () => {
     expect(sanitizeWriteAnswer(contract, "nope").readable).toBe(false);
     const result = sanitizeWriteAnswer(
@@ -550,6 +621,24 @@ describe("sanitizeWriteAnswer", () => {
 });
 
 describe("the checks of a written text", () => {
+  it("marks what the checks flag as they read it: a number by its value, never a part of another, nor in an address or a list's numbering", () => {
+    const text =
+      "1. Since 2025, tickets at 1'200 euro, 25 seats, -5 degrees.\n2. See https://a.example/25 and [Name], 1452-1519.";
+    const pieces = mapoAiWrittenPieces(
+      text,
+      ["25", "1200", "-5", "1519", "1", "https://a.example/25"],
+      ["[Name]"],
+    );
+
+    expect(pieces.map((piece) => piece.text).join("")).toBe(text);
+    expect(
+      pieces.filter((piece) => piece.flagged).map((piece) => piece.text),
+    ).toEqual(["1'200", "25", "-5", "https://a.example/25", "[Name]", "1519"]);
+    expect(mapoAiWrittenPieces("No flags.")).toEqual([
+      { text: "No flags.", flagged: false },
+    ]);
+  });
+
   it("names the numbers and links no source gives, a sourced fact's counting", () => {
     expect(
       unsourcedIn(

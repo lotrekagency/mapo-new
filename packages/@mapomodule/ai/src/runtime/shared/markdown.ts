@@ -42,8 +42,11 @@ const LINK =
  */
 const IMAGE =
   /^!\[([^\]\n]{0,300})\]\(((?:[^()\s]|\([^()\s]{0,2048}\)){1,2048})\)/;
-/** A heading: `#` and `##` a section (`h2`), deeper a subsection (`h3`). */
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+/**
+ * A heading: `#` and `##` a section (`h2`), deeper a subsection (`h3`).
+ * Hashes close it only after a space, so `C#` keeps its own.
+ */
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 /** A line that is all bold: a heading in disguise, a block of its own. */
 const BOLD_LINE = /^\s*(\*\*|__)(?=\S)([^*_\n]+?)\1\s*:?\s*$/;
 

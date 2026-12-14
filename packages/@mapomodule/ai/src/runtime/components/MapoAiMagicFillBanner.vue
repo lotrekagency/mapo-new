@@ -36,6 +36,8 @@ import type { MapoAiMediaKind } from "../shared/media";
 import { mapoAiQuotePlace, mapoAiValueText } from "../shared/fill";
 import { mapoAiPageName } from "../shared/search";
 import { mapoAiWriteCheckLines } from "../shared/write";
+import { mapoAiWrittenPieces } from "../shared/writeChecks";
+import type { MapoAiWrittenPiece } from "../shared/writeChecks";
 import type { AiWrittenFact } from "../shared/sanitize";
 import { effectiveMatch, isExactMatch } from "../shared/relations";
 import type {
@@ -455,29 +457,14 @@ function factsSummary(item: MapoAiToConfirm): string {
   });
 }
 
-/** A piece of a text written, marked when a check flags it. */
-interface Segment {
-  text: string;
-  flagged: boolean;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** The whole text in pieces, each number, link or placeholder a check flags marked. */
-function segmentsOf(item: MapoAiToConfirm): Segment[] {
-  const text = wholeText(item);
+function segmentsOf(item: MapoAiToConfirm): MapoAiWrittenPiece[] {
   const checks = item.written?.checks;
-  const flags = [...(checks?.unsourced ?? []), ...(checks?.placeholders ?? [])]
-    .filter((flag) => flag !== "")
-    .sort((one, other) => other.length - one.length);
-  if (!flags.length) return [{ text, flagged: false }];
-  const pattern = new RegExp(`(${flags.map(escapeRegExp).join("|")})`, "g");
-  return text
-    .split(pattern)
-    .filter((part) => part !== "")
-    .map((part) => ({ text: part, flagged: flags.includes(part) }));
+  return mapoAiWrittenPieces(
+    wholeText(item),
+    checks?.unsourced,
+    checks?.placeholders,
+  );
 }
 
 /** What the checks found in a text written, one line each. */

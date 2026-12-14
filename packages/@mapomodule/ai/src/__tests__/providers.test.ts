@@ -331,3 +331,40 @@ describe("the providers plugin and the models of a server", () => {
     );
   });
 });
+
+describe("the providers run builds from the options", () => {
+  it("gives a cloud provider the effort the app sets for write, apart from the other tasks'", async () => {
+    const { documented, providerRequest } = await import("./servers");
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(documented("openai-answered.sse"), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    runtime.config = {
+      mapoAi: {
+        providers: {
+          openai: {
+            timeout: 300,
+            apiKey: "sk-test",
+            effort: "low",
+            writeEffort: "high",
+          },
+        },
+      },
+    };
+    const { mapoAiPolicy } = await import("../runtime/server/run/nitro");
+    const openai = mapoAiPolicy().providers.find(
+      ({ provider }) => provider.id === "openai",
+    )?.provider;
+
+    const asked = providerRequest({ model: "gpt-6.1-sol" });
+    await openai?.run(asked);
+    await openai?.run({ ...asked, task: "write" });
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ reasoning: { effort: "low" } });
+    expect(bodies[1]).toMatchObject({ reasoning: { effort: "high" } });
+  });
+});

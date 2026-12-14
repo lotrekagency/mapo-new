@@ -118,13 +118,14 @@ export default defineNitroPlugin((nitroApp) => {
     models,
     async run(request) {
       const { contract } = request;
+      // An extraction asks for several entities; a fill and a write for one.
       const fields =
-        contract.task === "fill"
-          ? contract.entity.fields.length
-          : contract.entities.reduce(
+        contract.task === "extract"
+          ? contract.entities.reduce(
               (all, entity) => all + entity.fields.length,
               0,
-            );
+            )
+          : contract.entity.fields.length;
       traceAiLab(
         "gateway",
         `composed the prompt (Mapo's rules v${request.prompt.version}, the app's, the record, then the source: ${request.prompt.instructions.length} + ${request.prompt.input.length} characters) and the answer's schema (${fields} fields)`,

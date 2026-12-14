@@ -108,10 +108,11 @@ function shortened(text: string, max: number): string {
 }
 
 /**
- * A value as the model reads it: a text as the form holds it, rich text as
- * Markdown, a choice and a listed related record by their labels, any
- * other simple value as the operator reads it. `""` for what the record
- * does not tell: media, lists, a related record not listed.
+ * A value as the model reads it: a text as the form holds it (a text of
+ * several values, its values in a row), rich text as Markdown, a choice
+ * and a listed related record by their labels, any other simple value as
+ * the operator reads it. `""` for what the record does not tell: media,
+ * lists, a related record not listed.
  */
 function valueOf(
   field: AiField,
@@ -127,7 +128,10 @@ function valueOf(
     case "email":
     case "url":
     case "color":
-      return typeof value === "string" ? oneLine(value) : "";
+      if (typeof value === "string") return oneLine(value);
+      return Array.isArray(value)
+        ? mapoAiValueText(value, MAX_WRITE_RECORD_VALUE)
+        : "";
     case "choice":
       return labelsOf(value, field.choices);
     case "relation":
@@ -162,14 +166,15 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** The keys a related record held as an object is known by, and named by. */
+/** The keys a related record held as an object is known by. */
 const ID_KEYS = ["id", "pk", "value"] as const;
-const NAME_KEYS = ["name", "title", "label"] as const;
 
 /**
  * The labels of the values a choice or a relation holds: by the listed
- * choice whose value it is; a related record held as an object, by its id,
- * else by the name it carries. `""` when one cannot be named.
+ * choice whose value it is, a related record held as an object by its id.
+ * `""` when one is not listed: the name a record carries never goes, since
+ * a relation the request does not list may be one whose names must not
+ * reach the provider (`ai: { list: false }`).
  */
 function labelsOf(
   value: unknown,
@@ -198,6 +203,5 @@ function labelOf(one: unknown, choices: readonly AiChoice[]): string {
     );
     if (choice) return oneLine(choice.label);
   }
-  const name = NAME_KEYS.map(own).find((text) => typeof text === "string");
-  return typeof name === "string" ? oneLine(name) : "";
+  return "";
 }

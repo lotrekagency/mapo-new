@@ -240,7 +240,7 @@ describe("POST /_mapo/ai/run — write", () => {
     expect(record).toMatchObject({ task: "write", outcome: "answered" });
   });
 
-  it("reads the record whole: a long text, rich text as Markdown, a listed record by its name, a cut said", async () => {
+  it("reads the record whole: a long text, rich text as Markdown, a listed record by its name and no other, a text of several values, a cut said", async () => {
     const seen: MapoAiSourceContext[] = [];
     onHook("mapo-ai:source", (context: unknown) => {
       const source = context as MapoAiSourceContext;
@@ -259,6 +259,19 @@ describe("POST /_mapo/ai/run — write", () => {
         type: "fks",
         label: "Venue",
         attrs: { endpoint: "/api/venues/", itemText: "name", itemValue: "id" },
+      },
+      {
+        key: "host",
+        type: "fks",
+        label: "Host",
+        attrs: { endpoint: "/api/people/", itemText: "email", itemValue: "id" },
+        ai: { list: false },
+      },
+      {
+        key: "keywords",
+        type: "text",
+        label: "Keywords",
+        attrs: { multiple: true },
       },
     ]);
     const request = write(
@@ -279,6 +292,10 @@ describe("POST /_mapo/ai/run — write", () => {
           story,
           body: "<h2>The dome</h2><p>Open <strong>every</strong> night.</p><ul><li>Families</li></ul>",
           venue: 4,
+          // A related record the request does not list: named only by what
+          // it carries, which must never reach the provider.
+          host: { id: 7, email: "anna@example.com", name: "Anna Rossi" },
+          keywords: ["sky", "families"],
           intro,
         },
       },
@@ -294,6 +311,9 @@ describe("POST /_mapo/ai/run — write", () => {
     expect(text).toContain("**every**");
     expect(text).toContain("- Families");
     expect(text).toContain("Venue: Civic Planetarium");
+    expect(text).not.toContain("Host");
+    expect(text).not.toContain("Anna");
+    expect(text).toContain("Keywords: sky, families");
     expect(text).toMatch(
       /Intro: Every night the dome turns\. .* … \[cut: \d+ of 5599 characters\]/,
     );
