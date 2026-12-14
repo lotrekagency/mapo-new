@@ -1,3 +1,13 @@
+# mapomodule [2.0.0-experimental.3](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-experimental.2...mapomodule@2.0.0-experimental.3) (2026-12-14)
+
+### Dependencies
+
+- **@mapomodule/ai:** upgraded to 1.0.0-experimental.3
+- **@mapomodule/form:** upgraded to 2.0.0-experimental.3
+- **@mapomodule/i18n:** upgraded to 2.0.0-experimental.3
+- **@mapomodule/mcp:** upgraded to 1.0.0-experimental.3
+- **@mapomodule/uikit:** upgraded to 2.0.0-experimental.3
+
 # mapomodule [2.0.0-experimental.2](https://github.com/lotrekagency/mapo-new/compare/mapomodule@2.0.0-experimental.1...mapomodule@2.0.0-experimental.2) (2026-11-13)
 
 ### Dependencies
