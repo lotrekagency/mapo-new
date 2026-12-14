@@ -65,3 +65,69 @@ export interface EvalCase {
    */
   mock: EvalMockAnswer | { refusal: string };
 }
+
+/**
+ * What a text written should be, as the code measures it: a request asks
+ * for a text, never for one value, so no text is right or wrong word for
+ * word.
+ */
+export interface EvalWriteExpected {
+  /** The fewest words of its text: a body that says little falls short. */
+  minWords?: number;
+  /** The most words of its text, for a line or a summary the request bounds. */
+  maxWords?: number;
+  /** Rich text: it has section headings (`h2`, `h3`). */
+  headings?: true;
+  /** Words it must hold, letter case and spaces aside: facts the request, the record or the material gives. */
+  phrases?: string[];
+}
+
+/** A fact of a model's answer to `write`, as the mock writes it. */
+export interface EvalWriteMockFact {
+  fields: string[];
+  fact: string;
+  source: "material" | "search" | "knowledge";
+  quote: string;
+  url: string;
+}
+
+/** A model's answer to `write`, as the mock writes it: a fixture of the case. */
+export interface EvalWriteMockAnswer {
+  values: Record<string, string>;
+  facts: EvalWriteMockFact[];
+}
+
+/** A case of `write`: what an operator asks Write, and what the texts should be. */
+export interface EvalWriteCase {
+  /** Its name, also its fixture's: lowercase letters, digits and `-`. */
+  id: string;
+  /** What it tries, in a line. */
+  title: string;
+  form: EvalFormName;
+  /** The language the record's translatable values are written in. */
+  language: string;
+  /** The record as it is before the answer: a case without it writes a new one. */
+  record?: Record<string, unknown>;
+  /** The material: a pasted text or a file. Without it the texts come from the request, the record and what the model knows. */
+  source?: EvalSource;
+  /** The operator's request: the call's instructions. */
+  request: string;
+  /** The fields ticked, by key. */
+  fields: string[];
+  /** The record's box is ticked: the record goes as the part "Record". */
+  sendRecord?: true;
+  /** The search box is ticked: the model searches as it writes, where the provider searches. */
+  search?: true;
+  /** What each text should be, by its key. */
+  expect: Record<string, EvalWriteExpected>;
+  /**
+   * What the mock answers, mistakes included, so the scoring is checked
+   * without a model.
+   */
+  mock: EvalWriteMockAnswer | { refusal: string };
+  /** What the mock's search returns, for a case that searches. */
+  mockSearch?: {
+    queries: string[];
+    results: { url: string; title: string }[];
+  };
+}

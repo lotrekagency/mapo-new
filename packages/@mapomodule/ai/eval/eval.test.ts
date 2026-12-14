@@ -4,7 +4,8 @@ import type { MapoAiMockFixture } from "../src/runtime/server/providers/mock";
 import { EVAL_CASES } from "./cases";
 import { estimateEvaluation } from "./estimate";
 import { configureNitro } from "./nitro";
-import { gatewayPost, runEvalCase } from "./run";
+import { gatewayPost, runEvalCase, runEvalWriteCase } from "./run";
+import type { EvalWriteRun } from "./run";
 import {
   compareReports,
   readEvalStatuses,
@@ -12,6 +13,9 @@ import {
   scoreEvaluation,
 } from "./score";
 import type { EvalReport } from "./score";
+import { EVAL_WRITE_CASES } from "./writeCases";
+import { renderWriteReport, scoreWriteEvaluation } from "./writeScore";
+import type { EvalWriteReport } from "./writeScore";
 
 /**
  * The evaluation set with the mock: every case through the whole chain,
@@ -124,5 +128,101 @@ describe("the evaluation set", () => {
     expect(estimate.cases).toBe(15);
     expect(estimate.inputTokens).toBeGreaterThan(15_000);
     expect(estimate.cost).toBeGreaterThan(0);
+  });
+});
+
+describe("the cases of write", () => {
+  let written: EvalWriteReport;
+
+  beforeAll(async () => {
+    // The fill's cases spent most of the minute's calls of the same user.
+    configureNitro({
+      providers: { mock: { timeout: 30 } },
+      write: true,
+      search: true,
+      limits: { perUserPerMinute: 100 },
+    });
+    registerMapoAiMockFixtures(
+      EVAL_WRITE_CASES.map((one): MapoAiMockFixture => {
+        const search = one.mockSearch ? { search: one.mockSearch } : {};
+        return "refusal" in one.mock
+          ? { name: one.id, refusal: one.mock.refusal, ...search }
+          : { name: one.id, answer: one.mock, ...search };
+      }),
+    );
+    const post = await gatewayPost();
+    const runs: EvalWriteRun[] = [];
+    for (const one of EVAL_WRITE_CASES) {
+      runs.push(
+        await runEvalWriteCase(one, { post, mock: true, searches: true }),
+      );
+    }
+    written = scoreWriteEvaluation(runs, {
+      provider: "mock",
+      model: "mock",
+      date: "2026-12-11",
+      price: { input: 1, output: 2 },
+      currency: "USD",
+    });
+  });
+
+  it("has six cases with names the mock takes, apart from the fill's", () => {
+    const ids = EVAL_WRITE_CASES.map((one) => one.id);
+    expect(ids).toHaveLength(6);
+    expect(new Set([...ids, ...EVAL_CASES.map((one) => one.id)]).size).toBe(
+      ids.length + EVAL_CASES.length,
+    );
+    for (const one of EVAL_WRITE_CASES) {
+      expect(one.id).toMatch(/^[a-z0-9-]+$/);
+      expect(
+        Object.keys(one.expect).every((key) => one.fields.includes(key)),
+      ).toBe(true);
+    }
+  });
+
+  it("goes through the whole chain with the mock: every case answered, the search's page given", () => {
+    expect(
+      written.cases.map((one) => [one.id, one.answer, one.note ?? ""]),
+    ).toEqual(EVAL_WRITE_CASES.map((one) => [one.id, "answered", ""]));
+    const searched = written.cases.find(
+      (one) => one.id === "write-with-search",
+    );
+    expect(searched?.pages).toBe(1);
+  });
+
+  it("measures each text as the mock's answers deserve", () => {
+    const table = written.cases.map((one) => ({
+      case: one.id,
+      texts: Object.fromEntries(
+        one.fields.map((field) => [
+          field.key,
+          `${field.words} words · ${field.headings} headings · ${field.verified}/${field.facts} facts · ${field.ticked ? "ticked" : "unticked"} · ${field.problems.map((problem) => problem.kind).join(", ") || "right"}`,
+        ]),
+      ),
+    }));
+    expect(table).toMatchSnapshot();
+  });
+
+  it("counts the mock's mistakes, the tokens and the cost", () => {
+    const { totals } = written;
+    expect(totals.cases).toBe(6);
+    expect(totals.problems.unsourced).toBeGreaterThanOrEqual(1);
+    expect(totals.problems.placeholders).toBeGreaterThanOrEqual(1);
+    expect(totals.problems.copied).toBeGreaterThanOrEqual(1);
+    expect(totals.problems.empty).toBe(1);
+    expect(totals.problems.short).toBeGreaterThanOrEqual(1);
+    expect(totals.problems["no-headings"]).toBeGreaterThanOrEqual(1);
+    expect(totals.problems.lacks).toBeGreaterThanOrEqual(1);
+    expect(totals.right).toBeGreaterThan(totals.texts / 2);
+    expect(totals.verified).toBeGreaterThan(0);
+    expect(totals.inputTokens).toBeGreaterThan(0);
+    expect(totals.cost).toBeGreaterThan(0);
+  });
+
+  it("writes the report as a page, case by case", () => {
+    const page = renderWriteReport(written);
+    expect(page).toContain("# Write evaluation: mock · mock");
+    expect(page).toContain("## write-from-material");
+    expect(page).toContain("placeholders (");
   });
 });

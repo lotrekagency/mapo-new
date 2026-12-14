@@ -140,7 +140,7 @@ const PLACES: Readonly<Record<MapoAiFillAction, EvalPlace>> = {
 };
 
 /** A text as the comparisons read it: letter case, spaces and a closing stop aside. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .normalize("NFC")
     .toLocaleLowerCase()
@@ -473,18 +473,19 @@ export function compareReports(
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
 
-const percent = (part: number, whole: number) =>
+export const percent = (part: number, whole: number) =>
   whole ? `${Math.round((part / whole) * 100)}%` : "–";
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-function money(value: number | undefined, currency: string | undefined) {
+export function money(value: number | undefined, currency: string | undefined) {
   return value === undefined
     ? "–"
     : `${value.toFixed(4)} ${currency ?? ""}`.trim();
 }
 
-const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
+export const cell = (text: string) =>
+  text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 /** The report as a page to read: the totals, then each case field by field. */
 export function renderEvalReport(

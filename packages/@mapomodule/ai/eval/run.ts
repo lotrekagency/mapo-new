@@ -1,9 +1,10 @@
 /**
  * Runs a case of the evaluation through the chain a page uses, with no
- * server: the source read by Mapo's readers, `runMapoAiFill()` with the
- * gateway's `run` route served in this process (the prompt, the provider,
- * the checks of the answer) and the backend's records for the relations,
- * and the answer planned for the record as it was. The caller mocks
+ * server: the source read by Mapo's readers, `runMapoAiFill()` (or
+ * `runMapoAiWrite()` for a case of `write`) with the gateway's `run` route
+ * served in this process (the prompt, the provider, the checks of the
+ * answer) and the backend's records for the relations, and the answer
+ * planned for the record as it was. The caller mocks
  * `nitropack/runtime` with `./nitro`, which the route reads.
  */
 import { createApp, createRouter, toWebHandler } from "h3";
@@ -18,14 +19,17 @@ import {
 import type {
   MapoAiFillAnswer,
   MapoAiFillDependencies,
+  MapoAiFillForm,
 } from "../src/runtime/shared/fill";
 import { MAPO_AI_GATEWAY_PATH } from "../src/runtime/shared/gateway";
 import type { MapoAiSourcePart } from "../src/runtime/shared/gateway";
 import { isRecord } from "../src/runtime/shared/guards";
 import { holdsRelationId, relationIdOf } from "../src/runtime/shared/relations";
+import { runMapoAiWrite } from "../src/runtime/shared/write";
 import { evalBackendGet } from "./backend";
-import type { EvalCase, EvalSource } from "./case";
+import type { EvalCase, EvalSource, EvalWriteCase } from "./case";
 import { EVAL_FORMS } from "./forms";
+import type { EvalFormName } from "./forms";
 
 /** The characters `run` takes by default, all the parts together. */
 const MAX_SOURCE_CHARS = 100_000;
@@ -33,6 +37,16 @@ const MAX_SOURCE_CHARS = 100_000;
 /** What became of a case: the answer, or why there is none, and how long it took. */
 export interface EvalRun {
   case: EvalCase;
+  /** Milliseconds from the request to the plan of the answer. */
+  ms: number;
+  answer?: MapoAiFillAnswer;
+  /** Why the call failed, as the gateway says it: never a key. */
+  error?: string;
+}
+
+/** What became of a case of `write`: the answer, or why there is none, and how long it took. */
+export interface EvalWriteRun {
+  case: EvalWriteCase;
   /** Milliseconds from the request to the plan of the answer. */
   ms: number;
   answer?: MapoAiFillAnswer;
@@ -113,6 +127,88 @@ export async function runEvalCase(
     kind: "text",
     text: `#mock:fixture=${evalCase.id}`,
   };
+  const started = performance.now();
+  try {
+    const answer = await runMapoAiFill(
+      {
+        fields: form.fields,
+        source: options.mock ? [fixture, ...parts] : parts,
+        existing: evalCase.record !== undefined,
+        language: evalCase.language,
+        ...(evalCase.instructions
+          ? { instructions: evalCase.instructions }
+          : {}),
+        entity: { label: form.label },
+        form: evalFormOf(evalCase.form, record, evalCase.language),
+      },
+      { post: options.post, get: (path) => evalBackendGet(path) },
+    );
+    return { case: evalCase, ms: performance.now() - started, answer };
+  } catch (error) {
+    return {
+      case: evalCase,
+      ms: performance.now() - started,
+      error: failureText(error),
+    };
+  }
+}
+
+/**
+ * Runs a case of `write`: the request, the fields ticked, the record when
+ * its box is ticked, the material, and the search where the case asks it
+ * and the provider searches (`searches`). With the mock, the request names
+ * the case's fixture, so the mock gives the case's own answer.
+ */
+export async function runEvalWriteCase(
+  evalCase: EvalWriteCase,
+  options: { post: EvalPost; mock: boolean; searches: boolean },
+): Promise<EvalWriteRun> {
+  const form = EVAL_FORMS[evalCase.form];
+  const record = structuredClone(evalCase.record ?? {});
+  const parts = evalCase.source ? await sourcePartsOf(evalCase.source) : [];
+  const fixture = options.mock ? ` #mock:fixture=${evalCase.id}` : "";
+  const search = evalCase.search === true && options.searches;
+  const started = performance.now();
+  try {
+    const answer = await runMapoAiWrite(
+      {
+        fields: form.fields,
+        source: parts,
+        existing: evalCase.record !== undefined,
+        language: evalCase.language,
+        instructions: `${evalCase.request}${fixture}`,
+        entity: { label: form.label },
+        write: {
+          fields: evalCase.fields,
+          ...(evalCase.sendRecord ? { record: true } : {}),
+          ...(search ? { search: true } : {}),
+        },
+        record,
+        form: evalFormOf(evalCase.form, record, evalCase.language),
+      },
+      { post: options.post },
+    );
+    return { case: evalCase, ms: performance.now() - started, answer };
+  } catch (error) {
+    return {
+      case: evalCase,
+      ms: performance.now() - started,
+      error: failureText(error),
+    };
+  }
+}
+
+/**
+ * The form an answer is planned for, as the page reads it: a field's path
+ * in the record, in the case's language for a translatable one, and
+ * whether the record holds the AI's value already.
+ */
+function evalFormOf(
+  name: EvalFormName,
+  record: Record<string, unknown>,
+  language: string,
+): MapoAiFillForm {
+  const form = EVAL_FORMS[name];
   const keys = new Set(form.fields.map((field) => field.key as string));
   const translatable = new Set(
     form.fields
@@ -122,7 +218,7 @@ export async function runEvalCase(
   const pathOf = (key: string): string | undefined => {
     if (!keys.has(key)) return undefined;
     const isTranslated = translatable.has(key);
-    return isTranslated ? `translations.${evalCase.language}.${key}` : key;
+    return isTranslated ? `translations.${language}.${key}` : key;
   };
   // Whether the record holds the AI's value already, as the page reads it:
   // a related record by its id, a list's items each, any other value as data.
@@ -152,34 +248,7 @@ export async function runEvalCase(
     const data = dataOf(value);
     return data !== undefined && dataOf(held) === data;
   };
-  const started = performance.now();
-  try {
-    const answer = await runMapoAiFill(
-      {
-        fields: form.fields,
-        source: options.mock ? [fixture, ...parts] : parts,
-        existing: evalCase.record !== undefined,
-        language: evalCase.language,
-        ...(evalCase.instructions
-          ? { instructions: evalCase.instructions }
-          : {}),
-        entity: { label: form.label },
-        form: {
-          pathOf,
-          read: (path) => readModelValue(record, path),
-          holds,
-        },
-      },
-      { post: options.post, get: (path) => evalBackendGet(path) },
-    );
-    return { case: evalCase, ms: performance.now() - started, answer };
-  } catch (error) {
-    return {
-      case: evalCase,
-      ms: performance.now() - started,
-      error: failureText(error),
-    };
-  }
+  return { pathOf, read: (path) => readModelValue(record, path), holds };
 }
 
 /** A failure as the report says it: the gateway's status and words. */

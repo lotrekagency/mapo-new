@@ -1,5 +1,56 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`the cases of write > measures each text as the mock's answers deserve 1`] = `
+[
+  {
+    "case": "write-from-request",
+    "texts": {
+      "body": "190 words · 3 headings · 4/4 facts · unticked · unsourced",
+      "excerpt": "41 words · 0 headings · 2/2 facts · ticked · right",
+      "title": "12 words · 0 headings · 0/0 facts · ticked · right",
+    },
+  },
+  {
+    "case": "write-from-material",
+    "texts": {
+      "body": "119 words · 3 headings · 6/6 facts · unticked · lacks, placeholders",
+      "excerpt": "43 words · 0 headings · 2/2 facts · ticked · copied",
+      "subtitle": "12 words · 0 headings · 2/2 facts · ticked · right",
+    },
+  },
+  {
+    "case": "write-from-record",
+    "texts": {
+      "excerpt": "32 words · 0 headings · 3/3 facts · ticked · right",
+      "subtitle": "11 words · 0 headings · 1/1 facts · ticked · right",
+    },
+  },
+  {
+    "case": "write-from-knowledge",
+    "texts": {
+      "body": "159 words · 3 headings · 0/4 facts · ticked · right",
+      "excerpt": "0 words · 0 headings · 0/0 facts · unticked · empty",
+      "title": "10 words · 0 headings · 0/0 facts · ticked · right",
+    },
+  },
+  {
+    "case": "write-in-italian",
+    "texts": {
+      "body": "53 words · 0 headings · 3/3 facts · unticked · short, no-headings",
+      "subtitle": "11 words · 0 headings · 1/1 facts · ticked · right",
+    },
+  },
+  {
+    "case": "write-with-search",
+    "texts": {
+      "body": "87 words · 2 headings · 2/3 facts · ticked · right",
+      "excerpt": "21 words · 0 headings · 1/2 facts · ticked · right",
+      "title": "5 words · 0 headings · 0/0 facts · ticked · right",
+    },
+  },
+]
+`;
+
 exports[`the evaluation set > scores each field as the mock's answers deserve 1`] = `
 [
   {
