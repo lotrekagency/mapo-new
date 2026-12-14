@@ -7,7 +7,7 @@
 import { isRecord } from "./guards";
 
 /**
- * Carries a property's AI options, `{ hint?, exclude?, list?, write? }`. A field
+ * Carries a property's AI options, `{ hint?, writeHint?, exclude?, list?, write? }`. A field
  * schema can hold it, and so can a backend schema that wants to guide or
  * stop the AI. A form's field gives it with `ai` on its descriptor.
  */
@@ -17,6 +17,11 @@ export const AI_KEYWORD = "x-mapo-ai";
 export interface AiPropertyOptions {
   /** Extra guidance for the model about this field, written by a developer. */
   hint?: string;
+  /**
+   * Guidance for `write` (Write) only, in place of `hint`: how to write the
+   * field's text, where `hint` says how to take it from a source.
+   */
+  writeHint?: string;
   /** The AI never fills this field. */
   exclude?: boolean;
   /**
@@ -30,7 +35,7 @@ export interface AiPropertyOptions {
 
 /**
  * Reads {@link AI_KEYWORD} from a property schema. Anything that is not a
- * non-empty hint, `exclude: true`, `list: false` or `write: false` is
+ * non-empty hint or write hint, `exclude: true`, `list: false` or `write: false` is
  * ignored: the schema may come from a backend.
  */
 export function readAiOptions(property: unknown): AiPropertyOptions {
@@ -46,11 +51,14 @@ export function readAiOptions(property: unknown): AiPropertyOptions {
 export function aiOptionsFrom(options: unknown): AiPropertyOptions {
   if (!isRecord(options)) return {};
   const hint = typeof options.hint === "string" ? options.hint.trim() : "";
+  const writeHint =
+    typeof options.writeHint === "string" ? options.writeHint.trim() : "";
   const isExcluded = options.exclude === true;
   const isUnlisted = options.list === false;
   const isUnwritable = options.write === false;
   return {
     ...(hint ? { hint } : {}),
+    ...(writeHint ? { writeHint } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
     ...(isUnwritable ? { write: false } : {}),

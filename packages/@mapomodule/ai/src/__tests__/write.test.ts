@@ -41,6 +41,37 @@ const MEDIA: AiContractMedium[] = [
   { ref: "M1", kind: "image", alt: "The dome at night", name: "dome.jpg" },
 ];
 
+/** A contract with a title of 200, an excerpt of 40 to 300 with both hints, and a body. */
+function writerContract(): AiWriteContract {
+  const entity = buildAiEntity({
+    fields: mapoAiFieldsSchema([
+      { key: "title", type: "text", label: "Title", required: true },
+      {
+        key: "excerpt",
+        type: "textarea",
+        label: "Excerpt",
+        ai: {
+          hint: "In the source's own words.",
+          writeHint: "Two sentences for families.",
+        },
+      },
+      { key: "body", type: "editor", label: "Body" },
+    ]),
+    schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", maxLength: 200 },
+        excerpt: { type: "string", maxLength: 300, minLength: 40 },
+      },
+    },
+  });
+  return compileWriteContract({ entity, label: "Event" }, [
+    "title",
+    "excerpt",
+    "body",
+  ]);
+}
+
 function contractOf(
   keys: readonly string[],
   media: readonly AiContractMedium[] = [],
@@ -128,10 +159,45 @@ describe("compileWriteContract", () => {
     );
   });
 
-  it("reads write: false on a descriptor and in a schema", () => {
+  it("describes each text for a writer: its job, a length to aim at, its language, never an extractor's rule", () => {
+    const contract = writerContract();
+    const description = (wire: string): string =>
+      String(
+        contract.schema.properties?.values?.properties?.[wire]?.description,
+      );
+
+    const title = description("title");
+    expect(title).toContain("One line of plain text, no line break");
+    expect(title).toContain("At most 200 characters: stay well below it.");
+    expect(title).toContain(
+      "Write it in the language of the operator's request.",
+    );
+    expect(title).toContain("The operator asked for it: write it.");
+    for (const wire of ["title", "excerpt", "body"]) {
+      expect(description(wire)).not.toContain(
+        "when the source does not give it",
+      );
+      expect(description(wire)).not.toContain("rather than guess");
+      expect(description(wire)).not.toContain("to reach a minimum");
+    }
+    // The hint for Write takes the place of the hint for Extract.
+    const excerpt = description("excerpt");
+    expect(excerpt).toContain("Two sentences for families.");
+    expect(excerpt).not.toContain("In the source's own words.");
+    expect(excerpt).toContain("one to three complete sentences");
+    expect(excerpt).toContain("At least 40 characters.");
+    const body = description("body");
+    expect(body).toContain('"## " and "### " headings');
+    expect(body).toContain("about 250 to 500 words");
+  });
+
+  it("reads write: false and a hint for Write on a descriptor and in a schema", () => {
     expect(aiOptionsFrom({ write: false, hint: " Short. " })).toEqual({
       hint: "Short.",
       write: false,
+    });
+    expect(aiOptionsFrom({ writeHint: " For families. ", hint: "" })).toEqual({
+      writeHint: "For families.",
     });
     expect(aiOptionsFrom({ write: true })).toEqual({});
     const entity = buildAiEntity({
@@ -143,6 +209,15 @@ describe("compileWriteContract", () => {
       },
     });
     expect(entity.fields[0]?.unwritable).toBe(true);
+    const hinted = buildAiEntity({
+      schema: {
+        type: "object",
+        properties: {
+          summary: { type: "string", "x-mapo-ai": { writeHint: "One line." } },
+        },
+      },
+    });
+    expect(hinted.fields[0]?.writeHint).toBe("One line.");
   });
 });
 
@@ -295,6 +370,30 @@ describe("sanitizeWriteAnswer", () => {
     });
   });
 
+  it("keeps the headings of rich text, and a text shorter than its field needs, with its check", () => {
+    const result = sanitizeWriteAnswer(
+      writerContract(),
+      {
+        values: {
+          title: "Night of the planets",
+          excerpt: "Too short.",
+          body: "## The dome\nIt opens at night.\n\n**What to bring**\nA coat.",
+        },
+        facts: [],
+      },
+      material(),
+    );
+
+    const body = result.fields.body;
+    if (body?.status !== "written") throw new Error("no body");
+    expect(body.value).toBe(
+      "<h2>The dome</h2><p>It opens at night.</p><p><strong>What to bring</strong></p><p>A coat.</p>",
+    );
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.checks.tooShort).toEqual({ chars: 10, min: 40 });
+  });
+
   it("reads nothing it cannot use: no values, a fact of another shape, a text that is no text", () => {
     expect(sanitizeWriteAnswer(contract, "nope").readable).toBe(false);
     const result = sanitizeWriteAnswer(
@@ -391,6 +490,14 @@ describe("the prompt of write", () => {
       "you list it in `facts` with its source",
     );
     expect(prompt.instructions).toContain("You write the texts of a record of");
+    // An editor's rules: the request is followed, the readers come first.
+    expect(prompt.instructions).toContain(
+      "The operator's request says what to write: follow it",
+    );
+    expect(prompt.instructions).toContain(
+      "You write for the people who read the site",
+    );
+    expect(prompt.instructions).toContain("No clichés and no empty praise");
     expect(prompt.input).toContain(
       "# The operator's request\n\nWhat to write:",
     );

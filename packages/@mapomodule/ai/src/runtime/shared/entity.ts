@@ -126,6 +126,8 @@ export interface AiField {
   description?: string;
   /** The developer's guidance for the AI, from `x-mapo-ai`. */
   hint?: string;
+  /** Guidance for `write` only, in place of `hint` (`ai.writeHint`). */
+  writeHint?: string;
   /** The form or the backend needs a value. */
   required: boolean;
   /** One value per language: the AI fills the current one only. */
@@ -484,6 +486,9 @@ function isMediaView(view: PropertyView): boolean {
  */
 function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   const hint = view.path.map(readAiOptions).find((option) => option.hint)?.hint;
+  const writeHint = view.path
+    .map(readAiOptions)
+    .find((option) => option.writeHint)?.writeHint;
   const isExcluded = view.variants.some(
     (schema) => readAiOptions(schema).exclude === true,
   );
@@ -495,6 +500,7 @@ function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   );
   return {
     ...(hint ? { hint } : {}),
+    ...(writeHint ? { writeHint } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
     ...(isUnwritable ? { write: false } : {}),
@@ -1742,6 +1748,7 @@ function mergeField(
     label: field.label ?? described?.label,
     description: field.description ?? described?.description,
     hint: field.ai.hint ?? described?.ai.hint,
+    writeHint: field.ai.writeHint ?? described?.ai.writeHint,
     required: field.required || backend?.required === true,
     translatable: field.translatable || input.nesting.translatable,
     multiple: field.multiple || isBorrowedList,

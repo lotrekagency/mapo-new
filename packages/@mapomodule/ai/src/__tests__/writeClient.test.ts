@@ -466,6 +466,7 @@ describe("mapoAiWriteCheckLines", () => {
       {
         unsourced: ["1", "2", "3", "4", "5", "6"],
         tooLong: { chars: 68, max: 60 },
+        tooShort: { chars: 12, min: 40 },
         placeholders: ["[DATE]"],
         copied: [{ words: 31, part: "museum.example" }, { words: 26 }],
       },
@@ -475,6 +476,7 @@ describe("mapoAiWriteCheckLines", () => {
     expect(lines).toEqual([
       'mapo.ai.fill.written.unsourced {"items":"1, 2, 3, 4, 5"}',
       'mapo.ai.fill.written.tooLong {"chars":68,"max":60}',
+      'mapo.ai.fill.written.tooShort {"chars":12,"min":40}',
       'mapo.ai.fill.written.placeholders {"items":"[DATE]"}',
       'mapo.ai.fill.written.copied {"words":31,"part":"museum.example"}',
       'mapo.ai.fill.written.copiedMaterial {"words":26}',

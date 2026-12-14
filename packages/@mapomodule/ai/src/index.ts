@@ -251,6 +251,14 @@ export type { AiFactSource, AiWriteContract } from "./runtime/shared/contract";
 export interface MapoAiFieldOptions {
   /** Guidance for the model about this field, beside its label: what to take, and how to write it. */
   hint?: string;
+  /**
+   * Guidance for Write (the `write` task) only, in place of `hint`: what
+   * this text is for and how to write it, such as "The SEO description:
+   * one sentence of 120 to 155 characters that names the subject". Extract
+   * keeps reading `hint`, which can then say how to take the value from a
+   * source.
+   */
+  writeHint?: string;
   /** `true`: the AI never fills the field, which is left out of what it is sent. */
   exclude?: boolean;
   /**

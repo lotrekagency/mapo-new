@@ -348,6 +348,7 @@
           "lead": "Scritto dall'AI. Fatti: {n}, verificati da una fonte: {verified}.",
           "unsourced": "Numeri o link che nessuna fonte dà: {items}.",
           "tooLong": "Ha {chars} caratteri: il campo ne accetta {max}.",
+          "tooShort": "Ha {chars} caratteri: il campo ne vuole almeno {min}.",
           "placeholders": "Segnaposto da completare: {items}.",
           "copied": "{words} parole di fila copiate da {part}.",
           "copiedMaterial": "{words} parole di fila copiate dal materiale.",

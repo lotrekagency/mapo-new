@@ -158,6 +158,23 @@ describe("markdownToHtml — size", () => {
   });
 });
 
+describe("markdownToHtml — headings, for write", () => {
+  it("makes h2 and h3 of headings, and a block of a line all in bold", () => {
+    const markdown =
+      "# The night\nThe dome opens.\n\n### Tickets\n**What to bring**\nA coat.";
+    expect(markdownToHtml(markdown, { headings: true })).toBe(
+      "<h2>The night</h2><p>The dome opens.</p><h3>Tickets</h3><p><strong>What to bring</strong></p><p>A coat.</p>",
+    );
+    expect(markdownToText(markdown, { headings: true })).toBe(
+      "The night\nThe dome opens.\nTickets\nWhat to bring\nA coat.",
+    );
+    // Without the option a heading stays text, as an extraction reads it.
+    expect(markdownToHtml("## The night\nThe dome opens.")).toBe(
+      "<p>The night The dome opens.</p>",
+    );
+  });
+});
+
 describe("markdownToText", () => {
   it("keeps the words, without markup, one block per line", () => {
     expect(

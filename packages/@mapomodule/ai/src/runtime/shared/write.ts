@@ -434,6 +434,9 @@ export function mapoAiWriteCheckLines(
     ...(checks.tooLong
       ? [t("mapo.ai.fill.written.tooLong", { ...checks.tooLong })]
       : []),
+    ...(checks.tooShort
+      ? [t("mapo.ai.fill.written.tooShort", { ...checks.tooShort })]
+      : []),
     ...(checks.placeholders?.length
       ? [
           t("mapo.ai.fill.written.placeholders", {
@@ -500,6 +503,9 @@ function checksOf(value: unknown): AiWriteChecks {
   const placeholders = textsOf(value.placeholders, 100);
   const tooLong = isRecord(value.tooLong) ? value.tooLong : undefined;
   const isTooLong = !!tooLong && isCount(tooLong.chars) && isCount(tooLong.max);
+  const tooShort = isRecord(value.tooShort) ? value.tooShort : undefined;
+  const isTooShort =
+    !!tooShort && isCount(tooShort.chars) && isCount(tooShort.min);
   const copied = Array.isArray(value.copied)
     ? value.copied
         .filter(isRecord)
@@ -514,6 +520,14 @@ function checksOf(value: unknown): AiWriteChecks {
     ...(unsourced.length ? { unsourced } : {}),
     ...(isTooLong
       ? { tooLong: { chars: Number(tooLong.chars), max: Number(tooLong.max) } }
+      : {}),
+    ...(isTooShort
+      ? {
+          tooShort: {
+            chars: Number(tooShort.chars),
+            min: Number(tooShort.min),
+          },
+        }
       : {}),
     ...(placeholders.length ? { placeholders } : {}),
     ...(copied.length ? { copied } : {}),

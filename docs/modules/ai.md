@@ -453,6 +453,7 @@ A field's descriptor says how the AI treats it with `ai`, typed once `@mapomodul
 | Option          | What it does                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `hint`          | Guidance for the model about the field, beside its label: what to take, and how to write it                                                                                  |
+| `writeHint`     | For `write` only, in place of `hint`: what the text is for and how to write it ([Write a record's texts](#write-a-records-texts))                                            |
 | `exclude: true` | The AI never fills the field, which is left out of what it is sent                                                                                                           |
 | `list: false`   | For a relation: its records never go to the AI as a list, even when few; the AI writes the name it reads, which is searched afterwards ([Related records](#related-records)) |
 | `write: false`  | `write` never writes the field's text, which Extract may still fill ([Write a record's texts](#write-a-records-texts))                                                       |
@@ -919,6 +920,8 @@ const answer = await $fetch("/_mapo/ai/run", {
 
 **The record the model reads.** The part "Record" holds the values the form has now, one field per entry ("Label: value"), for the fields the AI may see: a text whole up to 4000 characters, rich text as Markdown with its paragraphs, headings and lists, a choice by its label, a related record by its name where the request lists the relation's records (`relationChoices`), any other simple value as the operator reads it; media and lists stay out. A translatable or `synci18n` field goes in the language the form shows. The part fits in what `maxSourceChars` leaves once the other parts are counted, and a value cut to fit says so in the text (`[cut: 4000 of 9500 characters]`). The prompt tells the model what the part is: a field it is asked to write that already holds a text there is the text to rewrite.
 
+**How the model is asked.** The rules of `write` are an editor's: write for the people who read the site, in the voice the request and the app's rules ask for, each field for its own job (a title names the subject, a summary sums it up, a body tells it in full), never padding, never a placeholder, no clichés or empty praise, bold on a few words at most. Each field is described for a writer, never with an extraction's "leave it empty": what it is for, a length to aim at below its most (a long text, unless the request says one, several paragraphs of about 250 to 500 words), and its language, the form's for a translatable text, the request's otherwise. A field's `ai.writeHint` takes the place of its `hint` here, so a hint written for Extract ("in the source's own words") never reaches a writer ([Guide a field](#guide-a-field)). Rich text may have headings, `## ` and `### `, which become `h2` and `h3`, the editor's own; a line all in bold is a paragraph of its own. A text shorter than its field needs is kept, with `tooShort`, as a text too long is.
+
 **What it answers.** `result.fields`, by key: `written` with the text (`value`: rich text as HTML, a medium of the source as its placeholder, with `media: true`), its `facts` and its `checks`; for a media field, `filled` with a medium of the source (`media: true`) or `library` with the `words` to search the app's media library for; `empty`, or `discarded` with its `reason`. With a search, `sources` lists the pages it returned that the link reader would read. Each fact is `{ fact, source, quote?, url?, verified, at? }`:
 
 | `source`    | Verified when                                                                                                                 |
@@ -933,6 +936,7 @@ The `checks` change nothing; they tell the operator what to look at:
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `unsourced`    | Numbers and links the text states that neither the material nor a fact with a source gives         |
 | `tooLong`      | `{ chars, max }`: the text is longer than its field takes; it is kept, for the operator to shorten |
+| `tooShort`     | `{ chars, min }`: the text is shorter than its field needs; it is kept, for the operator to extend |
 | `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXX                       |
 | `copied`       | Passages of 25 words or more the same as a part of the material, `{ words, part }`                 |
 

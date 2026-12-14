@@ -852,13 +852,14 @@ export function mapoAiPreselected(summary: MapoAiFillSummary): string[] {
     .map((item) => item.path);
 }
 
-/** A text written that the checks say to fix before it goes in: too long, unsourced, with placeholders. */
+/** A text written that the checks say to fix before it goes in: too long or too short, unsourced, with placeholders. */
 function isToFix(checks: AiWriteChecks | undefined): boolean {
   if (!checks) return false;
   const isTooLong = checks.tooLong !== undefined;
+  const isTooShort = checks.tooShort !== undefined;
   const isUnsourced = (checks.unsourced?.length ?? 0) > 0;
   const hasPlaceholders = (checks.placeholders?.length ?? 0) > 0;
-  return isTooLong || isUnsourced || hasPlaceholders;
+  return isTooLong || isTooShort || isUnsourced || hasPlaceholders;
 }
 
 /**

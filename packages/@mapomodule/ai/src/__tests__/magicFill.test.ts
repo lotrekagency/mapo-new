@@ -854,6 +854,9 @@ describe("mapoAiPreselected", () => {
         text("intro", {
           written: { facts: [], checks: { placeholders: ["[Name]"] } },
         }),
+        text("lead", {
+          written: { facts: [], checks: { tooShort: { chars: 12, min: 40 } } },
+        }),
         // A passage copied is no reason to wait: the text is right.
         text("credits", {
           written: { facts: [], checks: { copied: [{ words: 31 }] } },

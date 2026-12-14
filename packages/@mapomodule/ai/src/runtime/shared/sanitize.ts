@@ -295,6 +295,8 @@ export interface AiWriteChecks {
   unsourced?: string[];
   /** The text is longer than its field takes: its length and the field's most. */
   tooLong?: { chars: number; max: number };
+  /** The text is shorter than its field needs: its length and the field's least. */
+  tooShort?: { chars: number; min: number };
   /** Placeholders the text writes, such as "[name]" or "Lorem ipsum". */
   placeholders?: string[];
   /** Passages the same as the material, the longest for each part. */
@@ -615,7 +617,15 @@ function listedProbe(choice: AiChoice): Probe {
 }
 
 /** The string as a value of the field's kind, before its limits. */
-function convert(field: AiContractField, raw: string): Element {
+/**
+ * A value as its field's kind writes it. `options.headings`: rich text
+ * keeps its headings (`write`), which an extraction reads as text.
+ */
+function convert(
+  field: AiContractField,
+  raw: string,
+  options: { headings?: boolean } = {},
+): Element {
   const clean = withoutControls(raw);
   const text = clean.trim();
   if (!text) return empty;
@@ -636,13 +646,17 @@ function convert(field: AiContractField, raw: string): Element {
       // The marks of the source's media the contract names become their
       // placeholders, which wait for the operator to upload the media.
       const media = field.marks?.length ? new Set(field.marks) : undefined;
-      const html = markdownToHtml(rich, media ? { media } : {});
+      const { headings } = options;
+      const html = markdownToHtml(rich, {
+        ...(media ? { media } : {}),
+        headings,
+      });
       if (!html) return empty;
       // The words and the links of the rich text, as a quote of the source would hold them.
       const probe: Probe = {
         kind: "rich",
-        text: markdownToText(rich),
-        links: markdownLinks(rich),
+        text: markdownToText(rich, { headings }),
+        links: markdownLinks(rich, { headings }),
       };
       return { kind: "value", value: html, probe };
     }
@@ -1812,10 +1826,12 @@ function writtenText(
     quotes: [],
   });
   if (typeof raw !== "string") return discard("format");
-  const one = convert(asked, raw);
+  const one = convert(asked, raw, { headings: true });
   if (one.kind === "empty") return { status: "empty" };
   if (one.kind === "error") return discard(one.reason);
-  const { maxLength, ...others } = asked.constraints;
+  // A length is the operator's to fix, by editing: past the most or short
+  // of the least, the text is kept, and its check says so.
+  const { maxLength, minLength, ...others } = asked.constraints;
   const broken = brokenLimit(
     { ...asked, constraints: others },
     one.value,
@@ -1826,8 +1842,10 @@ function writtenText(
   const isRich = asked.kind === "html";
   // The words a person reads, and the addresses the text links to.
   const rich = isRich ? withMediaMarksCut(withoutControls(raw)) : "";
-  const read = isRich ? markdownToText(rich) : value;
-  const links = isRich ? markdownLinks(rich) : plainLinksIn(value);
+  const read = isRich ? markdownToText(rich, { headings: true }) : value;
+  const links = isRich
+    ? markdownLinks(rich, { headings: true })
+    : plainLinksIn(value);
   const chars = lengthOf(isRich ? withMediaPlaceholders(value) : value);
   const checked: MapoAiCheckedFact[] = facts.map((fact) => ({
     fact: fact.fact,
@@ -1838,9 +1856,11 @@ function writtenText(
   const placeholders = placeholdersIn(read);
   const copied = copiedIn(read, material.parts);
   const isTooLong = maxLength !== undefined && chars > maxLength;
+  const isTooShort = minLength !== undefined && chars < minLength;
   const checks: AiWriteChecks = {
     ...(unsourced.length ? { unsourced } : {}),
     ...(isTooLong ? { tooLong: { chars, max: maxLength } } : {}),
+    ...(isTooShort ? { tooShort: { chars, min: minLength } } : {}),
     ...(placeholders.length ? { placeholders } : {}),
     ...(copied.length ? { copied } : {}),
   };

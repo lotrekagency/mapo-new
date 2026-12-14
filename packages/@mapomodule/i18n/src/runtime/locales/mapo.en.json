@@ -348,6 +348,7 @@
           "lead": "Written by the AI. Facts: {n}, verified by a source: {verified}.",
           "unsourced": "Numbers or links no source gives: {items}.",
           "tooLong": "It has {chars} characters: the field takes {max}.",
+          "tooShort": "It has {chars} characters: the field needs at least {min}.",
           "placeholders": "Placeholders to fill in: {items}.",
           "copied": "{words} words in a row copied from {part}.",
           "copiedMaterial": "{words} words in a row copied from the material.",

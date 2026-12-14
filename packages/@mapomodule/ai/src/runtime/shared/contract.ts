@@ -537,10 +537,83 @@ function emptyRule(field: AiContractField): string {
   return 'Empty ("") when the source does not give it.';
 }
 
-function describe(
+/** What `write` asks of rich text: Markdown in paragraphs, with headings for a long one. */
+const WRITE_HTML_RULE =
+  'Rich text in restricted Markdown: paragraphs separated by a blank line, "## " and "### " headings for the sections of a long text, lists ("- " or "1. ") with each item on its own line, **bold** on a few key words at most, *italic*, and [links](https://example.com) only to addresses the material gives. No other markup and no HTML.';
+
+/** Characters past which a plain text is long enough for paragraphs. */
+const SHORT_TEXT_CHARS = 600;
+
+/**
+ * A field as `write` describes it to the model: what the text is for, a
+ * length to aim at, its format and its language, and that it is asked for.
+ * None of an extraction's rules: a writer is never told to leave a field
+ * empty when a source does not give it. The field's `writeHint` takes the
+ * place of its `hint`.
+ */
+function describeForWriting(
   field: AiContractField,
   language: string | undefined,
 ): string {
+  const guidance = field.writeHint ?? field.hint;
+  const parts: string[] = [field.label, field.description, guidance].flatMap(
+    (text) => sentence(text) ?? [],
+  );
+  const { maxLength, minLength, patterns = [] } = field.constraints;
+  const isHtml = field.kind === "html";
+  if (field.kind === "string")
+    parts.push(
+      "One line of plain text, no line break, as short as its job allows: a title names the subject in a few words; a subtitle or a description is one sentence.",
+    );
+  if (field.kind === "text") {
+    const isShort = maxLength !== undefined && maxLength <= SHORT_TEXT_CHARS;
+    parts.push(
+      isShort
+        ? "Plain text: one to three complete sentences that sum up the subject for a reader who has not read the rest."
+        : "Plain text, in paragraphs separated by a blank line.",
+    );
+  }
+  if (isHtml) {
+    parts.push(WRITE_HTML_RULE);
+    if (field.marks?.length)
+      parts.push(
+        "Keep a medium of the source where it belongs, as its mark: ![alt](M3), with the reference of one of the media of the source; write no other image.",
+      );
+    parts.push(
+      "Unless the request says a length, a complete text of several paragraphs, about 250 to 500 words: never a single line.",
+    );
+  }
+  const counted = (n: number) =>
+    isHtml
+      ? `${plural(n, "character")} once turned into HTML, tags included`
+      : plural(n, "character");
+  if (maxLength !== undefined)
+    parts.push(`At most ${counted(maxLength)}: stay well below it.`);
+  if (minLength !== undefined && minLength > 0)
+    parts.push(`At least ${counted(minLength)}.`);
+  if (!isHtml)
+    for (const pattern of patterns)
+      parts.push(`Matches the regular expression ${codeSpan(pattern)}.`);
+  const isTranslated = field.translatable && !!language;
+  parts.push(
+    isTranslated
+      ? `Write it in the language with code "${language}".`
+      : "Write it in the language of the operator's request.",
+  );
+  parts.push(
+    'The operator asked for it: write it. Answer "" only when the material and what you know give nothing true to say.',
+  );
+  return parts.join(" ");
+}
+
+function describe(
+  field: AiContractField,
+  language: string | undefined,
+  writing = false,
+): string {
+  // `write` describes its texts for a writer; a media field as `fill` does.
+  if (writing && PROSE_KINDS.has(field.kind))
+    return describeForWriting(field, language);
   const parts: string[] = [];
   // A templated item holds every template's fields: say whose this one is.
   if (field.template)
@@ -609,8 +682,9 @@ function valueSchema(
   field: AiContractField,
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): JSONSchema {
-  const description = describe(field, language);
+  const description = describe(field, language, writing);
   if (field.items)
     return {
       type: "array",
@@ -627,22 +701,31 @@ function valuesProperties(
   fields: readonly AiContractField[],
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): Record<string, JSONSchema> {
   return Object.fromEntries(
-    fields.map((field) => [field.wire, valueSchema(field, language, budget)]),
+    fields.map((field) => [
+      field.wire,
+      valueSchema(field, language, budget, writing),
+    ]),
   );
 }
 
+/**
+ * The `values` of an answer: one property per field, in the fields' order.
+ * `writing`: the fields of `write`, described for a writer.
+ */
 function valuesSchema(
   fields: readonly AiContractField[],
   language: string | undefined,
   budget: EnumBudget,
+  writing = false,
 ): JSONSchema {
   return {
     type: "object",
     additionalProperties: false,
     required: fields.map((field) => field.wire),
-    properties: valuesProperties(fields, language, budget),
+    properties: valuesProperties(fields, language, budget, writing),
   };
 }
 
@@ -1523,7 +1606,7 @@ function writeSchema(
 ): JSONSchema {
   const texts = entity.fields.filter((field) => field.kind !== "media");
   const properties: Record<string, JSONSchema> = {
-    values: valuesSchema(entity.fields, language, budget),
+    values: valuesSchema(entity.fields, language, budget, true),
     ...(texts.length ? { facts: factsSchema(texts) } : {}),
     ...(library.length ? { library: librarySchema(library) } : {}),
   };

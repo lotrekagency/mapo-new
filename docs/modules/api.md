@@ -908,7 +908,7 @@ What the gateway's `status` answers the signed-in user, read as outside data: on
 
 ### `mapoAiFieldsSchema(fields)`
 
-A form's fields as `run` reads them: `fieldsToJsonSchema(fields)` with each descriptor's `ai` (`hint`, `exclude`, `list: false`, `write: false`) written as `x-mapo-ai`, a repeater's items included. `useMapoAiFill()` and Magic Fill send a form's fields this way; a page that calls `POST /_mapo/ai/run` itself sends `fields: mapoAiFieldsSchema(fields)`, or the descriptors' `ai` never reaches the gateway. See [Guide a field](/modules/ai#guide-a-field).
+A form's fields as `run` reads them: `fieldsToJsonSchema(fields)` with each descriptor's `ai` (`hint`, `writeHint`, `exclude`, `list: false`, `write: false`) written as `x-mapo-ai`, a repeater's items included. `useMapoAiFill()` and Magic Fill send a form's fields this way; a page that calls `POST /_mapo/ai/run` itself sends `fields: mapoAiFieldsSchema(fields)`, or the descriptors' `ai` never reaches the gateway. See [Guide a field](/modules/ai#guide-a-field).
 
 **Returns:** `JSONSchema`, the `fields` of an entity of `run`.
 
