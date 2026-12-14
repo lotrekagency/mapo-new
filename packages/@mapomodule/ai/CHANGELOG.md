@@ -1,3 +1,49 @@
+# @mapomodule/ai [1.0.0-experimental.3](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/ai@1.0.0-experimental.2...@mapomodule/ai@1.0.0-experimental.3) (2026-12-14)
+
+### Bug Fixes
+
+- **ai,example-e2e:** pass Write's effort on, keep unlisted names out, flag unbacked numbers ([8e11c21](https://github.com/lotrekagency/mapo-new/commit/8e11c21ed9d08dc7ae2b0f991f70e3913083e45b))
+- **ai:** find a quote across a sheet's cells ([099d1d7](https://github.com/lotrekagency/mapo-new/commit/099d1d7fed74d326b964589a9ab8ff9e88a0f885))
+- **ai:** flag only the numbers no source gives ([563a3c5](https://github.com/lotrekagency/mapo-new/commit/563a3c5f754e9ad510f63362b1879e115ec2bc7b))
+- **ai:** give Write the whole record, in its language ([a78a35b](https://github.com/lotrekagency/mapo-new/commit/a78a35bb0eeb31a624e39ebf43eaacd0da26c6cf))
+- **ai:** keep a mark's alternative text within 300 characters ([f170f50](https://github.com/lotrekagency/mapo-new/commit/f170f50a306afc07a796ee8c2ff71e45a61ba93c))
+- **ai:** keep a page once whatever utm parameters its address carries ([ddba326](https://github.com/lotrekagency/mapo-new/commit/ddba326cdccbf95c340cdb7d5ac5766a9f6f8481))
+- **ai:** keep a PDF's numbered lines and trust only the reader's page marks ([eb5b1c7](https://github.com/lotrekagency/mapo-new/commit/eb5b1c759843ec730d3c036ab4c4e2e6877fd8f6))
+- **ai:** never offer to delete a medium a rich text still shows ([c06bff6](https://github.com/lotrekagency/mapo-new/commit/c06bff6d1e783b80f5dc12083b1c0d511ec9de69))
+- **ai:** say why a page preview read nothing, and read the page again when added ([697d7d1](https://github.com/lotrekagency/mapo-new/commit/697d7d1664e15bf6843bcd9d5e2ef4cdd8b93778))
+- **ai:** show Magic Fill's media and rich text by their words ([c6b28aa](https://github.com/lotrekagency/mapo-new/commit/c6b28aaa130d1da31ad78c172f3bf97bfff592c4))
+- **ai:** wait on written texts the checks flag, and link only the facts a search returned ([192f1e2](https://github.com/lotrekagency/mapo-new/commit/192f1e2199c6e5453d63085556d7af363a01a178))
+
+### Features
+
+- **ai,mcp,example-e2e,example-ai:** turn Write off until the app turns it on ([ede3c38](https://github.com/lotrekagency/mapo-new/commit/ede3c38048bac19b38767b65472ae1164c1b20df))
+- **ai:** ask Write for an editor's texts ([348d72a](https://github.com/lotrekagency/mapo-new/commit/348d72aac1691eb0a237577d6ffc115e0455f7c0))
+- **ai:** check and clean media files without re-encoding them ([71f053b](https://github.com/lotrekagency/mapo-new/commit/71f053b4de16ed469ceb99e74e4189c446a1fa88))
+- **ai:** fetch and check a source's media through the gateway ([953fc21](https://github.com/lotrekagency/mapo-new/commit/953fc214036148e7d5f0915673bdd93771700431))
+- **ai:** find a record's pages on the web through the gateway ([ed5746c](https://github.com/lotrekagency/mapo-new/commit/ed5746cdc60959c55cd6cb6a2dbf4a881d89e42d))
+- **ai:** find pages from Magic Fill ([c4d8894](https://github.com/lotrekagency/mapo-new/commit/c4d889401d44b581f6a50f62de8b5470976f5f12))
+- **ai:** find the media a source refers to ([82e16bb](https://github.com/lotrekagency/mapo-new/commit/82e16bb9a67d596bef0849711edbbf6b649a86bd))
+- **ai:** let an app's editor be rich text, and keep converted parts out of Write ([692d2d9](https://github.com/lotrekagency/mapo-new/commit/692d2d959ec8c85a9ce01fef43df4bf872c8fb38))
+- **ai:** let providers search the web on a call ([7080517](https://github.com/lotrekagency/mapo-new/commit/70805176b8ec59bba27c563c4e53dc9eea32c2df))
+- **ai:** let the app's hooks touch up the source run reads ([31864aa](https://github.com/lotrekagency/mapo-new/commit/31864aa759f705fce43d0480d16245b420c742df))
+- **ai:** list only the facts a reader can check ([1c7f3bd](https://github.com/lotrekagency/mapo-new/commit/1c7f3bd3f2986fb3872491bdd41b61b347fd9c47))
+- **ai:** pick a written record's images from the media library ([8b6c842](https://github.com/lotrekagency/mapo-new/commit/8b6c84277d85c064e5b2d10c1409c08f3b80c72d))
+- **ai:** read a page's main content, title and structured data from HTML ([5e85f03](https://github.com/lotrekagency/mapo-new/commit/5e85f03ac9e5c60ed52262885b3a31fc714381c4))
+- **ai:** read a web page from its link ([5065a6b](https://github.com/lotrekagency/mapo-new/commit/5065a6b7535e575747731d70d4966ab09ad34d47))
+- **ai:** read each written text whole before applying it ([a1bf091](https://github.com/lotrekagency/mapo-new/commit/a1bf091166d9a5cb26a21b3a8871e02b770f5bf7))
+- **ai:** read PDFs into text ([7d9d927](https://github.com/lotrekagency/mapo-new/commit/7d9d9274a9a2a7613b4815fb1a6fa063f27ad1c8))
+- **ai:** say where a quote was found ([3367a69](https://github.com/lotrekagency/mapo-new/commit/3367a695f8c67d3572409d1fa03417be97f060c6))
+- **ai:** search for words and preview pages in Magic Fill ([d089aee](https://github.com/lotrekagency/mapo-new/commit/d089aee54984eb709b2cbab39211c48550ba537a))
+- **ai:** search the web from Write only when asked ([006feff](https://github.com/lotrekagency/mapo-new/commit/006feff464e0a2dca2b9ed3246f7f108a33c5d45))
+- **ai:** suggest a source's media for the form's media fields ([bff3b5f](https://github.com/lotrekagency/mapo-new/commit/bff3b5ff3eecfdbeb33a34ea5169f401587ee994))
+- **ai:** upload the media the operator picks in Magic Fill ([f943e57](https://github.com/lotrekagency/mapo-new/commit/f943e5704c25397c694094ab219ec9991aba6c4e))
+- **ai:** write a record's texts through the gateway ([5abcd56](https://github.com/lotrekagency/mapo-new/commit/5abcd567bc2679bf202e571533b1618f7bea57ca))
+- **ai:** write texts from Magic Fill ([b28202c](https://github.com/lotrekagency/mapo-new/commit/b28202c0893821bdf0062ea8bd36d6a3b593c98b))
+
+### Dependencies
+
+- **@mapomodule/form:** upgraded to 2.0.0-experimental.3
+
 # @mapomodule/ai [1.0.0-experimental.2](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/ai@1.0.0-experimental.1...@mapomodule/ai@1.0.0-experimental.2) (2026-11-13)
 
 ### Features
