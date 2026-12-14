@@ -934,11 +934,11 @@ The `checks` change nothing; they tell the operator what to look at:
 
 | Check          | What it holds                                                                                      |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `unsourced`    | Numbers and links the text states that neither the material nor a fact with a source gives         |
+| `unsourced`    | Numbers and links no source gives; a range, a time or an ISO date counts as a reader reads it      |
 | `tooLong`      | `{ chars, max }`: the text is longer than its field takes; it is kept, for the operator to shorten |
 | `tooShort`     | `{ chars, min }`: the text is shorter than its field needs; it is kept, for the operator to extend |
-| `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXX                       |
-| `copied`       | Passages of 25 words or more the same as a part of the material, `{ words, part }`                 |
+| `placeholders` | What a text should never hold: `[Name]`, `{{date}}`, "Lorem ipsum", TBD, XXXX                      |
+| `copied`       | Passages of 25 words (of three letters or more) the same as a part, `{ words, part }`              |
 
 **From the browser.** Magic Fill's Write tab sends it ([How-to: Write texts](/howto/magic-fill#write-texts)). A detail extension of the app's calls `useMapoAiFill()` with `write`: the texts come back as values that wait, never verified, each field of the session with its facts and checks (`written`), and Apply, Restore and Undo all work as for any value. A media field the AI gave words for the library waits too: its value is the reference `MAPO_AI_LIBRARY_REF` (`M9999`, which no medium Magic Fill sends has: it numbers the media of a call from `M1`, 100 at most), its words are `written.library`, and the medium the operator picks in the library takes the reference's place through `options.media`, as a medium of a source does; Magic Fill does it ([In Magic Fill](#in-magic-fill)).
 

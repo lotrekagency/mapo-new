@@ -39,14 +39,49 @@ export interface MapoAiCopiedPassage {
   part?: string;
 }
 
-/** Words as the copied check compares them: letters and digits, lowercase. */
+/**
+ * Words as the copied check compares them: words of three letters or
+ * more, lowercase. Digits, and the short words every sentence has ("di",
+ * "la", "of"), would make one fact restated in a sentence a copy.
+ */
 function wordsOf(text: string): string[] {
   return (
     text
       .normalize("NFKC")
       .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? []
+      .match(/\p{L}{3,}/gu) ?? []
   );
+}
+
+/** A dash between two digits: a range or a separator, never a minus. */
+const DASH_BETWEEN_DIGITS = /(\d)\s*[-\u2010-\u2015\u2212]\s*(?=\d)/gu;
+/** A time on the 24-hour clock, its seconds too: `21:00`, `9:30`, `21:00:00`. */
+const TIME = /\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g;
+/** An address or an email: their digits are no numbers the text states. */
+const ADDRESS = /https?:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/giu;
+/** The number of a list's item at the start of a line: `1.`, `2)`. */
+const ITEM_NUMBER = /^\s*\d{1,3}[.)]\s+/gmu;
+
+/**
+ * A text as the number check reads it. A dash between digits is a range or
+ * a separator (1452-1519, 080 555-1234, the ISO date 2026-10-02 read as
+ * 2026, 10 and 2), never a minus; a time is its hour and minutes, and
+ * `:00` adds none (21:00 is the 21 of "at 21"); the digits of an address,
+ * an email or a list's numbering are not numbers the text states.
+ */
+function forNumbers(text: string): string {
+  return text
+    .replace(ADDRESS, " ")
+    .replace(ITEM_NUMBER, "")
+    .replace(DASH_BETWEEN_DIGITS, "$1 ")
+    .replace(TIME, (_time: string, hours: string, minutes: string) =>
+      minutes === "00" ? hours : `${hours} ${minutes}`,
+    );
+}
+
+/** The numbers a text states, as {@link forNumbers} reads it. */
+function statedNumbers(text: string): number[] {
+  return numbersIn(forNumbers(text));
 }
 
 /** The addresses a plain text writes, `http` and `https`, without the punctuation after them. */
@@ -58,8 +93,11 @@ export function plainLinksIn(text: string): string[] {
 /**
  * The numbers and links the text states that neither the material nor a
  * fact with a source gives: what a reader of the record could find
- * invented. A number counts by its value (`1.200` and `1200` are one), a
- * link by its address as `writesLink()` reads it.
+ * invented. A number counts by its value (`1.200` and `1200` are one), on
+ * both sides as {@link forNumbers} reads it, so a range, a time or a date
+ * written another way is no news; a link by its address as `writesLink()`
+ * reads it. `facts` are those of the whole answer: a fact a text states
+ * is sourced for every text that repeats it.
  *
  * @param text The words a person reads: rich text without its tags.
  * @param links The addresses the text links to.
@@ -73,10 +111,10 @@ export function unsourcedIn(
   const sourced = facts.filter((fact) => fact.sourced);
   const known = new Set([
     ...materialNumbers(material.texts),
-    ...sourced.flatMap((fact) => numbersIn(fact.fact)),
+    ...sourced.flatMap((fact) => statedNumbers(fact.fact)),
   ]);
   const found: string[] = [];
-  for (const value of numbersIn(text)) {
+  for (const value of statedNumbers(text)) {
     if (!known.has(value)) found.push(String(value));
   }
   const written = [
@@ -96,14 +134,21 @@ const PLACEHOLDERS = [
   /\[[^\]\n]{1,40}\](?!\()/g,
   /\{\{[^}\n]{1,40}\}\}/g,
   /lorem ipsum/gi,
-  /\b(?:TBD|TBA|TODO|XXX+)\b/g,
+  // XXX is also thirty, as in "XXX secolo": four X or more are a gap.
+  /\b(?:TBD|TBA|TODO|X{4,}|x{3,})\b/g,
 ];
+
+/** Brackets an editor writes, never a gap: `[1]`, `[…]`, `[sic]`. */
+const EDITORIAL = /^\[(?:\d{1,3}|\.{3}|…|sic)\]$/iu;
 
 /** The placeholders a text writes, each once, as it writes them. */
 export function placeholdersIn(text: string): string[] {
   const found = new Set<string>();
   for (const pattern of PLACEHOLDERS) {
-    for (const match of text.match(pattern) ?? []) found.add(match.trim());
+    for (const match of text.match(pattern) ?? []) {
+      const placeholder = match.trim();
+      if (!EDITORIAL.test(placeholder)) found.add(placeholder);
+    }
   }
   return [...found].slice(0, MAX_PLACEHOLDERS);
 }
@@ -120,7 +165,7 @@ const partShinglesOf = new WeakMap<object, (Set<string> | undefined)[]>();
 function materialNumbers(texts: readonly string[]): readonly number[] {
   const known = materialNumbersOf.get(texts);
   if (known) return known;
-  const read = texts.flatMap((one) => numbersIn(one));
+  const read = texts.flatMap((one) => statedNumbers(one));
   materialNumbersOf.set(texts, read);
   return read;
 }

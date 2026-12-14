@@ -1818,6 +1818,7 @@ function writtenText(
   facts: readonly AiWrittenFact[],
   material: MapoAiWriteMaterial,
   reading: Reading,
+  answerFacts: readonly AiWrittenFact[] = facts,
 ): AiWriteOutcome {
   const discard = (reason: AiDiscardReason): AiWriteOutcome => ({
     status: "discarded",
@@ -1826,7 +1827,10 @@ function writtenText(
     quotes: [],
   });
   if (typeof raw !== "string") return discard("format");
-  const one = convert(asked, raw, { headings: true });
+  // A model that escapes a line break twice writes the two characters
+  // "\\n": a line break of rich or long text, a space on one line.
+  const text = raw.replace(/\\n/g, asked.kind === "string" ? " " : "\n");
+  const one = convert(asked, text, { headings: true });
   if (one.kind === "empty") return { status: "empty" };
   if (one.kind === "error") return discard(one.reason);
   // A length is the operator's to fix, by editing: past the most or short
@@ -1841,13 +1845,15 @@ function writtenText(
   const value = String(one.value);
   const isRich = asked.kind === "html";
   // The words a person reads, and the addresses the text links to.
-  const rich = isRich ? withMediaMarksCut(withoutControls(raw)) : "";
+  const rich = isRich ? withMediaMarksCut(withoutControls(text)) : "";
   const read = isRich ? markdownToText(rich, { headings: true }) : value;
   const links = isRich
     ? markdownLinks(rich, { headings: true })
     : plainLinksIn(value);
   const chars = lengthOf(isRich ? withMediaPlaceholders(value) : value);
-  const checked: MapoAiCheckedFact[] = facts.map((fact) => ({
+  // A fact of any text of the answer sources the numbers of every text
+  // that repeats it: a date the body sources is no news in the summary.
+  const checked: MapoAiCheckedFact[] = answerFacts.map((fact) => ({
     fact: fact.fact,
     ...(fact.url ? { url: fact.url } : {}),
     sourced: fact.verified || !!fact.url,
@@ -1965,7 +1971,14 @@ export function sanitizeWriteAnswer(
       fields[asked.key] = field(asked, raw, [], at, undefined, reading);
     } else {
       const own = facts.get(asked.wire) ?? [];
-      fields[asked.key] = writtenText(asked, raw, own, material, reading);
+      fields[asked.key] = writtenText(
+        asked,
+        raw,
+        own,
+        material,
+        reading,
+        [...facts.values()].flat(),
+      );
     }
   }
   for (const asked of contract.library) {

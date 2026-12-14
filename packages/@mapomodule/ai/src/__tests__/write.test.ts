@@ -363,7 +363,8 @@ describe("sanitizeWriteAnswer", () => {
     });
     const body = result.fields.body;
     if (body?.status !== "written") throw new Error("no body");
-    expect(body.checks.copied).toEqual([{ words: 36, part: "programme.pdf" }]);
+    // Words of three letters or more: the digits and "on", "at", "an" are not counted.
+    expect(body.checks.copied).toEqual([{ words: 27, part: "programme.pdf" }]);
     expect(result.fields.cover).toEqual({
       status: "library",
       words: "dome at night",
@@ -392,6 +393,37 @@ describe("sanitizeWriteAnswer", () => {
     const excerpt = result.fields.excerpt;
     if (excerpt?.status !== "written") throw new Error("no excerpt");
     expect(excerpt.checks.tooShort).toEqual({ chars: 10, min: 40 });
+  });
+
+  it("counts a fact of one text for every text that repeats it, and mends a line break written as \\\\n", () => {
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: {
+          title: "",
+          excerpt: "Open since 1998.",
+          body: "- One\\n- Two, since 1998",
+          cover: "",
+        },
+        facts: [
+          {
+            field: "body",
+            fact: "The museum opened in 1998.",
+            source: "knowledge",
+            quote: "",
+            url: "https://wiki.example/museum",
+          },
+        ],
+      },
+      material(),
+    );
+
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.checks.unsourced).toBeUndefined();
+    const body = result.fields.body;
+    if (body?.status !== "written") throw new Error("no body");
+    expect(body.value).toBe("<ul><li>One</li><li>Two, since 1998</li></ul>");
   });
 
   it("reads nothing it cannot use: no values, a fact of another shape, a text that is no text", () => {
@@ -431,12 +463,53 @@ describe("the checks of a written text", () => {
     ).toEqual(["https://a.example/x"]);
   });
 
+  it("reads a range, a time and a date as a reader does, and the digits of an address as none", () => {
+    const material = {
+      texts: ["Opening 2026-10-02 at 21:00. Call 080 555 1234."],
+      parts: [],
+    };
+    const lived = [
+      { fact: "Leonardo lived from 1452 to 1519.", sourced: true },
+    ];
+
+    // A range is no minus sign, and the fact gives both years.
+    expect(
+      unsourcedIn("Leonardo (1452-1519) drew it.", [], lived, material),
+    ).toEqual([]);
+    // The ISO date of the material gives the day and the year; a time its hour.
+    expect(
+      unsourcedIn(
+        "On 2 October 2026, at 21, call 080 555-1234.",
+        [],
+        [],
+        material,
+      ),
+    ).toEqual([]);
+    expect(
+      unsourcedIn(
+        "Doors at 21:00; see https://museum.example/2027/tickets",
+        [],
+        [],
+        material,
+      ),
+    ).toEqual([]);
+    // A list's numbering is no number; a time no source gives still is.
+    expect(
+      unsourcedIn("1. Bring a coat\n2. Arrive at 20:30", [], [], material),
+    ).toEqual(["20", "30"]);
+    expect(unsourcedIn("It was -5 degrees.", [], [], material)).toEqual(["-5"]);
+  });
+
   it("finds placeholders, never a link's text", () => {
     expect(
       placeholdersIn(
         "Dear [Name], see [the programme](https://a.example) — Lorem ipsum, TBD, {{date}}.",
       ),
     ).toEqual(["[Name]", "{{date}}", "Lorem ipsum", "TBD"]);
+    // An editor's brackets and the numeral thirty are no gaps.
+    expect(
+      placeholdersIn("The XXX century [sic], as [1] says […]: [Name] xxx XXXX"),
+    ).toEqual(["[Name]", "xxx", "XXXX"]);
   });
 
   it("finds a passage of 25 words or more the same as a part", () => {
