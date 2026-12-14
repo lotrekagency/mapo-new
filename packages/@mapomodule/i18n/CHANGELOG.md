@@ -1,3 +1,31 @@
+# @mapomodule/i18n [2.0.0-experimental.3](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-experimental.2...@mapomodule/i18n@2.0.0-experimental.3) (2026-12-14)
+
+### Bug Fixes
+
+- **ai:** wait on written texts the checks flag, and link only the facts a search returned ([192f1e2](https://github.com/lotrekagency/mapo-new/commit/192f1e2199c6e5453d63085556d7af363a01a178))
+- **uikit:** save media metadata as translations and report save errors ([f67588c](https://github.com/lotrekagency/mapo-new/commit/f67588ca2048b901a10ff1d33b66b68b160d6c66))
+
+### Features
+
+- **ai:** ask Write for an editor's texts ([348d72a](https://github.com/lotrekagency/mapo-new/commit/348d72aac1691eb0a237577d6ffc115e0455f7c0))
+- **ai:** find pages from Magic Fill ([c4d8894](https://github.com/lotrekagency/mapo-new/commit/c4d889401d44b581f6a50f62de8b5470976f5f12))
+- **ai:** pick a written record's images from the media library ([8b6c842](https://github.com/lotrekagency/mapo-new/commit/8b6c84277d85c064e5b2d10c1409c08f3b80c72d))
+- **ai:** read a web page from its link ([5065a6b](https://github.com/lotrekagency/mapo-new/commit/5065a6b7535e575747731d70d4966ab09ad34d47))
+- **ai:** read each written text whole before applying it ([a1bf091](https://github.com/lotrekagency/mapo-new/commit/a1bf091166d9a5cb26a21b3a8871e02b770f5bf7))
+- **ai:** read PDFs into text ([7d9d927](https://github.com/lotrekagency/mapo-new/commit/7d9d9274a9a2a7613b4815fb1a6fa063f27ad1c8))
+- **ai:** say where a quote was found ([3367a69](https://github.com/lotrekagency/mapo-new/commit/3367a695f8c67d3572409d1fa03417be97f060c6))
+- **ai:** search for words and preview pages in Magic Fill ([d089aee](https://github.com/lotrekagency/mapo-new/commit/d089aee54984eb709b2cbab39211c48550ba537a))
+- **ai:** search the web from Write only when asked ([006feff](https://github.com/lotrekagency/mapo-new/commit/006feff464e0a2dca2b9ed3246f7f108a33c5d45))
+- **ai:** upload the media the operator picks in Magic Fill ([f943e57](https://github.com/lotrekagency/mapo-new/commit/f943e5704c25397c694094ab219ec9991aba6c4e))
+- **ai:** write a record's texts through the gateway ([5abcd56](https://github.com/lotrekagency/mapo-new/commit/5abcd567bc2679bf202e571533b1618f7bea57ca))
+- **ai:** write texts from Magic Fill ([b28202c](https://github.com/lotrekagency/mapo-new/commit/b28202c0893821bdf0062ea8bd36d6a3b593c98b))
+- **form:** add an HTML source view and custom toolbar buttons to the editor field ([cdb113c](https://github.com/lotrekagency/mapo-new/commit/cdb113cb14b5b48c6d1e737c8608ff8a5ae1325c))
+- **form:** style the editor's content and add link and text alignment buttons ([9902433](https://github.com/lotrekagency/mapo-new/commit/9902433e4ed5d4544bbce0156d27d86bc844c69e))
+- **uikit:** move media between folders ([fce77a6](https://github.com/lotrekagency/mapo-new/commit/fce77a6ce182594055b1b2cdbdd2a6de072032bf))
+- **uikit:** move media folders ([0cb8f7d](https://github.com/lotrekagency/mapo-new/commit/0cb8f7de506c9343b883a7685302dca92e02d76a))
+- **uikit:** show media folders as a tree ([f7c9bce](https://github.com/lotrekagency/mapo-new/commit/f7c9bce57a422b6b3ee237f499047b171866d404))
+- **uikit:** upload into the current folder from the gallery ([84125b0](https://github.com/lotrekagency/mapo-new/commit/84125b0bc6e92d828c7a1a646a77d041c40101a7))
+
 # @mapomodule/i18n [2.0.0-experimental.2](https://github.com/lotrekagency/mapo-new/compare/@mapomodule/i18n@2.0.0-experimental.1...@mapomodule/i18n@2.0.0-experimental.2) (2026-11-13)
 
 ### Features
