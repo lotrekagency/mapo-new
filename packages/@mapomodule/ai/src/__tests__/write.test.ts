@@ -205,6 +205,9 @@ describe("compileWriteContract", () => {
     expect(aiOptionsFrom({ writeHint: " For families. ", hint: "" })).toEqual({
       writeHint: "For families.",
     });
+    // The kind of a text only: never one that is no text.
+    expect(aiOptionsFrom({ kind: "html" })).toEqual({ kind: "html" });
+    expect(aiOptionsFrom({ kind: "number" })).toEqual({});
     expect(aiOptionsFrom({ write: true })).toEqual({});
     const entity = buildAiEntity({
       schema: {
@@ -224,6 +227,21 @@ describe("compileWriteContract", () => {
       },
     });
     expect(hinted.fields[0]?.writeHint).toBe("One line.");
+    // An app's own rich text editor, a string on the backend, declared rich text.
+    const editor = buildAiEntity({
+      schema: {
+        type: "object",
+        properties: { body: { type: "string" }, count: { type: "number" } },
+      },
+      fields: mapoAiFieldsSchema([
+        { key: "body", type: "my-editor", label: "Body", ai: { kind: "html" } },
+        { key: "count", type: "number", label: "Count", ai: { kind: "html" } },
+      ]),
+    });
+    expect(editor.fields.map((field) => [field.key, field.kind])).toEqual([
+      ["body", "html"],
+      ["count", "number"],
+    ]);
   });
 });
 

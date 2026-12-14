@@ -24,7 +24,7 @@ src/
                              mapomodule/types; the `ai` of the form's descriptors, declared on FieldExtensions
   runtime/shared/            pure TypeScript shared by the module, the server and the browser:
                                gateway.ts  route prefix, contract version, the routes' bodies and responses
-                               dialect.ts  the `x-mapo-ai` keyword (hint, writeHint, exclude, list: false, write: false) of the JSON Schema dialect, and a descriptor's `ai`
+                               dialect.ts  the `x-mapo-ai` keyword (hint, writeHint, kind, exclude, list: false, write: false) of the JSON Schema dialect, and a descriptor's `ai`
                                entity.ts   the entity model: what the AI may fill, built from the backend schema
                                            and the form's fields, with skipped fields and warnings; objects as
                                            dotted fields, repeaters as lists of items read as entities of their own

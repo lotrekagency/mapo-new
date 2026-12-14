@@ -259,6 +259,13 @@ export interface MapoAiFieldOptions {
    * source.
    */
   writeHint?: string;
+  /**
+   * The kind of text the field holds when its type does not say it: `html`
+   * for a rich text editor of the app's own, so the AI writes paragraphs,
+   * lists and links instead of one line; `text` for a long text; `string`
+   * for a line. It changes a text's kind only.
+   */
+  kind?: "string" | "text" | "html";
   /** `true`: the AI never fills the field, which is left out of what it is sent. */
   exclude?: boolean;
   /**

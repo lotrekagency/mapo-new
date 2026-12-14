@@ -1435,8 +1435,9 @@ function magicFillState<T extends object>(
     return writable.flatMap((field): MapoAiMagicFillWriteField[] => {
       const found = fill.formField(field.key);
       const kind = writeKindOf(field.kind);
-      // A field the form does not have, or hides, is never written.
-      if (!found?.shown || !kind) return [];
+      // A field the form does not have, hides, or cannot take alone (a
+      // part of a field whose accessor converts it) is never written.
+      if (!found?.shown || !found.takes || !kind) return [];
       const value = found.holds
         ? readModelValue(detail.model.value, found.path)
         : undefined;

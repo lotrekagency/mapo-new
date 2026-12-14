@@ -1956,6 +1956,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
       magicFill?: Record<string, unknown>;
       model?: Record<string, unknown>;
       readonly?: Ref<boolean>;
+      fields?: AnyFieldDescriptor[];
     } = {},
   ) {
     const calls = gateway({
@@ -1970,7 +1971,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
       };
     }
     const form = detail({
-      fields: computed(() => EVENT),
+      fields: computed(() => options.fields ?? EVENT),
       model: ref<Record<string, unknown>>(options.model ?? {}),
       ...(options.readonly ? { readonly: options.readonly } : {}),
     });
@@ -2022,6 +2023,24 @@ describe("useMapoAiMagicFill — Scrivi", () => {
     magic.write.tick("title", false);
     magic.write.tick("cover", true);
     expect(magic.write.ticked.value).toEqual(["excerpt", "cover"]);
+  });
+
+  it("leaves out the parts of a field whose accessor converts it whole, as an SEO field's", async () => {
+    const { magic } = await writing(WRITING, {
+      fields: [
+        { key: "title", type: "text", label: "Title" },
+        {
+          key: "seo",
+          type: "seo",
+          label: "SEO",
+          accessor: { set: ({ val }) => val },
+        },
+      ],
+    });
+
+    expect(magic.write.fields.value.map((field) => field.key)).toEqual([
+      "title",
+    ]);
   });
 
   it("needs a request and a field, never a source", async () => {

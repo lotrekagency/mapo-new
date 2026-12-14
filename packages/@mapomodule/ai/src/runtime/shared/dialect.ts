@@ -13,6 +13,9 @@ import { isRecord } from "./guards";
  */
 export const AI_KEYWORD = "x-mapo-ai";
 
+/** The kinds of text `kind` may name. */
+const TEXT_KINDS = ["string", "text", "html"] as const;
+
 /** The AI options a property carries under {@link AI_KEYWORD}. */
 export interface AiPropertyOptions {
   /** Extra guidance for the model about this field, written by a developer. */
@@ -22,6 +25,12 @@ export interface AiPropertyOptions {
    * field's text, where `hint` says how to take it from a source.
    */
   writeHint?: string;
+  /**
+   * The kind of text a field holds when its type does not say it, as a
+   * rich text editor of the app's own: `string` a line, `text` a long
+   * text, `html` rich text. It changes a text's kind only, never another.
+   */
+  kind?: "string" | "text" | "html";
   /** The AI never fills this field. */
   exclude?: boolean;
   /**
@@ -53,12 +62,14 @@ export function aiOptionsFrom(options: unknown): AiPropertyOptions {
   const hint = typeof options.hint === "string" ? options.hint.trim() : "";
   const writeHint =
     typeof options.writeHint === "string" ? options.writeHint.trim() : "";
+  const kind = TEXT_KINDS.find((one) => one === options.kind);
   const isExcluded = options.exclude === true;
   const isUnlisted = options.list === false;
   const isUnwritable = options.write === false;
   return {
     ...(hint ? { hint } : {}),
     ...(writeHint ? { writeHint } : {}),
+    ...(kind ? { kind } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
     ...(isUnwritable ? { write: false } : {}),

@@ -1791,6 +1791,27 @@ describe("useMapoAiFill — the form's own rules", () => {
     expect(form.annotations.value.tags?.label).toBe("mapo.ai.fill.applied");
   });
 
+  it("tells whether the form takes a value of a key alone: never a part of a field whose accessor converts it", () => {
+    const form = {
+      ...target(),
+      fields: computed((): AnyFieldDescriptor[] => [
+        { key: "title", type: "text", label: "Title" },
+        {
+          key: "seo",
+          type: "seo",
+          label: "SEO",
+          accessor: { set: ({ val }) => val },
+        },
+      ]),
+      sidebarFields: computed((): AnyFieldDescriptor[] => []),
+    };
+    const ai = useMapoAiFill(form);
+
+    expect(ai.formField("title")?.takes).toBe(true);
+    // Write leaves such a part out: the field's accessor converts it whole.
+    expect(ai.formField("seo.title")?.takes).toBe(false);
+  });
+
   it("marks the parts of an object at the field, where the form shows a mark", async () => {
     serve(
       answered({
@@ -3182,11 +3203,13 @@ describe("useMapoAiFill — texts written (write)", () => {
       path: "translations.it.subtitle",
       holds: true,
       shown: true,
+      takes: true,
     });
     expect(ai.formField("excerpt")).toEqual({
       path: "excerpt",
       holds: false,
       shown: true,
+      takes: true,
     });
     expect(ai.formField("missing")).toBeUndefined();
   });

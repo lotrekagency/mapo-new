@@ -457,6 +457,7 @@ A field's descriptor says how the AI treats it with `ai`, typed once `@mapomodul
 | `exclude: true` | The AI never fills the field, which is left out of what it is sent                                                                                                           |
 | `list: false`   | For a relation: its records never go to the AI as a list, even when few; the AI writes the name it reads, which is searched afterwards ([Related records](#related-records)) |
 | `write: false`  | `write` never writes the field's text, which Extract may still fill ([Write a record's texts](#write-a-records-texts))                                                       |
+| `kind`          | For a field of the app's own type that holds a text: `string`, `text` or `html` (rich text), how the AI reads and writes it                                                  |
 
 ```ts
 const fields: FieldDescriptor<Article>[] = [
@@ -471,7 +472,7 @@ const fields: FieldDescriptor<Article>[] = [
 ];
 ```
 
-They count inside a repeater's items too. Anything else in `ai`, such as `list: true` or a blank `hint`, is ignored. Magic Fill and `useMapoAiFill()` send them; a page that calls `run` itself sends its fields with `mapoAiFieldsSchema(fields)`, auto-imported in the app's components, since `fieldsToJsonSchema(fields)` leaves them out.
+They count inside a repeater's items too. `kind` counts only for a field Mapo reads as a text: an editor of the app's own that the backend calls a string becomes rich text, so Write writes it as HTML and Extract reads it as rich text; a number stays a number. Anything else in `ai`, such as `list: true`, a blank `hint` or a `kind` that is no text, is ignored. Magic Fill and `useMapoAiFill()` send them; a page that calls `run` itself sends its fields with `mapoAiFieldsSchema(fields)`, auto-imported in the app's components, since `fieldsToJsonSchema(fields)` leaves them out.
 
 ### Related records
 

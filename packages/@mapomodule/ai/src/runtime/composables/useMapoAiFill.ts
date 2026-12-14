@@ -296,6 +296,11 @@ export interface MapoAiFillFormField {
   holds: boolean;
   /** The form shows it now. */
   shown: boolean;
+  /**
+   * The form can take a value of it alone: not a part of a field whose
+   * accessor converts the whole value, as the parts of an SEO field.
+   */
+  takes: boolean;
 }
 
 /** Why the last `fill()` got no answer. */
@@ -1616,6 +1621,7 @@ export function useMapoAiFill<T extends object>(
         (path) => !isEmptyFormValue(readModelValue(model, path)),
       ),
       shown: isShown(located),
+      takes: canTake(located),
     };
   }
 

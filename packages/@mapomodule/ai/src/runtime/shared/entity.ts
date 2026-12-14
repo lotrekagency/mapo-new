@@ -489,6 +489,7 @@ function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   const writeHint = view.path
     .map(readAiOptions)
     .find((option) => option.writeHint)?.writeHint;
+  const kind = view.path.map(readAiOptions).find((option) => option.kind)?.kind;
   const isExcluded = view.variants.some(
     (schema) => readAiOptions(schema).exclude === true,
   );
@@ -501,6 +502,7 @@ function aiOptionsOf(view: PropertyView): AiPropertyOptions {
   return {
     ...(hint ? { hint } : {}),
     ...(writeHint ? { writeHint } : {}),
+    ...(kind ? { kind } : {}),
     ...(isExcluded ? { exclude: true } : {}),
     ...(isUnlisted ? { list: false } : {}),
     ...(isUnwritable ? { write: false } : {}),
@@ -1168,6 +1170,9 @@ const JSON_TYPES_BY_KIND: Readonly<
   coordinates: ["object"],
 };
 
+/** Kinds of text, which `ai.kind` may change into one another. */
+const PROSE_FIELD_KINDS = new Set<AiValueKind>(["string", "text", "html"]);
+
 /** Kinds a backend `enum` can narrow to a choice. */
 const NARROWABLE_KINDS = new Set<AiValueKind>([
   "string",
@@ -1708,7 +1713,11 @@ function mergeField(
 
   const kindOrSkip = kindOf(field, described);
   if ("reason" in kindOrSkip) return skip(kindOrSkip.reason);
-  const baseKind = kindOrSkip.kind;
+  // `ai.kind` names the kind of a text whose type does not say it, as an
+  // app's own rich text editor read as a string: a text's kind only.
+  const declaredKind = field.ai.kind ?? described?.ai.kind;
+  const isText = PROSE_FIELD_KINDS.has(kindOrSkip.kind);
+  const baseKind = isText && declaredKind ? declaredKind : kindOrSkip.kind;
   if (!hasValueType(baseKind, field, described)) return skip("unsupported");
 
   const endpoint = field.endpoint ?? described?.endpoint;
