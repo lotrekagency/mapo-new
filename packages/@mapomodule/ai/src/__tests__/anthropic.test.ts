@@ -213,6 +213,38 @@ describe("the anthropic provider", () => {
     });
   });
 
+  it("asks a call of write the write effort, medium unless the app sets another", async () => {
+    const { provider, calls } = anthropic({
+      [MESSAGES]: [
+        stream("anthropic-answered.sse"),
+        stream("anthropic-answered.sse"),
+      ],
+    });
+    const writing = {
+      ...providerRequest({ model: OPUS }),
+      task: "write" as const,
+    };
+
+    await provider.run(writing);
+    await provider.run(providerRequest({ model: OPUS }));
+
+    expect(bodyOf(calls[0])).toMatchObject({
+      output_config: { effort: "medium" },
+    });
+    // Filling keeps its own effort, low.
+    expect(bodyOf(calls[1])).toMatchObject({
+      output_config: { effort: "low" },
+    });
+    const { provider: set, calls: setCalls } = anthropic(
+      { [MESSAGES]: [stream("anthropic-answered.sse")] },
+      { writeEffort: "high" },
+    );
+    await set.run(writing);
+    expect(bodyOf(setCalls[0])).toMatchObject({
+      output_config: { effort: "high" },
+    });
+  });
+
   it("marks only the stable part of the prompt for the cache, with promptCache, and counts it", async () => {
     const { provider, calls } = anthropic(
       { [MESSAGES]: [stream("anthropic-cached.sse")] },

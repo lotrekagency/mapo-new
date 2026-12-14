@@ -1826,6 +1826,39 @@ function libraryOf(
 }
 
 /**
+ * A citation a provider writes into a text as it searches the web: a
+ * link in parentheses, as OpenAI's are, `([museum.example](https://…))`.
+ */
+const CITATION = /\s?\(\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2048})\)\)/gu;
+
+/**
+ * A text without the citations a provider writes into it, and a fact
+ * "from the search" for each one whose page the call's search returned:
+ * the reader gets the text, the operator the page.
+ */
+function citationsIn(
+  text: string,
+  pages: ReadonlySet<string> | undefined,
+): { text: string; facts: AiWrittenFact[] } {
+  const facts: AiWrittenFact[] = [];
+  const clean = text.replace(
+    CITATION,
+    (_citation, label: string, url: string) => {
+      const isSearched = pages?.has(mapoAiPageKey(url)) === true;
+      if (isSearched && isWebUrl(url))
+        facts.push({
+          fact: singleLine(label).slice(0, MAX_FACT),
+          source: "search",
+          url,
+          verified: true,
+        });
+      return "";
+    },
+  );
+  return { text: clean, facts };
+}
+
+/**
  * One written text: converted as its kind writes it, kept even past its
  * most length, which the checks report, and discarded only for what the
  * operator could not fix by editing it (a format, a pattern).
@@ -1846,8 +1879,15 @@ function writtenText(
   });
   if (typeof raw !== "string") return discard("format");
   // A model that escapes a line break twice writes the two characters
-  // "\\n": a line break of rich or long text, a space on one line.
-  const text = raw.replace(/\\n/g, asked.kind === "string" ? " " : "\n");
+  // "\\n": a line break of rich or long text, a space on one line. A
+  // citation a provider writes into the text as it searches ("([site](…))")
+  // leaves the text: a page the search returned becomes a fact of it.
+  const cited = citationsIn(
+    raw.replace(/\\n/g, asked.kind === "string" ? " " : "\n"),
+    material.pages,
+  );
+  const text = cited.text;
+  const ownFacts = [...facts, ...cited.facts];
   const one = convert(asked, text, { headings: true });
   if (one.kind === "empty") return { status: "empty" };
   if (one.kind === "error") return discard(one.reason);
@@ -1873,11 +1913,13 @@ function writtenText(
   // it, and every fact the answer declares counts: what it says the model
   // knows shows as such, to check, and only a number no fact declares and
   // the material does not give is a number the model slipped in unsaid.
-  const checked: MapoAiCheckedFact[] = answerFacts.map((fact) => ({
-    fact: fact.fact,
-    ...(fact.url ? { url: fact.url } : {}),
-    sourced: true,
-  }));
+  const checked: MapoAiCheckedFact[] = [...answerFacts, ...cited.facts].map(
+    (fact) => ({
+      fact: fact.fact,
+      ...(fact.url ? { url: fact.url } : {}),
+      sourced: true,
+    }),
+  );
   const unsourced = unsourcedIn(read, links, checked, material);
   const placeholders = placeholdersIn(read);
   const copied = copiedIn(read, material.parts);
@@ -1893,7 +1935,7 @@ function writtenText(
   return {
     status: "written",
     value,
-    facts: [...facts],
+    facts: ownFacts,
     checks,
     ...(namesMedia(asked, value) ? { media: true as const } : {}),
   };
@@ -1975,6 +2017,7 @@ export function sanitizeWriteAnswer(
   const material: MapoAiWriteMaterial = {
     texts: searchable.map((part) => part.text),
     parts,
+    pages: searched,
   };
 
   const fields: Record<string, AiWriteOutcome> = {};

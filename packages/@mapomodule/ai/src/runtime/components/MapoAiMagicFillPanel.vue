@@ -73,6 +73,7 @@ const {
   record: writeRecord,
   problems: writeProblems,
   searches: writeSearches,
+  search: writeSearch,
 } = magic.write;
 const presence = joinMagicFill(magic, "panel");
 onBeforeUnmount(presence.leave);
@@ -460,11 +461,13 @@ function close(): void {
               :description="t('mapo.ai.magicFill.write.recordHint')"
               :ui="{ description: 'text-xs text-muted' }"
             />
-            <template v-if="writeSearches">
-              <p class="text-xs text-muted">
-                {{ t("mapo.ai.magicFill.write.searches") }}
-              </p>
-            </template>
+            <UCheckbox
+              v-if="writeSearches"
+              v-model="writeSearch"
+              :label="t('mapo.ai.magicFill.write.search')"
+              :description="t('mapo.ai.magicFill.write.searchHint')"
+              :ui="{ description: 'text-xs text-muted' }"
+            />
           </section>
         </template>
         <!-- Find, first: the operator's words; the model searches with its

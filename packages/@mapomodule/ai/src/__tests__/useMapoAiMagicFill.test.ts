@@ -2078,7 +2078,7 @@ describe("useMapoAiMagicFill — Scrivi", () => {
     });
   });
 
-  it("leaves the record out when asked, and lets the model search where Find is offered, its pages to add as links", async () => {
+  it("leaves the record out when asked, and lets the model search where Find is offered and the operator asks it, its pages to add as links", async () => {
     const searching = {
       ...WRITING,
       search: "all",
@@ -2095,6 +2095,15 @@ describe("useMapoAiMagicFill — Scrivi", () => {
     });
     magic.write.request.value = "A summary.";
     magic.write.record.value = false;
+    // Offered, but off until the operator ticks it: a call without the
+    // search keeps the provider's structured output.
+    expect(magic.write.searches.value).toBe(true);
+    expect(magic.write.search.value).toBe(false);
+    await magic.write.write();
+    const plain = calls.find((call) => call.path === "/_mapo/ai/run");
+    expect(plain?.options.body).not.toHaveProperty("write.search");
+    calls.length = 0;
+    magic.write.search.value = true;
 
     await magic.write.write();
 

@@ -7,6 +7,7 @@
  */
 
 import { numbersIn, writesLink } from "./citations";
+import { mapoAiPageKey } from "./pages";
 
 /** Words in a row the same as the material that make a passage copied. */
 export const MAPO_AI_COPIED_WORDS = 25;
@@ -21,6 +22,8 @@ export interface MapoAiWriteMaterial {
   texts: readonly string[];
   /** The parts a passage may be copied from, by name: the record's and the source's. */
   parts: readonly { name?: string; text: string }[];
+  /** The pages the call's web search returned, by their key (`mapoAiPageKey()`): a link to one is given. */
+  pages?: ReadonlySet<string>;
 }
 
 /** A fact of the text, as the checks count it: what it states, and whether a source backs it. */
@@ -122,7 +125,9 @@ export function unsourcedIn(
     ...sourced.flatMap((fact) => [fact.fact, fact.url ?? ""]),
   ];
   for (const link of links) {
-    const isGiven = written.some((one) => one && writesLink(one, link));
+    const isSearched = material.pages?.has(mapoAiPageKey(link)) === true;
+    const isGiven =
+      isSearched || written.some((one) => one && writesLink(one, link));
     if (!isGiven) found.push(link);
   }
   return [...new Set(found)].slice(0, MAX_UNSOURCED);

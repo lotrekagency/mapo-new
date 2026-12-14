@@ -42,6 +42,20 @@ export const MAPO_AI_EFFORTS: readonly MapoAiEffort[] = [
 export const DEFAULT_EFFORT: MapoAiEffort = "low";
 
 /**
+ * The reasoning a call of `write` asks unless `writeEffort` says otherwise:
+ * writing a record's texts is the model's own work, not a copy of a source.
+ */
+export const DEFAULT_WRITE_EFFORT: MapoAiEffort = "medium";
+
+/** The effort a call asks: `writeEffort` for `write`, `effort` for every other task. */
+export function callEffort(
+  call: { effort: MapoAiEffort; writeEffort: MapoAiEffort },
+  task: string,
+): MapoAiEffort {
+  return task === "write" ? call.writeEffort : call.effort;
+}
+
+/**
  * The room an answer keeps for the model's reasoning, which both providers
  * count within the most an answer may write: a model that runs out of it is
  * cut before it answers.

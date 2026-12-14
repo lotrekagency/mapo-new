@@ -30,7 +30,9 @@
 import { isRecord } from "../../shared/guards";
 import {
   DEFAULT_EFFORT,
+  DEFAULT_WRITE_EFFORT,
   callCloud,
+  callEffort,
   cloudAnswerTokens,
   cloudUsage,
   createDroppedParameters,
@@ -68,6 +70,8 @@ export interface OpenAiSettings {
   apiKey?: string;
   /** How much the model reasons: `low` unless set. */
   effort?: MapoAiEffort;
+  /** How much the model reasons when it writes a record's texts: `medium` unless set. */
+  writeEffort?: MapoAiEffort;
   /** Writes the stable part of the prompt to OpenAI's cache. */
   promptCache?: boolean;
   /** How it calls the API: the global `fetch`, or a test's. */
@@ -126,6 +130,8 @@ const dropped = createDroppedParameters();
 /** What a call needs besides the request. */
 interface CallSettings {
   effort: MapoAiEffort;
+  /** The effort of a call of `write`. */
+  writeEffort: MapoAiEffort;
   promptCache: boolean;
   hasKey: boolean;
 }
@@ -143,6 +149,7 @@ export function createOpenAiProvider(settings: OpenAiSettings): MapoAiProvider {
   const server = providerServer("OpenAI", settings);
   const call: CallSettings = {
     effort: settings.effort ?? DEFAULT_EFFORT,
+    writeEffort: settings.writeEffort ?? DEFAULT_WRITE_EFFORT,
     promptCache: settings.promptCache === true,
     hasKey: Boolean(settings.apiKey),
   };
@@ -190,7 +197,7 @@ async function runOpenAi(
   const cap = cloudAnswerTokens(
     request.task,
     JSON.stringify(request.schema).length,
-    call.effort,
+    callEffort(call, request.task),
   );
   const response = await callCloud({
     server,
@@ -264,7 +271,9 @@ function requestBody(
           },
         }),
     max_output_tokens: cap,
-    ...(left.has("reasoning") ? {} : { reasoning: { effort: call.effort } }),
+    ...(left.has("reasoning")
+      ? {}
+      : { reasoning: { effort: callEffort(call, request.task) } }),
     // Explicit, with or without a breakpoint: without one, nothing is
     // written to the cache.
     ...(takesCache ? { prompt_cache_options: { mode: "explicit" } } : {}),

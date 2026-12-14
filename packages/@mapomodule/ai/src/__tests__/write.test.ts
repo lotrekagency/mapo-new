@@ -472,6 +472,40 @@ describe("sanitizeWriteAnswer", () => {
     expect(body.checks.unsourced).toBeUndefined();
   });
 
+  it("takes a provider's citation out of a text, a page of the search as its fact, and gives a link to such a page", () => {
+    const page = "https://museum.example/night";
+    const result = sanitizeWriteAnswer(
+      contract,
+      {
+        values: {
+          title: "",
+          excerpt: `The dome opens at night. ([museum.example](${page}?utm_source=openai))`,
+          body: `See [the night](${page}) ([other.example](https://other.example/x)).`,
+          cover: "",
+        },
+        facts: [],
+      },
+      { ...material(), searched: [page] },
+    );
+
+    const excerpt = result.fields.excerpt;
+    if (excerpt?.status !== "written") throw new Error("no excerpt");
+    expect(excerpt.value).toBe("The dome opens at night.");
+    expect(excerpt.facts).toEqual([
+      {
+        fact: "museum.example",
+        source: "search",
+        url: `${page}?utm_source=openai`,
+        verified: true,
+      },
+    ]);
+    const body = result.fields.body;
+    if (body?.status !== "written") throw new Error("no body");
+    // The citation of a page no search returned goes too, with no fact.
+    expect(body.value).toBe(`<p>See <a href="${page}">the night</a>.</p>`);
+    expect(body.checks.unsourced).toBeUndefined();
+  });
+
   it("reads nothing it cannot use: no values, a fact of another shape, a text that is no text", () => {
     expect(sanitizeWriteAnswer(contract, "nope").readable).toBe(false);
     const result = sanitizeWriteAnswer(
@@ -636,6 +670,26 @@ describe("the prompt of write", () => {
       mark: "m",
     });
     expect(without.input).not.toContain('The part named "Record"');
+  });
+});
+
+describe("the effort of write", () => {
+  it("is medium for a cloud provider unless the app sets one, and its default for what it cannot read", () => {
+    const warnings: string[] = [];
+    const read = (writeEffort: unknown) =>
+      readRunOptions({ providers: { openai: { writeEffort } } }, (message) =>
+        warnings.push(message),
+      ).providers.openai;
+
+    expect(read(undefined)).toMatchObject({
+      effort: "low",
+      writeEffort: "medium",
+    });
+    expect(read("high")).toMatchObject({ writeEffort: "high" });
+    expect(read("max")).toMatchObject({ writeEffort: "medium" });
+    expect(warnings).toEqual([
+      'mapo.ai.providers.openai.writeEffort is not "low", "medium" or "high", so it is "medium".',
+    ]);
   });
 });
 

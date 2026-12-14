@@ -399,10 +399,17 @@ export interface MapoAiMagicFillWrite {
   /** Why Write cannot run now; none when it can. */
   problems: ComputedRef<MapoAiMagicFillWriteProblem[]>;
   /**
-   * Whether the model searches the web as it writes: where Find is
-   * offered, the chosen provider searching.
+   * Whether the model may search the web as it writes: where Find is
+   * offered, the chosen provider searching. The operator asks it with
+   * `search`.
    */
   searches: ComputedRef<boolean>;
+  /**
+   * The operator asks the model to search the web as it writes; off at
+   * first. A call without it keeps the provider's structured output, which
+   * a search gives up: it is faster, cheaper and its answer always reads.
+   */
+  search: Ref<boolean>;
   /** The pages the model's search returned in the last call of Write, for the operator to read as links. */
   sources: Readonly<Ref<readonly MapoAiSearchPage[]>>;
   /** Gives the search's pages as links, each read at once, and empties `sources`. */
@@ -1470,8 +1477,10 @@ function magicFillState<T extends object>(
       .map((field) => field.key),
   );
 
-  // The model searches as it writes where Find is offered.
+  // The model may search as it writes where Find is offered, and does
+  // only when the operator asks it.
   const writeSearches = computed(() => searchOffered.value);
+  const writeSearch = shallowRef(false);
 
   const writeProblems = computed<MapoAiMagicFillWriteProblem[]>(() => {
     const isBusy =
@@ -1504,7 +1513,7 @@ function magicFillState<T extends object>(
       write: {
         fields: writeTicked.value,
         record: writeRecord.value,
-        ...(writeSearches.value ? { search: true } : {}),
+        ...(writeSearches.value && writeSearch.value ? { search: true } : {}),
       },
     };
   }
@@ -1536,6 +1545,7 @@ function magicFillState<T extends object>(
     record: writeRecord,
     problems: writeProblems,
     searches: writeSearches,
+    search: writeSearch,
     sources: writeSources,
     addSources,
     write: writeTexts,

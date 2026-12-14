@@ -19,6 +19,7 @@ import { isRecord } from "../../shared/guards";
 import {
   DEFAULT_ANTHROPIC_URL,
   DEFAULT_EFFORT,
+  DEFAULT_WRITE_EFFORT,
   DEFAULT_OPENAI_URL,
   MAPO_AI_EFFORTS,
 } from "../providers/cloud";
@@ -66,6 +67,14 @@ export interface MapoAiProviderOptions {
    * @default "low"
    */
   effort?: MapoAiEffort;
+  /**
+   * For `openai` and `anthropic`: how much the model reasons before it
+   * writes a record's texts (`write`, Write), in place of `effort`. Writing
+   * is the model's own work, not a copy, and asks more of it.
+   * `NUXT_MAPO_AI_PROVIDERS_OPENAI_WRITE_EFFORT` changes it at runtime.
+   * @default "medium"
+   */
+  writeEffort?: MapoAiEffort;
   /**
    * For `openai` and `anthropic`: keeps the stable part of the prompt (Mapo's
    * rules, the app's, the record's description and the answer's schema) in
@@ -138,6 +147,8 @@ export interface MapoAiRunOptions {
       contextTokens?: number;
       /** For a cloud provider, always: its default, unless the app set one. */
       effort?: MapoAiEffort;
+      /** For a cloud provider, always: `medium`, unless the app set one. */
+      writeEffort?: MapoAiEffort;
       /** For a cloud provider, always: `false`, unless the app turned it on. */
       promptCache?: boolean;
       /** Whether the AI's admins may add models: always, `false` unless the app allows it; never for the mock. */
@@ -408,7 +419,7 @@ function providersOf(
       ...(id !== "mock" ? ["apiKey"] : []),
       ...(server ? ["baseURL"] : []),
       ...(server?.takesContext ? ["contextTokens"] : []),
-      ...(server?.isCloud ? ["effort", "promptCache"] : []),
+      ...(server?.isCloud ? ["effort", "writeEffort", "promptCache"] : []),
       ...(id !== "mock" ? ["adminModels"] : []),
       ...(id === "anthropic" ? ["fallbacks"] : []),
     ];
@@ -435,6 +446,13 @@ function providersOf(
       ...(server?.isCloud
         ? {
             effort: effortOf(entry.effort, option, warn),
+            writeEffort: effortOf(
+              entry.writeEffort,
+              option,
+              warn,
+              DEFAULT_WRITE_EFFORT,
+              "writeEffort",
+            ),
             promptCache: promptCacheOf(entry.promptCache, option, warn),
           }
         : {}),
@@ -473,20 +491,22 @@ function defaultTimeoutOf(server: { isCloud?: boolean } | undefined): number {
     : DEFAULT_LOCAL_PROVIDER_TIMEOUT;
 }
 
-/** How much a cloud model reasons: the app's choice, or `low`. */
+/** How much a cloud model reasons: the app's choice, or the default of the key. */
 function effortOf(
   value: unknown,
   option: string,
   warn: (message: string) => void,
+  fallback: MapoAiEffort = DEFAULT_EFFORT,
+  key = "effort",
 ): MapoAiEffort {
   const isUnset = value === undefined || value === null || value === "";
-  if (isUnset) return DEFAULT_EFFORT;
+  if (isUnset) return fallback;
   const effort = MAPO_AI_EFFORTS.find((one) => one === value);
   if (effort) return effort;
   warn(
-    `${option}.effort is not "low", "medium" or "high", so it is "${DEFAULT_EFFORT}".`,
+    `${option}.${key} is not "low", "medium" or "high", so it is "${fallback}".`,
   );
-  return DEFAULT_EFFORT;
+  return fallback;
 }
 
 /** Whether a cloud provider writes the stable part of the prompt to its cache: off unless the app says `true`. */

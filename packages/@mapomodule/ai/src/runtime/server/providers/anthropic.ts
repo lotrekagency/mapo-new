@@ -41,7 +41,9 @@
 import { isRecord } from "../../shared/guards";
 import {
   DEFAULT_EFFORT,
+  DEFAULT_WRITE_EFFORT,
   callCloud,
+  callEffort,
   cloudAnswerTokens,
   cloudUsage,
   createDroppedParameters,
@@ -81,6 +83,8 @@ export interface AnthropicSettings {
   apiKey?: string;
   /** How much the model reasons: `low` unless set. */
   effort?: MapoAiEffort;
+  /** How much the model reasons when it writes a record's texts: `medium` unless set. */
+  writeEffort?: MapoAiEffort;
   /** Marks the stable part of the prompt for Anthropic's cache. */
   promptCache?: boolean;
   /**
@@ -176,6 +180,8 @@ type AnswerMode = "grammar" | "prompt";
 /** What a call needs besides the request. */
 interface CallSettings {
   effort: MapoAiEffort;
+  /** The effort of a call of `write`. */
+  writeEffort: MapoAiEffort;
   promptCache: boolean;
   hasKey: boolean;
   /** Whether the call asks for Anthropic's fallbacks. */
@@ -206,6 +212,7 @@ export function createAnthropicProvider(
   });
   const call: CallSettings = {
     effort: settings.effort ?? DEFAULT_EFFORT,
+    writeEffort: settings.writeEffort ?? DEFAULT_WRITE_EFFORT,
     promptCache: settings.promptCache === true,
     hasKey: Boolean(settings.apiKey),
     fallbacks: settings.fallbacks !== false,
@@ -264,7 +271,11 @@ async function runAnthropic(
 ): Promise<MapoAiProviderAnswer> {
   requireKey(server, call);
   const schema = JSON.stringify(request.schema);
-  const cap = cloudAnswerTokens(request.task, schema.length, call.effort);
+  const cap = cloudAnswerTokens(
+    request.task,
+    schema.length,
+    callEffort(call, request.task),
+  );
   // With the web search, the answer is asked in the prompt: Anthropic does
   // not say its structured outputs and its server tools go together.
   if (request.search) {
@@ -398,7 +409,7 @@ function requestBody(
     ...(isGrammar
       ? { format: { type: "json_schema", schema: request.schema } }
       : {}),
-    ...(left.has("effort") ? {} : { effort: call.effort }),
+    ...(left.has("effort") ? {} : { effort: callEffort(call, request.task) }),
   };
   return {
     model: request.model,
