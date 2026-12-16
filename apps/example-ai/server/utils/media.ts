@@ -143,9 +143,7 @@ export async function readMediaWrite(
   }
   const parts = (await readMultipartFormData(event)) ?? [];
   const envelope = parts.find((part) => part.name === "data");
-  const parsed: unknown = envelope
-    ? JSON.parse(envelope.data.toString("utf8"))
-    : {};
+  const parsed: unknown = envelope ? envelopeData(envelope.data) : {};
   const data = isRecord(parsed) ? parsed : {};
   const file = parts.find((part) => part.name === "file");
   if (!file) return { data };
@@ -410,6 +408,21 @@ function isInside(id: number, ancestor: number): boolean {
     current = above?.parent ?? null;
   }
   return false;
+}
+
+/**
+ * The JSON of the envelope's `data` part. One that does not parse is the
+ * client's error, a 400 as DRF's parser answers it, never a 500.
+ */
+function envelopeData(bytes: Buffer): unknown {
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw createError({
+      statusCode: 400,
+      data: { detail: "JSON parse error: the data part is not JSON." },
+    });
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

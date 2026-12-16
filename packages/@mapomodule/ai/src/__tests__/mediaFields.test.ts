@@ -381,7 +381,9 @@ describe("sanitizeFillAnswer — media", () => {
 });
 
 describe("planMapoAiFill — media", () => {
-  const verified = (value: string): AiFieldOutcome => ({
+  const verified = (
+    value: string,
+  ): Extract<AiFieldOutcome, { status: "filled" }> => ({
     status: "filled",
     value,
     verified: true,
