@@ -83,7 +83,10 @@ export interface MapoAiMediaLibrary {
    * rejection. Before offering to delete what a session uploaded, Magic
    * Fill reads it again, and offers only a medium the library still has,
    * with the same file, that no record uses (`links`); a medium reused by
-   * its bytes after a reload is read whole. Without it, the cleaning offers
+   * its bytes after a reload is read whole, and one whose id now names
+   * another file goes up again. The file is the same when its path is: an
+   * address the detail writes whole and the upload relative, or signed
+   * with other parameters, still matches. Without it, the cleaning offers
    * every upload no value of the record holds.
    */
   get?(ids: number[]): Promise<MapoAiMediaLookup[]>;
@@ -102,7 +105,11 @@ export interface MapoAiMediaLibrary {
   folderPicker?: Component;
 }
 
-/** What the library read of one medium, by its id (`MapoAiMediaLibrary.get()`). */
+/**
+ * What the library read of one medium, by its id (`MapoAiMediaLibrary.get()`).
+ * The same shape as uikit's `MediaLookup`, which this package never
+ * imports: keep the two in step.
+ */
 export interface MapoAiMediaLookup {
   id: number;
   /** The medium as the library gives it, read as outside data: `links` lists the records that use it. */
@@ -379,6 +386,11 @@ export function createMagicFillMedia(
   let calls = 0;
   /** The media the session uploaded, whole as the library gave them, by id (R260). */
   const uploadedItems = new Map<number, MapoAiLibraryMedium>();
+  /**
+   * The last offer of the cleaning: one still waiting for the library when
+   * another begins, or when Magic Fill goes away, offers nothing.
+   */
+  let cleanupTurn = 0;
   /** The operator's checked files, by their place in the panel. */
   const locals = new Map<
     number,
@@ -932,8 +944,8 @@ export function createMagicFillMedia(
   /**
    * The uploads a value reuses by their bytes, read whole from the library
    * when the session does not hold them, as after a reload brought them
-   * back from the draft (R260). One the library no longer has leaves the
-   * session, and its medium goes up again.
+   * back from the draft (R260). One the library no longer has, or whose id
+   * names another file, leaves the session, and its medium goes up again.
    */
   async function readReusedWhole(
     requests: readonly { path: string; refs: readonly string[] }[],
@@ -953,7 +965,9 @@ export function createMagicFillMedia(
     if (!read) return;
     for (const upload of reused.values()) {
       const lookup = read.get(upload.id);
-      if (lookup?.missing) {
+      // Gone, or its id names another file now: it goes up again, and the
+      // draft's id never reaches the record.
+      if (isNoLongerTheUpload(lookup, upload)) {
         forgetUploads([upload.id]);
         continue;
       }
@@ -994,7 +1008,21 @@ export function createMagicFillMedia(
     upload: MapoAiUploadedMedium,
   ): MapoAiLibraryMedium | undefined {
     const item = readMapoAiLibraryMedium(lookup?.media);
-    return item?.file === upload.file ? item : undefined;
+    return item && isSameFile(item.file, upload.file) ? item : undefined;
+  }
+
+  /**
+   * The library says the upload is not the session's any more: it has no
+   * medium with that id, or one with another file.
+   */
+  function isNoLongerTheUpload(
+    lookup: MapoAiMediaLookup | undefined,
+    upload: MapoAiUploadedMedium,
+  ): boolean {
+    const isGone = lookup?.missing === true;
+    const item = readMapoAiLibraryMedium(lookup?.media);
+    const isAnotherFile = !!item && !isSameFile(item.file, upload.file);
+    return isGone || isAnotherFile;
   }
 
   /** Forgets uploads of the session the library no longer has. */
@@ -1158,11 +1186,15 @@ export function createMagicFillMedia(
   async function offerCleanup(
     media: readonly MapoAiUploadedMedium[],
   ): Promise<void> {
+    const turn = ++cleanupTurn;
     const unused = media.filter((one) => !one.saved && !isHeld(one));
     if (!unused.length) return;
     // A library that reads media by id is asked first (R206); without it
     // the list is the session's, offered at once.
     const checked = library?.get ? await stillUnused(unused) : unused;
+    // Another offer began, or Magic Fill went away, while the library
+    // answered: this one is stale.
+    if (turn !== cleanupTurn) return;
     // The operator may have applied one meanwhile.
     const offered = checked.filter((one) => !isHeld(one));
     if (!offered.length) return;
@@ -1187,7 +1219,9 @@ export function createMagicFillMedia(
   ): Promise<MapoAiUploadedMedium[]> {
     const read = await readLibrary(uploaded.map((one) => one.id));
     if (!read) return [];
-    const gone = uploaded.filter((one) => read.get(one.id)?.missing === true);
+    const gone = uploaded.filter((one) =>
+      isNoLongerTheUpload(read.get(one.id), one),
+    );
     forgetUploads(gone.map((one) => one.id));
     return uploaded.filter((one) => {
       const item = sameMedium(read.get(one.id), one);
@@ -1440,6 +1474,7 @@ export function createMagicFillMedia(
 
   onScopeDispose(() => {
     controller.abort();
+    cleanupTurn += 1;
     leaveSaved?.();
     for (const url of objectUrls) URL.revokeObjectURL?.(url);
     objectUrls.clear();
@@ -1534,4 +1569,21 @@ async function searchLibrary(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Two addresses of a library's file name the same file when their paths do:
+ * a backend may write it whole in one answer and relative to its host in
+ * another, or sign it with other parameters each time it is read.
+ */
+function isSameFile(a: string, b: string): boolean {
+  return filePathOf(a) === filePathOf(b);
+}
+
+function filePathOf(address: string): string {
+  try {
+    return new URL(address, "https://mapo.invalid").pathname;
+  } catch {
+    return address;
+  }
 }

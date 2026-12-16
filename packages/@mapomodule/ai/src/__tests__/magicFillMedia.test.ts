@@ -816,6 +816,83 @@ describe("Magic Fill — the cleaning", () => {
     expect(library.get).toHaveBeenCalledWith([5]);
     expect(magic.media.cleanup.value).toBeUndefined();
   });
+
+  it("knows its upload when the library writes the file relative or signed", async () => {
+    const signed = readingLibraryOf(() => ({
+      media: uploadedCupola({
+        file: "https://cdn.example/media/cupola.jpg?X-Amz-Expires=300&X-Amz-Signature=abc",
+      }),
+    }));
+    const relative = readingLibraryOf(() => ({
+      media: uploadedCupola({ file: "/media/cupola.jpg" }),
+    }));
+
+    const first = await discardedWith(signed);
+    const second = await discardedWith(relative);
+
+    expect(first.media.cleanup.value?.media).toMatchObject([{ id: 100 }]);
+    expect(second.media.cleanup.value?.media).toMatchObject([{ id: 100 }]);
+  });
+
+  /** A library that reads media by id only when the test lets it answer. */
+  function waitingLibrary() {
+    const answers: Array<() => void> = [];
+    const library = {
+      ...libraryOf(),
+      get: vi.fn(
+        (ids: number[]) =>
+          new Promise<MapoAiMediaLookup[]>((resolve) => {
+            answers.push(() =>
+              resolve(ids.map((id) => ({ id, media: uploadedCupola({ id }) }))),
+            );
+          }),
+      ),
+    } satisfies MapoAiMediaLibrary;
+    return { library, answers };
+  }
+
+  it("offers nothing once Magic Fill goes away while the library answers", async () => {
+    const { library, answers } = waitingLibrary();
+    const { magic } = await extracted({ cover: filledMedia("M1") }, library);
+    magic.applySelected();
+    await flush();
+    magic.undoAll();
+    await flush();
+    expect(library.get).toHaveBeenCalledWith([100]);
+
+    // The page goes away before the library answers.
+    for (const scope of scopes.splice(0)) scope.stop();
+    await flush();
+    for (const answer of answers.splice(0)) answer();
+    await flush();
+
+    expect(magic.media.cleanup.value).toBeUndefined();
+  });
+
+  it("keeps the newer offer when an older one answers after it", async () => {
+    const { library, answers } = waitingLibrary();
+    const { magic } = await extracted({ cover: filledMedia("M1") }, library);
+    magic.applySelected();
+    await flush();
+    magic.undoAll();
+    await flush();
+    // A second session, undone before the library answers the first.
+    await magic.extract();
+    await flush();
+    magic.applySelected();
+    await flush();
+    magic.undoAll();
+    await flush();
+    expect(library.get.mock.calls).toEqual([[[100]], [[101]]]);
+
+    const [older, newer] = answers.splice(0);
+    newer?.();
+    await flush();
+    older?.();
+    await flush();
+
+    expect(magic.media.cleanup.value?.media).toMatchObject([{ id: 101 }]);
+  });
 });
 
 describe("Magic Fill — the operator's media files", () => {
@@ -1165,6 +1242,65 @@ describe("Magic Fill — a medium reused by its bytes", () => {
     expect(kept.get).toHaveBeenCalledWith([100]);
     expect(kept.upload).toHaveBeenCalledTimes(1);
     expect(deleted.upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("uploads it again after a reload when its id names another file, and reads it whole when the file is written another way", async () => {
+    let part:
+      | { save: () => unknown; restore: (data: unknown) => void }
+      | undefined;
+    const draft = {
+      part: vi.fn((_key: string, given: NonNullable<typeof part>) => {
+        part = given;
+        return () => undefined;
+      }),
+      touch: vi.fn(),
+    };
+    const whole = {
+      id: 100,
+      file: "https://cdn.example/media/foto.jpg",
+      title: "Foto di A. Rossi",
+      alt_text: "La cupola di notte",
+      mime_type: "image/jpeg",
+      links: [],
+    };
+    const another = readingLibraryOf(() => ({
+      media: {
+        ...whole,
+        file: "https://cdn.example/media/contratto.pdf",
+        mime_type: "application/pdf",
+      },
+    }));
+    const signed = readingLibraryOf(() => ({
+      media: { ...whole, file: `${whole.file}?X-Amz-Signature=abc` },
+    }));
+    const relative = readingLibraryOf(() => ({
+      media: { ...whole, file: "/media/foto.jpg" },
+    }));
+    const posters = new Map<MapoAiMediaLibrary, unknown>();
+
+    for (const library of [another, signed, relative]) {
+      const { magic, form } = await reusing(library, detail({ draft }));
+      magic.fill.apply("cover");
+      await flush();
+      // The page is loaded again: the session comes back from the draft.
+      const saved = part?.save();
+      magic.fill.close();
+      part?.restore(saved);
+      await flush();
+      magic.fill.apply("poster");
+      await flush();
+      posters.set(library, form.model.value.poster);
+    }
+
+    // The draft's id names another medium now: it never reaches the record.
+    expect(another.upload).toHaveBeenCalledTimes(2);
+    expect(posters.get(another)).toMatchObject({ media: { id: 101 } });
+    for (const library of [signed, relative]) {
+      expect(library.upload).toHaveBeenCalledTimes(1);
+      expect(posters.get(library)).toMatchObject({
+        media: { id: 100, mime_type: "image/jpeg" },
+      });
+    }
   });
 });
 
