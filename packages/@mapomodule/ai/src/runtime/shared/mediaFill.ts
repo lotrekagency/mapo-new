@@ -234,13 +234,21 @@ export function mapoAiMediumTitle(medium: MapoAiSourceMedium): string {
  */
 export const MAPO_AI_LIBRARY_TEXT = 200;
 
-/** A text cut to what a library keeps, at a word where one ends near the limit. */
+/**
+ * A text cut to what a library keeps, at a word where one ends near the
+ * limit. Counted in characters, as Django counts a `CharField`, so a
+ * character outside the basic plane (an emoji) is one, and never cut in
+ * half.
+ */
 export function mapoAiLibraryText(text: string): string {
   const trimmed = text.trim();
-  if (trimmed.length <= MAPO_AI_LIBRARY_TEXT) return trimmed;
-  const cut = trimmed.slice(0, MAPO_AI_LIBRARY_TEXT - 1);
+  const chars = Array.from(trimmed);
+  if (chars.length <= MAPO_AI_LIBRARY_TEXT) return trimmed;
+  const cut = chars.slice(0, MAPO_AI_LIBRARY_TEXT - 1).join("");
   const space = cut.lastIndexOf(" ");
-  const atWord = space > MAPO_AI_LIBRARY_TEXT * 0.8 ? cut.slice(0, space) : cut;
+  const charsBefore = space < 0 ? 0 : Array.from(cut.slice(0, space)).length;
+  const isNearTheEnd = charsBefore > MAPO_AI_LIBRARY_TEXT * 0.8;
+  const atWord = isNearTheEnd ? cut.slice(0, space) : cut;
   return `${atWord.trimEnd()}…`;
 }
 
@@ -307,8 +315,22 @@ function escapeText(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/**
+ * An address with a backslash or a control character, which a browser
+ * reads as a slash or drops: `/\host` would leave the site as `//host`
+ * does.
+ */
+function isUnsafeAddress(file: string): boolean {
+  return [...file].some((char) => {
+    const code = char.charCodeAt(0);
+    const isControl = code < 32 || code === 127;
+    return isControl || char === "\\";
+  });
+}
+
 /** An `http`, `https` or same-site address of the library, as an attribute can hold it; `undefined` otherwise. */
 function libraryAddress(file: string): string | undefined {
+  if (isUnsafeAddress(file)) return undefined;
   const isRelative = file.startsWith("/") && !file.startsWith("//");
   if (isRelative) return file;
   try {

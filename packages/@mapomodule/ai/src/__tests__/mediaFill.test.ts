@@ -228,6 +228,19 @@ describe("mapoAiMediumTitle", () => {
       MAPO_AI_LIBRARY_TEXT,
     );
   });
+
+  it("counts characters as the library does, and never cuts one in half", () => {
+    const text = `${"x".repeat(MAPO_AI_LIBRARY_TEXT - 2)}${"🏛".repeat(10)}`;
+    const cut = mapoAiLibraryText(text);
+    const chars = Array.from(cut);
+
+    expect(chars).toHaveLength(MAPO_AI_LIBRARY_TEXT);
+    expect(chars.at(-2)).toBe("🏛");
+    expect(cut.endsWith("…")).toBe(true);
+    expect(mapoAiLibraryText("🏛".repeat(MAPO_AI_LIBRARY_TEXT))).toBe(
+      "🏛".repeat(MAPO_AI_LIBRARY_TEXT),
+    );
+  });
 });
 
 describe("the source line", () => {
@@ -260,6 +273,25 @@ describe("rich text with the library's media", () => {
         { kind: "image" },
       ),
     ).toBe("");
+  });
+
+  it("writes no address a browser would read as another host's", () => {
+    const addresses = [
+      "/\\evil.example/cupola.jpg",
+      "\\\\evil.example/cupola.jpg",
+      "/\t/evil.example/cupola.jpg",
+      "/media/cupola\n.jpg",
+    ];
+
+    for (const file of addresses) {
+      expect(mapoAiMediumHtml({ ...ITEM, file }, { kind: "image" })).toBe("");
+    }
+    expect(
+      mapoAiMediumHtml(
+        { ...ITEM, file: "/media/cupola.jpg" },
+        { kind: "image" },
+      ),
+    ).toBe('<img src="/media/cupola.jpg" alt="La cupola di notte">');
   });
 
   it("waits while a medium is not in the library, and leaves out one left out", () => {

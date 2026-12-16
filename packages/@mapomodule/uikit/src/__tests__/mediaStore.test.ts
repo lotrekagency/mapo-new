@@ -428,6 +428,41 @@ describe("media store — removeMedia", () => {
   });
 });
 
+describe("media store — getMedia", () => {
+  it("reads each media by id as the editor does, and says which are missing or could not be read", async () => {
+    const notFound = Object.assign(new Error("404 Not Found"), {
+      status: 404,
+    });
+    crud.detail
+      .mockResolvedValueOnce(stored)
+      .mockRejectedValueOnce(notFound)
+      .mockRejectedValueOnce(new Error("502 Bad Gateway"));
+
+    const lookups = await useMediaStore().getMedia([7, 8, 9]);
+
+    expect(crud.detail.mock.calls.map(([id]) => id)).toEqual([7, 8, 9]);
+    expect(lookups).toEqual([
+      { id: 7, media: stored },
+      { id: 8, missing: true },
+      { id: 9, error: "502 Bad Gateway" },
+    ]);
+  });
+
+  it("leaves the editor, the list and the selection as they are", async () => {
+    crud.detail.mockResolvedValue(stored);
+    const other: MediaItem = { ...stored, id: 8 };
+    const store = useMediaStore();
+    store.medias = [other];
+    store.editList = [8];
+
+    await store.getMedia([7]);
+
+    expect(store.editMedia).toBeNull();
+    expect(store.medias).toEqual([other]);
+    expect(store.editList).toEqual([8]);
+  });
+});
+
 describe("media store — breadcrumbs across branches", () => {
   const explorer = (folders: MediaFolder[], parentFolder: unknown = null) => ({
     media: { items: [], paginator: { page: 1, pages: 1 } },

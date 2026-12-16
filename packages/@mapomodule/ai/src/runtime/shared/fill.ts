@@ -31,7 +31,6 @@ import type {
   MapoAiUsage,
 } from "./gateway";
 import { isRecord } from "./guards";
-import { mediaPlaceholdersOf } from "./media";
 import {
   hasFoundRelation,
   isExactMatch,
@@ -702,15 +701,13 @@ export function planMapoAiFill(
 /**
  * Whether an outcome names media of the source: its own value (a media
  * field, rich text with a medium's placeholder) or a value of one of its
- * items. Such a value never goes in by itself.
+ * items. Such a value never goes in by itself. The sanitizer says it
+ * (`media`), from the field's kind: a placeholder written in a plain text
+ * is that text, never a medium.
  */
 export function holdsMapoAiMedia(outcome: AiFieldOutcome): boolean {
   if (outcome.status !== "filled") return false;
   if (outcome.media === true) return true;
-  const isRich =
-    typeof outcome.value === "string" &&
-    mediaPlaceholdersOf(outcome.value).length > 0;
-  if (isRich) return true;
   return (outcome.items ?? []).some((item) =>
     Object.values(item.fields).some(holdsMapoAiMedia),
   );

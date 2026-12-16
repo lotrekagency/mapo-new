@@ -123,6 +123,7 @@ export type {
   MapoAiMediaCleanup,
   MapoAiMediaFolder,
   MapoAiMediaLibrary,
+  MapoAiMediaLookup,
 } from "./runtime/composables/magicFillMedia";
 export type { MapoAiMediaContext } from "./runtime/server/media/types";
 export type { MapoAiMedia } from "./runtime/composables/useMapoAiMedia";

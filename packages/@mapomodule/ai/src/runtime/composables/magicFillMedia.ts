@@ -9,7 +9,8 @@
  * after one confirmation for every upload, into the session's folder, with
  * the operator's session: the gateway never writes to the backend. The
  * session remembers what it uploaded, and offers to delete it on Undo all
- * and when its draft is discarded. A media field Write gave words for is
+ * and when its draft is discarded, once the library, read again, says it
+ * still has it and no record uses it. A media field Write gave words for is
  * searched in the library with them, and the operator picks the medium:
  * it goes in as the library has it, never uploaded. Not public:
  * `useMapoAiMagicFill()` uses it, and gives its state as `media`.
@@ -77,6 +78,15 @@ export interface MapoAiMediaLibrary {
   remove(
     ids: number[],
   ): Promise<{ id: number; removed: boolean; error?: string }[]>;
+  /**
+   * Reads media by id (`getMedia()`): what became of each, never a
+   * rejection. Before offering to delete what a session uploaded, Magic
+   * Fill reads it again, and offers only a medium the library still has,
+   * with the same file, that no record uses (`links`); a medium reused by
+   * its bytes after a reload is read whole. Without it, the cleaning offers
+   * every upload no value of the record holds.
+   */
+  get?(ids: number[]): Promise<MapoAiMediaLookup[]>;
   /** Asks the operator to confirm, as the app's dialogs do. */
   confirm(options: {
     title: string;
@@ -90,6 +100,17 @@ export interface MapoAiMediaLibrary {
    * for the root. Without it, the session uploads into the app's folder.
    */
   folderPicker?: Component;
+}
+
+/** What the library read of one medium, by its id (`MapoAiMediaLibrary.get()`). */
+export interface MapoAiMediaLookup {
+  id: number;
+  /** The medium as the library gives it, read as outside data: `links` lists the records that use it. */
+  media?: unknown;
+  /** The library has no medium with this id. */
+  missing?: boolean;
+  /** Why it could not be read, when it is not missing. */
+  error?: string;
 }
 
 /** What became of a medium of the source the AI proposed. */
@@ -259,11 +280,15 @@ export interface MagicFillMediaInternals {
   attach(fill: MapoAiFill): void;
   /**
    * The media of the call about to start, under the round its answer will
-   * take: the marks the answer writes as it joins name them.
+   * take: the marks the answer writes as it joins name them. Gives the
+   * call's number, which `endCall()` takes.
    */
-  beginCall(media: readonly MapoAiSourceMedium[]): void;
-  /** The call ended: its media stay only when its answer joined the session. */
-  endCall(joined: boolean): void;
+  beginCall(media: readonly MapoAiSourceMedium[]): number;
+  /**
+   * The call ended, however it ended: its media stay only when its answer
+   * joined the session. A call a newer one followed leaves the round to it.
+   */
+  endCall(call: number, joined: boolean): void;
   /** Checks a file of the operator's as a medium; keeps the cleaned file when it passes. */
   checkLocal(
     id: number,
@@ -287,8 +312,11 @@ export interface MagicFillMediaInternals {
   tickAll(path: string, on: boolean): void;
   /** The media uploaded and not saved with the record: those Undo all may delete. */
   unsaved(): MapoAiUploadedMedium[];
-  /** Offers the operator to delete media the session uploaded, which no value uses. */
-  offerCleanup(media: readonly MapoAiUploadedMedium[]): void;
+  /**
+   * Offers the operator to delete media the session uploaded, which no
+   * value uses; read again from the library first, when it can be.
+   */
+  offerCleanup(media: readonly MapoAiUploadedMedium[]): Promise<void>;
 }
 
 /** What one medium is, inside: its key and its state. */
@@ -302,7 +330,12 @@ interface MediumState {
   cleaned?: MapoAiMediaCleaned[];
   hash?: string;
   again?: boolean;
+  /** For `failed` and `expired`: the ticket it was fetched with; a new one tries again. */
+  ticket?: string;
 }
+
+/** Statuses a new ticket for the same address tries again from (R259): a refusal is of the bytes, which stay. */
+const RETRIED = new Set<MapoAiMagicFillMediumStatus>(["failed", "expired"]);
 
 /** Media fetched at once, at most (R194). */
 const MAX_CONCURRENT = 3;
@@ -342,6 +375,10 @@ export function createMagicFillMedia(
   const rounds = new Map<number, Map<string, MapoAiSourceMedium>>();
   /** The round the answer of the call under way takes, when it joins. */
   let calling: number | undefined;
+  /** The number of the last call begun: only it ends the round it began. */
+  let calls = 0;
+  /** The media the session uploaded, whole as the library gave them, by id (R260). */
+  const uploadedItems = new Map<number, MapoAiLibraryMedium>();
   /** The operator's checked files, by their place in the panel. */
   const locals = new Map<
     number,
@@ -532,10 +569,17 @@ export function createMagicFillMedia(
     };
   }
 
-  /** Looks a medium up in the library, then fetches it if the library has none: once per medium. */
-  function ensure(medium: MapoAiSourceMedium): void {
-    const key = keyOf(medium);
-    if (!key || states.value.has(key) || preparing.has(key)) return;
+  /**
+   * Looks a medium up in the library, then fetches it if the library has
+   * none: once per medium, and once more for each new ticket of a medium
+   * that failed or expired (R259), as a source read again gives.
+   */
+  function ensure(given: MapoAiSourceMedium): void {
+    const key = keyOf(given);
+    if (!key || preparing.has(key)) return;
+    const known = states.value.get(key);
+    const medium = known ? retriedWith(key, known) : given;
+    if (!medium) return;
     if (medium.local !== undefined) {
       const local = locals.get(medium.local);
       if (!local) {
@@ -561,6 +605,28 @@ export function createMagicFillMedia(
     });
     preparing.set(key, job);
     void job.finally(() => preparing.delete(key));
+  }
+
+  /**
+   * For a medium that failed or expired, the newest medium of the same
+   * address with a ticket it was not fetched with: a later answer's, as a
+   * source read again gives (R259). By address, not by the value's round:
+   * an answer that names the same references leaves the value in its
+   * earlier round, and the state, kept by address, shows on it.
+   */
+  function retriedWith(
+    key: string,
+    known: MediumState,
+  ): MapoAiSourceMedium | undefined {
+    if (!RETRIED.has(known.status)) return undefined;
+    const newestFirst = [...rounds.entries()].sort(([a], [b]) => b - a);
+    for (const [, media] of newestFirst) {
+      for (const one of media.values()) {
+        if (keyOf(one) !== key || !one.ticket) continue;
+        return one.ticket === known.ticket ? undefined : one;
+      }
+    }
+    return undefined;
   }
 
   /** The medium of the library that came from the same address: by its file's name, then its source line. */
@@ -604,13 +670,13 @@ export function createMagicFillMedia(
       } else if (answer.status === "refused") {
         set(key, { status: "refused", reason: answer.reason });
       } else if (answer.status === "expired") {
-        set(key, { status: "expired" });
+        set(key, { status: "expired", ticket });
       } else {
-        set(key, { status: "failed", reason: answer.status });
+        set(key, { status: "failed", reason: answer.status, ticket });
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      set(key, { status: "failed", reason: messageOf(error) });
+      set(key, { status: "failed", reason: messageOf(error), ticket });
     }
   }
 
@@ -772,10 +838,23 @@ export function createMagicFillMedia(
     return hash ? uploads.value.find((one) => one.hash === hash) : undefined;
   }
 
-  async function applyFields(
+  /** The Apply under way: the next waits for it, so a medium never goes up twice. */
+  let applying: Promise<void> = Promise.resolve();
+
+  function applyFields(
     requests: readonly { path: string; options: MapoAiFillApplyOptions }[],
   ): Promise<void> {
-    if (!fill || uploading.value) return;
+    // Two clicks before the confirmation would both upload: the second
+    // runs once the first is done, and finds the media uploaded.
+    const next = applying.then(() => applyNow(requests));
+    applying = next.catch(() => undefined);
+    return next;
+  }
+
+  async function applyNow(
+    requests: readonly { path: string; options: MapoAiFillApplyOptions }[],
+  ): Promise<void> {
+    if (!fill) return;
     // The media still being prepared are waited for: a refusal is known
     // before anything goes up.
     const wanted = requests.map((request) => ({
@@ -794,6 +873,7 @@ export function createMagicFillMedia(
       ...request,
       refs: refsToApply(request.path, request.options),
     }));
+    await readReusedWhole(ready);
 
     // Each medium once: by its key, then by its bytes.
     const toUpload = new Map<string, MapoAiSourceMedium>();
@@ -804,11 +884,10 @@ export function createMagicFillMedia(
         const state = stateOf(medium);
         const earlier = uploadedWithHash(state.hash);
         if (earlier && !state.again) {
-          set(keyOf(medium), {
-            ...state,
-            status: "uploaded",
-            item: libraryItemOf(earlier),
-          });
+          // The medium as the library gave it, `mime_type` and `alt_text`
+          // with it; only its id, file and title when it cannot be read.
+          const item = uploadedItems.get(earlier.id) ?? libraryItemOf(earlier);
+          set(keyOf(medium), { ...state, status: "uploaded", item });
           continue;
         }
         if (state.file && canUpload.value) toUpload.set(keyOf(medium), medium);
@@ -850,6 +929,82 @@ export function createMagicFillMedia(
     return { id: upload.id, file: upload.file, title: upload.title };
   }
 
+  /**
+   * The uploads a value reuses by their bytes, read whole from the library
+   * when the session does not hold them, as after a reload brought them
+   * back from the draft (R260). One the library no longer has leaves the
+   * session, and its medium goes up again.
+   */
+  async function readReusedWhole(
+    requests: readonly { path: string; refs: readonly string[] }[],
+  ): Promise<void> {
+    const reused = new Map<number, MapoAiUploadedMedium>();
+    for (const request of requests) {
+      for (const ref of request.refs) {
+        const medium = mediumAt(request.path, ref);
+        if (!medium || itemOf(medium)) continue;
+        const state = stateOf(medium);
+        const earlier = state.again ? undefined : uploadedWithHash(state.hash);
+        if (!earlier) continue;
+        if (!uploadedItems.has(earlier.id)) reused.set(earlier.id, earlier);
+      }
+    }
+    const read = await readLibrary([...reused.keys()]);
+    if (!read) return;
+    for (const upload of reused.values()) {
+      const lookup = read.get(upload.id);
+      if (lookup?.missing) {
+        forgetUploads([upload.id]);
+        continue;
+      }
+      const item = sameMedium(lookup, upload);
+      if (item) uploadedItems.set(upload.id, item);
+    }
+  }
+
+  /**
+   * The library's media by id, read as outside data; `undefined` when the
+   * library cannot read media, or could not answer.
+   */
+  async function readLibrary(
+    ids: readonly number[],
+  ): Promise<ReadonlyMap<number, MapoAiMediaLookup> | undefined> {
+    if (!library?.get || !ids.length) return undefined;
+    try {
+      const found: unknown = await library.get([...ids]);
+      if (!Array.isArray(found)) return undefined;
+      const read = new Map<number, MapoAiMediaLookup>();
+      for (const one of found as unknown[]) {
+        if (!isRecord(one) || typeof one.id !== "number") continue;
+        read.set(one.id, {
+          id: one.id,
+          media: one.media,
+          ...(one.missing === true ? { missing: true } : {}),
+        });
+      }
+      return read;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The library's medium a lookup gives, when it is the one the session uploaded: the same file. */
+  function sameMedium(
+    lookup: MapoAiMediaLookup | undefined,
+    upload: MapoAiUploadedMedium,
+  ): MapoAiLibraryMedium | undefined {
+    const item = readMapoAiLibraryMedium(lookup?.media);
+    return item?.file === upload.file ? item : undefined;
+  }
+
+  /** Forgets uploads of the session the library no longer has. */
+  function forgetUploads(ids: readonly number[]): void {
+    if (!ids.length) return;
+    const gone = new Set(ids);
+    uploads.value = uploads.value.filter((one) => !gone.has(one.id));
+    for (const id of gone) uploadedItems.delete(id);
+  }
+
   async function uploadAll(
     entries: readonly [string, MapoAiSourceMedium][],
   ): Promise<void> {
@@ -872,6 +1027,7 @@ export function createMagicFillMedia(
           });
           const item = readMapoAiLibraryMedium(answer);
           if (!item) throw new Error(t("mapo.ai.magicFill.media.unreadable"));
+          uploadedItems.set(item.id, item);
           set(key, { ...state, status: "uploaded", item, again: false });
           uploads.value = [
             ...uploads.value,
@@ -885,7 +1041,14 @@ export function createMagicFillMedia(
             },
           ];
         } catch (error) {
-          set(key, { ...state, status: "failed", reason: messageOf(error) });
+          // Its ticket stays: the same ticket never fetches it again by
+          // itself, so the operator reads why it failed.
+          set(key, {
+            ...state,
+            status: "failed",
+            reason: messageOf(error),
+            ...(medium.ticket ? { ticket: medium.ticket } : {}),
+          });
         }
         const done: number = (uploading.value?.done ?? 0) + 1;
         uploading.value = { done, total: entries.length };
@@ -992,8 +1155,16 @@ export function createMagicFillMedia(
     return uploads.value.filter((one) => !one.saved);
   }
 
-  function offerCleanup(media: readonly MapoAiUploadedMedium[]): void {
-    const offered = media.filter((one) => !one.saved && !isHeld(one));
+  async function offerCleanup(
+    media: readonly MapoAiUploadedMedium[],
+  ): Promise<void> {
+    const unused = media.filter((one) => !one.saved && !isHeld(one));
+    if (!unused.length) return;
+    // A library that reads media by id is asked first (R206); without it
+    // the list is the session's, offered at once.
+    const checked = library?.get ? await stillUnused(unused) : unused;
+    // The operator may have applied one meanwhile.
+    const offered = checked.filter((one) => !isHeld(one));
     if (!offered.length) return;
     cleanup.value = {
       media: offered.map((one) => ({ ...one })),
@@ -1002,6 +1173,31 @@ export function createMagicFillMedia(
       removing: false,
       failed: [],
     };
+  }
+
+  /**
+   * The uploads the cleaning may offer, read again from the library (R206):
+   * those it still has, with the file the session uploaded (an id a draft
+   * holds that names another medium does not match), that no record uses
+   * (`links`, where the backend lists them). One the library no longer has
+   * leaves the session; one it cannot read is never offered.
+   */
+  async function stillUnused(
+    uploaded: readonly MapoAiUploadedMedium[],
+  ): Promise<MapoAiUploadedMedium[]> {
+    const read = await readLibrary(uploaded.map((one) => one.id));
+    if (!read) return [];
+    const gone = uploaded.filter((one) => read.get(one.id)?.missing === true);
+    forgetUploads(gone.map((one) => one.id));
+    return uploaded.filter((one) => {
+      const item = sameMedium(read.get(one.id), one);
+      return item !== undefined && !isLinked(item);
+    });
+  }
+
+  /** The library says records use the medium. */
+  function isLinked(item: MapoAiLibraryMedium): boolean {
+    return Array.isArray(item.links) && item.links.length > 0;
   }
 
   function tickCleanup(id: number, on: boolean): void {
@@ -1041,6 +1237,7 @@ export function createMagicFillMedia(
       results.filter((one) => one.removed).map((one) => one.id),
     );
     uploads.value = uploads.value.filter((one) => !removed.has(one.id));
+    for (const id of removed) uploadedItems.delete(id);
     const failed = results
       .filter((one) => !one.removed)
       .map((one) => ({
@@ -1065,16 +1262,24 @@ export function createMagicFillMedia(
 
   // ─── The session ──────────────────────────────────────────────────────────
 
-  function beginCall(media: readonly MapoAiSourceMedium[]): void {
+  function beginCall(media: readonly MapoAiSourceMedium[]): number {
     // The answer joins as the session's next round, and writes its marks
     // before the call returns: its media must be there by then.
     calling = (fill?.rounds.value ?? 0) + 1;
+    // Written or taken away, always: a call cancelled before it ended may
+    // have left its media under the same round.
     if (media.length) {
       rounds.set(calling, new Map(media.map((medium) => [medium.ref, medium])));
+    } else {
+      rounds.delete(calling);
     }
+    calls += 1;
+    return calls;
   }
 
-  function endCall(joined: boolean): void {
+  function endCall(call: number, joined: boolean): void {
+    // A newer call holds the round now: it ends it.
+    if (call !== calls) return;
     if (!joined && calling !== undefined) rounds.delete(calling);
     calling = undefined;
     prepareAll();
@@ -1090,6 +1295,7 @@ export function createMagicFillMedia(
     ticks.value = new Map();
     picks.value = new Map();
     uploads.value = [];
+    uploadedItems.clear();
     isFolderChosen = false;
     folder.value = { id: deps.status.value?.mediaFolder ?? null };
   }

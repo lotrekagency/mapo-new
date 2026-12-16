@@ -819,7 +819,7 @@ function magicFillState<T extends object>(
       // uploaded, which no value uses, are offered for deletion (R190).
       discard: (data) => {
         const uploaded = readMapoAiFillSession(data)?.media?.uploaded ?? [];
-        media.offerCleanup(uploaded);
+        void media.offerCleanup(uploaded);
       },
     });
     onScopeDispose(leave);
@@ -1175,20 +1175,26 @@ function magicFillState<T extends object>(
       const sources = await sourcesOfCall();
       if (own !== call) return undefined;
       phase.value = "waiting";
-      media.beginCall(sources.media);
+      const begun = media.beginCall(sources.media);
       writeSources.value = [];
       const before = fill.rounds.value;
-      await fill.fill(sources.parts, {
-        ...asked(),
-        ...(provider ? { provider } : {}),
-        ...(sources.media.length
-          ? { media: mapoAiRunMedia(sources.media) }
-          : {}),
-      });
+      let joined = false;
+      try {
+        await fill.fill(sources.parts, {
+          ...asked(),
+          ...(provider ? { provider } : {}),
+          ...(sources.media.length
+            ? { media: mapoAiRunMedia(sources.media) }
+            : {}),
+        });
+        joined = fill.rounds.value > before;
+      } finally {
+        // The media are this answer's when it joined the session; a call
+        // that failed or was cancelled takes them away, unless a newer
+        // call has taken the round over.
+        media.endCall(begun, joined);
+      }
       if (own !== call) return undefined;
-      // The media are this answer's when it joined the session; a newer
-      // call has taken the round over.
-      media.endCall(fill.rounds.value > before);
       // An answer or a refusal: the banner shows it, the panel closes.
       const isAnswered = fill.error.value === undefined;
       if (isAnswered) open.value = false;
@@ -1951,7 +1957,7 @@ function magicFillState<T extends object>(
       // are offered for deletion (R190).
       const uploaded = media.unsaved();
       fill.undo();
-      media.offerCleanup(uploaded);
+      void media.offerCleanup(uploaded);
     },
     toCheck: fill.toCheck,
     canReveal: detail.revealField !== undefined,

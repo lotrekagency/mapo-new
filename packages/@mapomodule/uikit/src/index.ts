@@ -15,6 +15,7 @@ export type {
   MediaGetRootParams,
   MediaUploadPayload,
   MediaFindParams,
+  MediaLookup,
   MediaRemoval,
   SelectMode,
 } from "./runtime/types/media.js";

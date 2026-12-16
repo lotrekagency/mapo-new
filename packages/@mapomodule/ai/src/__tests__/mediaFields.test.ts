@@ -393,11 +393,16 @@ describe("planMapoAiFill — media", () => {
   };
 
   it("makes verified rich text with media wait for the operator, and lets it go in without", () => {
+    // The sanitizer flags rich text with a placeholder (`media`), as the
+    // gateway answers it: the plan reads the flag, never the value.
     const [withMedia, without] = planMapoAiFill(
       {
-        body: verified(
-          '<p>La cupola <img data-mapo-ai-media="M1" alt="x"> si apre.</p>',
-        ),
+        body: {
+          ...verified(
+            '<p>La cupola <img data-mapo-ai-media="M1" alt="x"> si apre.</p>',
+          ),
+          media: true,
+        },
         summary: verified("<p>La cupola si apre.</p>"),
       },
       form,

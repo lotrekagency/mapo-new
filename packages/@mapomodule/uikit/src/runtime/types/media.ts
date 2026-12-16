@@ -63,6 +63,17 @@ export interface MediaFindParams {
   mime?: string | null;
 }
 
+/** What `getMedia` read of one media, by its id. */
+export interface MediaLookup {
+  id: number;
+  /** The media as the backend's detail gives it: `links` with it, where the backend lists them. */
+  media?: MediaItem;
+  /** The backend has no media with this id: it answered 404. */
+  missing?: boolean;
+  /** Why it could not be read, when it is not missing: the request's error message. */
+  error?: string;
+}
+
 /** What became of one media `removeMedia` was asked to delete. */
 export interface MediaRemoval {
   id: number;

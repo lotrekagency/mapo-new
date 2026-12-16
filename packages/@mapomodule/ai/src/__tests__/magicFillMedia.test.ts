@@ -7,7 +7,10 @@ import type {
 } from "@mapomodule/form/types";
 import { useMapoAiMagicFill } from "../runtime/composables/useMapoAiMagicFill";
 import type { MapoAiMagicFillDetail } from "../runtime/composables/useMapoAiMagicFill";
-import type { MapoAiMediaLibrary } from "../runtime/composables/magicFillMedia";
+import type {
+  MapoAiMediaLibrary,
+  MapoAiMediaLookup,
+} from "../runtime/composables/magicFillMedia";
 import { useMapoAiStatus } from "../runtime/composables/useMapoAiStatus";
 
 const nuxt = vi.hoisted(() => {
@@ -217,6 +220,30 @@ function libraryOf(
   } satisfies MapoAiMediaLibrary;
   return library;
 }
+
+/** A library that reads media by id too, as uikit's `getMedia()`: `read` answers for each id. */
+function readingLibraryOf(
+  read: (id: number) => Omit<MapoAiMediaLookup, "id">,
+  options: Parameters<typeof libraryOf>[0] = {},
+) {
+  return {
+    ...libraryOf(options),
+    get: vi.fn(async (ids: number[]) =>
+      ids.map((id): MapoAiMediaLookup => ({ id, ...read(id) })),
+    ),
+  } satisfies MapoAiMediaLibrary;
+}
+
+/** A medium as the library's detail gives it, from what the session uploaded. */
+const uploadedCupola = (extra: Record<string, unknown> = {}) => ({
+  id: 100,
+  file: "https://cdn.example/media/cupola.jpg",
+  title: "Foto di A. Rossi",
+  alt_text: "La cupola di notte",
+  mime_type: "image/jpeg",
+  links: [],
+  ...extra,
+});
 
 function detail(extra: Partial<MapoAiMagicFillDetail> = {}) {
   return {
@@ -703,6 +730,92 @@ describe("Magic Fill — the cleaning", () => {
     ]);
     expect(magic.media.cleanup.value?.media).toMatchObject([{ id: 100 }]);
   });
+
+  /** Uploads the cupola, keeps the session in a draft, and discards it on a page loaded again. */
+  async function discardedWith(
+    library: MapoAiMediaLibrary,
+    tamper: (saved: {
+      media: { uploaded: Record<string, unknown>[] };
+    }) => void = () => undefined,
+  ) {
+    let part:
+      | {
+          save: () => unknown;
+          restore: (data: unknown) => void;
+          discard?: (data: unknown) => void;
+        }
+      | undefined;
+    const draft = {
+      part: vi.fn((_key: string, given: NonNullable<typeof part>) => {
+        part = given;
+        return () => undefined;
+      }),
+      touch: vi.fn(),
+    };
+    const form = detail({ draft });
+    const { magic } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+      form,
+    );
+    magic.applySelected();
+    await flush();
+    const saved = structuredClone(part?.save()) as {
+      media: { uploaded: Record<string, unknown>[] };
+    };
+    tamper(saved);
+    form.model.value = {};
+    part?.discard?.(saved);
+    await flush();
+    return magic;
+  }
+
+  it("reads the media of a discarded draft again, and offers only those the library has, with their file, that no record uses", async () => {
+    const offered = readingLibraryOf(() => ({ media: uploadedCupola() }));
+    const gone = readingLibraryOf(() => ({ missing: true }));
+    const linked = readingLibraryOf(() => ({
+      media: uploadedCupola({
+        links: [{ model: "event", id: 7, label: "La notte" }],
+      }),
+    }));
+    const unreadable = readingLibraryOf(() => ({ error: "502 Bad Gateway" }));
+
+    const first = await discardedWith(offered);
+    const second = await discardedWith(gone);
+    const third = await discardedWith(linked);
+    const fourth = await discardedWith(unreadable);
+
+    expect(offered.get).toHaveBeenCalledWith([100]);
+    expect(first.media.cleanup.value?.media).toMatchObject([{ id: 100 }]);
+    // Another session saved it with its record, or someone deleted it:
+    // nothing to offer, and nothing deleted.
+    expect(second.media.cleanup.value).toBeUndefined();
+    expect(third.media.cleanup.value).toBeUndefined();
+    // What cannot be checked is never offered for deletion.
+    expect(fourth.media.cleanup.value).toBeUndefined();
+  });
+
+  it("never offers a medium a draft names by another medium's id", async () => {
+    // The draft says the session uploaded medium 5, which is another file.
+    const library = readingLibraryOf((id) => ({
+      media:
+        id === 5
+          ? {
+              id: 5,
+              file: "https://cdn.example/media/contratto.pdf",
+              links: [],
+            }
+          : uploadedCupola(),
+    }));
+
+    const magic = await discardedWith(library, (saved) => {
+      const [upload] = saved.media.uploaded;
+      if (upload) upload.id = 5;
+    });
+
+    expect(library.get).toHaveBeenCalledWith([5]);
+    expect(magic.media.cleanup.value).toBeUndefined();
+  });
 });
 
 describe("Magic Fill — the operator's media files", () => {
@@ -835,6 +948,288 @@ describe("Magic Fill — the marks and the draft", () => {
 
     expect(first.magic.media.of("cover")).toMatchObject([
       { ref: "M1", status: "ready", source: { url: CUPOLA } },
+    ]);
+  });
+});
+
+describe("Magic Fill — media that failed, calls cancelled, Apply twice", () => {
+  it("fetches a medium that failed or expired again when the source, read again, gives a new ticket, and never one the checks refused", async () => {
+    let reads = 0;
+    const fetched: string[] = [];
+    gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read/link": () => {
+          reads += 1;
+          return {
+            ...LINK_ANSWER,
+            media: LINK_ANSWER.media.map((one) => ({
+              ...one,
+              ticket: `${one.ticket}-${reads}`,
+            })),
+          };
+        },
+        "/_mapo/ai/run": () =>
+          answerFor({ gallery: filledMedia(["M1", "M2", "M3"]) }),
+      },
+      {
+        "/_mapo/ai/media": (options) => {
+          const ticket = (options.body as { ticket: string }).ticket;
+          fetched.push(ticket);
+          if (ticket === "t-cupola-1") {
+            return outcomeAnswer({ status: "expired" });
+          }
+          if (ticket === "t-telescopio-1") throw new Error("Network down");
+          if (ticket.startsWith("t-cupola")) {
+            return fileAnswer("cupola.jpg", "image/jpeg");
+          }
+          if (ticket.startsWith("t-telescopio")) {
+            return fileAnswer("telescopio.png", "image/png");
+          }
+          return outcomeAnswer({ status: "refused", reason: "pdf-active" });
+        },
+      },
+    );
+    const magic = mounted(detail(), libraryOf());
+    await useMapoAiStatus().refresh();
+    magic.attachLink(PAGE);
+    await flush();
+    await magic.extract();
+    await flush();
+    const statuses = () =>
+      magic.media.of("gallery").map((medium) => medium.status);
+    expect(statuses()).toEqual(["expired", "failed", "refused"]);
+
+    // Extract again, the page not read again: the same tickets, no fetch.
+    await magic.extract();
+    await flush();
+    expect(fetched).toHaveLength(3);
+
+    // The page read again gives new tickets: the answer names the same
+    // references, and the media that failed are fetched with them.
+    const [link] = magic.links.value;
+    if (link) magic.detachLink(link.id);
+    magic.attachLink(PAGE);
+    await flush();
+    await magic.extract();
+    await flush();
+
+    expect(statuses()).toEqual(["ready", "ready", "refused"]);
+    expect(fetched).toEqual([
+      "t-cupola-1",
+      "t-telescopio-1",
+      "t-programma-1",
+      "t-cupola-2",
+      "t-telescopio-2",
+    ]);
+  });
+
+  it("leaves no medium of a call cancelled before its answer to the next call's answer", async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    const runs: unknown[] = [];
+    gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read/link": () => LINK_ANSWER,
+        "/_mapo/ai/run": () => {
+          runs.push(1);
+          // The first call's answer comes after the cancel; the second's at once.
+          return runs.length === 1
+            ? new Promise((resolve) => answers.push(resolve))
+            : answerFor({ cover: filledMedia("M1") });
+        },
+      },
+      { "/_mapo/ai/media": MEDIA_ROUTE },
+    );
+    const magic = mounted(detail(), libraryOf());
+    await useMapoAiStatus().refresh();
+    magic.attachLink(PAGE);
+    await flush();
+    const first = magic.extract();
+    await flush();
+    magic.cancel();
+    answers[0]?.(answerFor({ cover: filledMedia("M1") }));
+    await first;
+
+    // The second call sends no media: its M1 names none of the page's.
+    const [link] = magic.links.value;
+    if (link) magic.detachLink(link.id);
+    magic.text.value = "La cupola si apre alle nove.";
+    await magic.extract();
+    await flush();
+
+    expect(magic.fill.fields.value.map((field) => field.path)).toEqual([
+      "cover",
+    ]);
+    expect(magic.media.of("cover")).toEqual([]);
+  });
+
+  it("uploads a medium once when Apply is pressed twice before the confirmation", async () => {
+    const library = libraryOf();
+    const { magic, form } = await extracted(
+      { cover: filledMedia("M1") },
+      library,
+    );
+
+    magic.applySelected();
+    magic.applySelected();
+    await flush();
+
+    expect(library.confirm).toHaveBeenCalledTimes(1);
+    expect(library.upload).toHaveBeenCalledTimes(1);
+    expect(form.model.value.cover).toMatchObject({ id: 100 });
+  });
+});
+
+describe("Magic Fill — a medium reused by its bytes", () => {
+  /** The cupola and the telescope as the same bytes, under two addresses. */
+  const SAME_BYTES: Route = () => fileAnswer("foto.jpg", "image/jpeg");
+
+  async function reusing(
+    library: MapoAiMediaLibrary,
+    form = detail(),
+  ): Promise<{ magic: ReturnType<typeof mounted>; form: typeof form }> {
+    gateway(
+      {
+        "/_mapo/ai/status": () => STATUS,
+        "/_mapo/ai/read/link": () => LINK_ANSWER,
+        "/_mapo/ai/run": () =>
+          answerFor({ cover: filledMedia("M1"), poster: filledMedia("M2") }),
+      },
+      { "/_mapo/ai/media": SAME_BYTES },
+    );
+    const magic = mounted(form, library);
+    await useMapoAiStatus().refresh();
+    magic.attachLink(PAGE);
+    await flush();
+    await magic.extract();
+    await flush();
+    return { magic, form };
+  }
+
+  it("puts in the medium the library gave for the upload, its type and alternative text with it", async () => {
+    const library = libraryOf();
+    const { magic, form } = await reusing(library);
+
+    magic.fill.apply("cover");
+    await flush();
+    magic.fill.apply("poster");
+    await flush();
+
+    expect(library.upload).toHaveBeenCalledTimes(1);
+    expect(form.model.value.poster).toMatchObject({
+      media: {
+        id: 100,
+        file: "https://cdn.example/media/foto.jpg",
+        mime_type: "image/jpeg",
+        alt_text: "La cupola di notte",
+      },
+    });
+  });
+
+  it("reads it whole from the library after a reload, and uploads it again when the library no longer has it", async () => {
+    let part:
+      | { save: () => unknown; restore: (data: unknown) => void }
+      | undefined;
+    const draft = {
+      part: vi.fn((_key: string, given: NonNullable<typeof part>) => {
+        part = given;
+        return () => undefined;
+      }),
+      touch: vi.fn(),
+    };
+    const whole = {
+      id: 100,
+      file: "https://cdn.example/media/foto.jpg",
+      title: "Foto di A. Rossi",
+      alt_text: "La cupola di notte",
+      mime_type: "image/jpeg",
+      links: [],
+    };
+    const kept = readingLibraryOf(() => ({ media: whole }));
+    const deleted = readingLibraryOf(() => ({ missing: true }));
+
+    for (const library of [kept, deleted]) {
+      const { magic } = await reusing(library, detail({ draft }));
+      magic.fill.apply("cover");
+      await flush();
+      // The page is loaded again: the session comes back from the draft.
+      const saved = part?.save();
+      magic.fill.close();
+      part?.restore(saved);
+      await flush();
+      magic.fill.apply("poster");
+      await flush();
+    }
+
+    expect(kept.get).toHaveBeenCalledWith([100]);
+    expect(kept.upload).toHaveBeenCalledTimes(1);
+    expect(deleted.upload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Magic Fill — values that name media where the form cannot take them", () => {
+  it("never writes a value with media into a field the form no longer shows as a media field", async () => {
+    const fields = ref<AnyFieldDescriptor[]>(FIELDS);
+    const form = detail({ fields: computed(() => fields.value) });
+    const { magic } = await extracted(
+      { cover: filledMedia("M1") },
+      libraryOf(),
+      form,
+    );
+
+    // The form now shows the cover as a text: the AI's reference would go in.
+    fields.value = FIELDS.map((field) =>
+      field.key === "cover" ? { key: "cover", type: "text" } : field,
+    ) as AnyFieldDescriptor[];
+    magic.fill.apply("cover");
+    await flush();
+
+    expect(form.model.value.cover).toBeUndefined();
+  });
+
+  it("reads a placeholder written in a plain text as that text, never as a medium", async () => {
+    const placeholder = '<img data-mapo-ai-media="M1" alt="">';
+    const blocks = {
+      status: "filled",
+      value: [{ title: placeholder, image: "M2" }],
+      verified: false,
+      quotes: [],
+      items: [
+        {
+          fields: {
+            title: {
+              status: "filled",
+              value: placeholder,
+              verified: true,
+              quotes: [],
+            },
+            image: filledMedia("M2"),
+          },
+          verified: true,
+        },
+      ],
+    };
+    const title = {
+      status: "filled",
+      value: placeholder,
+      verified: false,
+      quotes: [],
+    };
+    const library = libraryOf();
+    const { magic, form } = await extracted({ title, blocks }, library);
+
+    expect(magic.media.of("title")).toEqual([]);
+    expect(magic.media.ofItem("blocks", 0).map((one) => one.ref)).toEqual([
+      "M2",
+    ]);
+    magic.fill.apply("title");
+    magic.fill.apply("blocks");
+    await flush();
+
+    expect(form.model.value.title).toBe(placeholder);
+    expect(form.model.value.blocks).toMatchObject([
+      { title: placeholder, image: { id: 100 } },
     ]);
   });
 });

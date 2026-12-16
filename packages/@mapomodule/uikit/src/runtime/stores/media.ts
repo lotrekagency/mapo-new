@@ -4,6 +4,7 @@ import { useConfirmStore } from "@mapomodule/store/runtime/stores/confirm";
 import { useSnackStore } from "@mapomodule/store/runtime/stores/snack";
 import { normalizeEndpoint } from "@mapomodule/utils";
 import { useCrud } from "@mapomodule/core/runtime/api/crud";
+import { getErrorStatus } from "@mapomodule/core/runtime/utils/fetchError";
 import { useMapoT } from "@mapomodule/i18n/runtime/composables/useMapoT";
 import { applyMultipartPolicy } from "@mapomodule/core/runtime/api/multipart";
 import { useNuxtApp, useRuntimeConfig } from "#app";
@@ -29,6 +30,7 @@ import type {
   MediaGetRootParams,
   MediaUploadPayload,
   MediaFindParams,
+  MediaLookup,
   MediaRemoval,
   MediaAdapter,
   MediaEndpoints,
@@ -625,6 +627,32 @@ export const useMediaStore = defineStore("mapo-media", () => {
   }
 
   /**
+   * Reads media by id, as the editor reads one (through the adapter's
+   * detail parameters), without opening it: the list, the selection and
+   * the editor stay as they are. One request each, and every one is tried.
+   * Resolves with what became of each, in order: the media, `missing` for
+   * a 404, or the error; never rejects. For code that checks media before
+   * acting on them, such as before offering to delete what it uploaded.
+   */
+  async function getMedia(ids: number[]): Promise<MediaLookup[]> {
+    const a = adapter();
+    const params = (
+      a.buildDetailParams ?? defaultMediaAdapter.buildDetailParams
+    )({ lang: _currentLang.value });
+    const results = await Promise.allSettled(
+      ids.map((id) => mediaCrud().detail(id, { params })),
+    );
+    return ids.map((id, i): MediaLookup => {
+      const result = results[i];
+      if (result?.status === "fulfilled") return { id, media: result.value };
+      const reason: unknown = result?.reason;
+      if (getErrorStatus(reason) === 404) return { id, missing: true };
+      const error = reason instanceof Error ? reason.message : String(reason);
+      return { id, error };
+    });
+  }
+
+  /**
    * Deletes media by id, without asking: the caller has asked already. One
    * request each, and every one is tried. The deleted ones leave the list on
    * screen, the bulk selection and the editor, with no new request. Resolves
@@ -857,6 +885,7 @@ export const useMediaStore = defineStore("mapo-media", () => {
     deleteFolder,
     deleteMedia,
     findMedia,
+    getMedia,
     removeMedia,
     select,
     setSelectionMode,

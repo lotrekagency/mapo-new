@@ -78,6 +78,12 @@ function mediaLibrary() {
     upload: (payload, onProgress) =>
       useMediaStore().uploadMedia(payload, onProgress),
     remove: (ids) => useMediaStore().removeMedia(ids),
+    // Read media by id where the app's uikit can (getMedia()): without it
+    // the cleaning offers what the session uploaded, as before.
+    get:
+      typeof useMediaStore().getMedia === "function"
+        ? (ids) => useMediaStore().getMedia(ids)
+        : undefined,
     confirm: (options) => useConfirmStore().ask(options),
     folderPicker: LazyMapoMediaFolderPicker,
   };

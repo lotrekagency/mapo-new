@@ -826,8 +826,9 @@ export function useMapoAiFill<T extends object>(
       return false;
     }
     // A value that names media goes in only with them resolved: never as
-    // the AI's references.
-    if (!planned && mediaOf(path)) return false;
+    // the AI's references, even where the form no longer shows its media
+    // field as one (`mediaOf()` finds none then).
+    if (!planned && holdsMapoAiMedia(field.outcome)) return false;
     const chosen = planned ?? plannedWrite(field);
     if (chosen === undefined) return false;
     const records = writeField(located, chosen.value);
@@ -1215,6 +1216,9 @@ export function useMapoAiFill<T extends object>(
     if (isList && !list) return;
     let planned = list;
     const media = mediaOf(path);
+    // Media the form cannot place, as a media field it no longer has: the
+    // value waits, never written with the AI's references.
+    if (!media && holdsMapoAiMedia(field.outcome)) return;
     if (media) {
       // The media first: a value goes in with them in place of the AI's
       // references, and waits while one is not in the library yet.
@@ -1266,8 +1270,7 @@ export function useMapoAiFill<T extends object>(
         : [];
       const items: Record<number, string[]> = {};
       values.forEach((item, index) => {
-        const template = outcome.items?.[index]?.template;
-        const refs = itemRefsOf(field.key, item, template);
+        const refs = itemRefsOf(field.key, item, outcome.items?.[index]);
         if (refs.length) items[index] = refs;
       });
       const refs = [...new Set(Object.values(items).flat())];
@@ -1287,18 +1290,33 @@ export function useMapoAiFill<T extends object>(
   function itemRefsOf(
     listKey: string,
     item: unknown,
-    template: string | undefined,
+    itemOutcome: AiItemOutcome | undefined,
   ): string[] {
     if (!isRecord(item)) return [];
     const refs: string[] = [];
     for (const [key, value] of Object.entries(item)) {
-      const shape = shapeAt(`${listKey}.*.${key}`, template);
+      const shape = shapeAt(`${listKey}.*.${key}`, itemOutcome?.template);
       if (shape) refs.push(...mapoAiMediaRefsOf(value));
-      else if (typeof value === "string") {
+      else if (isItemRichMedia(itemOutcome, key, value)) {
         refs.push(...mediaPlaceholdersOf(value));
       }
     }
     return [...new Set(refs)];
+  }
+
+  /**
+   * Whether a text of an item holds media placeholders the sanitizer
+   * stands for: rich text, as its outcome says (`media`). A placeholder
+   * written in a plain text is that text, never a medium.
+   */
+  function isItemRichMedia(
+    itemOutcome: AiItemOutcome | undefined,
+    key: string,
+    value: unknown,
+  ): value is string {
+    const own = itemOutcome?.fields[key];
+    const namesMedia = own !== undefined && holdsMapoAiMedia(own);
+    return namesMedia && typeof value === "string";
   }
 
   /**
@@ -1361,11 +1379,9 @@ export function useMapoAiFill<T extends object>(
     const { outcome } = field;
     for (const [rank, index] of (planned.added ?? []).entries()) {
       const at = own + rank;
-      const template =
-        outcome.status === "filled"
-          ? outcome.items?.[index]?.template
-          : undefined;
-      const item = withItemMedia(field, list[at], template);
+      const itemOutcome =
+        outcome.status === "filled" ? outcome.items?.[index] : undefined;
+      const item = withItemMedia(field, list[at], itemOutcome);
       if (item === WAITING) return WAITING;
       list[at] = item;
     }
@@ -1376,15 +1392,15 @@ export function useMapoAiFill<T extends object>(
   function withItemMedia(
     field: MapoAiFillField,
     item: unknown,
-    template: string | undefined,
+    itemOutcome: AiItemOutcome | undefined,
   ): unknown {
     if (!isRecord(item)) return item;
     const copy: Record<string, unknown> = { ...item };
     for (const [key, value] of Object.entries(item)) {
-      const shape = shapeAt(`${field.key}.*.${key}`, template);
+      const shape = shapeAt(`${field.key}.*.${key}`, itemOutcome?.template);
       const isRich =
         !shape &&
-        typeof value === "string" &&
+        isItemRichMedia(itemOutcome, key, value) &&
         mediaPlaceholdersOf(value).length > 0;
       if (!shape && !isRich) continue;
       const resolved = withMediaValue(
