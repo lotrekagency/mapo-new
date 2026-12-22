@@ -130,7 +130,15 @@ A media may carry `thumbnail`, the URL of a small copy of an image made by the b
 
 The editor's links still open `file`, and an image inserted in a rich text points at `file`: the text is what the site publishes.
 
-Camomilla makes a thumbnail for every image it can read and sends it with every media, the ones it nests in records included. Its thumbnail fits a box of 50×50 px by default, which the previews stretch to their size, so it looks blurry in the gallery. The box is set with `CAMOMILLA.MEDIA.THUMBNAIL` (`WIDTH`, `HEIGHT`) in the Django settings, and `python manage.py regenerate_thumbnails` makes the thumbnails again after a change.
+To load the whole `file` instead, turn thumbnails off:
+
+- for the whole app, with `thumbnails: false` in `mapo.uikit.media` ([Configuration](#configuration));
+- for one library, with the `thumbnails` prop of `MapoMediaManager`, `MapoMediaManagerDialog`, `MapoMediaGallery` or `MapoMediaEditor`, and of a single `MapoMediaPreview`;
+- for one field, with `attrs.thumbnails` on a `media`, `media-m2m` or `enhanced-media` field.
+
+A prop or an `attrs` value wins over the app's, `true` included; without one a preview follows the app. A field's picker is a library of its own and follows the app, and so do the repeater mini-cards.
+
+Camomilla makes a thumbnail for every image it can read and sends it with every media, the ones it nests in records included. Its thumbnail fits a box of 50×50 px by default, which the previews stretch to their size, so it looks blurry in the gallery. The box is set with `CAMOMILLA.MEDIA.THUMBNAIL` (`WIDTH`, `HEIGHT`) in the Django settings, and `python manage.py regenerate_thumbnails` makes the thumbnails again after a change; until then, `thumbnails: false` shows the whole files.
 
 ---
 
@@ -154,6 +162,7 @@ export default defineNuxtConfig({
         permissionsModel: "media", // Django model for change/delete checks in the editor
         pageSize: 20, // media per page until the user picks another size, default 20
         pageSizeOptions: [20, 50, 100], // sizes offered next to the pagination; pageSize is added when missing
+        thumbnails: true, // previews load the media's thumbnail; false loads the whole file
       },
     },
   },
@@ -399,6 +408,9 @@ Main shell. Mounts the store and calls `reset()` on `onUnmounted`.
 | `defaultLang`      | `string`                           | —        | Language the editor opens on and uploads write into            |
 | `initialSelection` | `MediaItem \| MediaItem[] \| null` | `null`   | Pre-seed the picker selection (e.g. the field's current value) |
 | `syncUrl`          | `boolean`                          | `true`   | Keep the page size in the page URL (`?page_size=`)             |
+| `thumbnails`       | `boolean`                          | —        | Previews from `thumbnail`, or `false` for the whole `file`     |
+
+`thumbnails` goes to the gallery and the editor; without it they follow `mapo.uikit.media.thumbnails` ([Thumbnails](#thumbnails)).
 
 Emits `update:selection` with `MediaItem | MediaItem[] | null` in picker mode. When `mime` is set it is treated as a **hard lock** (`lockMimeType`): the folders panel only offers the matching filter. When `defaultLang` is set, media detail fetches send it as `language_code`.
 
@@ -414,7 +426,7 @@ The grid of the folder on screen, with the selection strip (pickers), the bulk b
 
 A card dragged onto a folder of the tree, the root included, moves there through `store.moveMedia`, as **Move to…** does; a card of the bulk selection takes the whole selection with it, and the dragged cards are dimmed while the drag lasts. Cards drag under the same rule as **Move to…**: in the manager (not in a picker), with the `change` permission.
 
-Emits: `upload` (no payload). No props.
+Prop: `thumbnails` (`boolean`), handed to the previews of the cards and of the selection strip; without it they follow `mapo.uikit.media.thumbnails`. Emits: `upload` (no payload).
 
 ### `<MapoMediaFolderPicker>`
 
@@ -463,8 +475,9 @@ Deleting a folder asks for confirmation and warns that its subfolders and media 
 | `mime`          | `string \| null`                   | `null`     |
 | `noFolders`     | `boolean`                          | `false`    |
 | `selected`      | `MediaItem \| MediaItem[] \| null` | `null`     |
+| `thumbnails`    | `boolean`                          | —          |
 
-`selected` pre-seeds the picker with the host field's current value. Emits `update:modelValue` and `confirm` (`MediaItem | MediaItem[]`). Slot `activator` receives `{ open: () => void }`.
+`selected` pre-seeds the picker with the host field's current value. `thumbnails` goes to the manager inside ([Thumbnails](#thumbnails)). Emits `update:modelValue` and `confirm` (`MediaItem | MediaItem[]`). Slot `activator` receives `{ open: () => void }`.
 
 In `single` mode the first pick **confirms and closes immediately** (v1 parity) — the pre-seeded `selected` value does not trigger this. In `multi` mode the user confirms explicitly with the footer button.
 
@@ -497,7 +510,7 @@ MIME-aware renderer: `image` → `<img>`, `video` → `<video>`, otherwise a fil
 
 `size` is the side of the square box: `xs` 40 px, `sm` 64 px, `md` 96 px, `lg` 160 px.
 
-An image loads the media's `thumbnail` ([Thumbnails](#thumbnails)), and `file` when it has none or the thumbnail does not load. A video or a sound loads `file`.
+An image loads the media's `thumbnail` ([Thumbnails](#thumbnails)), and `file` when it has none or the thumbnail does not load. A video or a sound loads `file`. The `thumbnails` prop set to `false` loads `file` for an image too; without the prop the preview follows `mapo.uikit.media.thumbnails`.
 
 The thumbnail and the file load with `?v=<modified, else created>` appended, and so do the editor's links to the file: a file replaced with **Keep current URL** has the same URL, Camomilla makes its thumbnail again at the same URL too, and without the version the browser would keep showing the cached old one. A URL that already has a query string (a signed one) and `data:` or `blob:` URLs are left as they are, and the stored `file` never changes. Camomilla updates `created` on every save, a replacement included. Outside the backoffice, how long browsers keep the old file at that URL depends on the server's cache headers.
 
@@ -531,7 +544,7 @@ Single picker with inline `alt` and `caption` fields. Value: `{ media: MediaItem
 { key: 'hero', type: 'enhanced-media', label: 'Hero Image', attrs: { mime: 'image/*' } }
 ```
 
-All media fields accept `attrs.mime` to filter the gallery by MIME type. Their previews load the media's `thumbnail` ([Thumbnails](#thumbnails)).
+All media fields accept `attrs.mime` to filter the gallery by MIME type. Their previews load the media's `thumbnail` ([Thumbnails](#thumbnails)); `attrs.thumbnails: false` loads the whole `file` instead, for that field.
 
 ---
 

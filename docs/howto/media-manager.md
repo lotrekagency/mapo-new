@@ -112,6 +112,7 @@ export default defineNuxtConfig({
         maxVideoSize: 200, // MB
         pageSize: 50, // media per page, default 20
         pageSizeOptions: [50, 100, 200], // sizes the gallery offers, default [20, 50, 100]
+        thumbnails: false, // previews load the whole file, not the thumbnail; default true
       },
     },
   },
@@ -119,6 +120,8 @@ export default defineNuxtConfig({
 ```
 
 The folder endpoint must return the explorer payload (`{ media, folders, parent_folder }`) on **both** list and detail. See [the backend contract](/uikit/media#backend-contract).
+
+The previews load each image's `thumbnail`, the small copy the backend makes. When the backend's thumbnails are too small for the previews, `thumbnails: false` loads the whole files; a library or a media field can also turn them off alone. See [Thumbnails](/uikit/media#thumbnails).
 
 ---
 

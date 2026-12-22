@@ -227,6 +227,19 @@ const MapoMediaFolderPicker: Component = {
   },
 };
 
+// The props the media preview got on its last render.
+let previewProps: Record<string, unknown> | undefined;
+const MapoMediaPreview: Component = {
+  name: "MapoMediaPreview",
+  inheritAttrs: false,
+  setup(_props: unknown, { attrs }: SetupContext) {
+    return () => {
+      previewProps = { ...attrs };
+      return h("div");
+    };
+  },
+};
+
 const stubs: Record<string, Component> = {
   MapoMediaFolderPicker,
   UButton,
@@ -235,7 +248,7 @@ const stubs: Record<string, Component> = {
   UInput: inputComponent("UInput"),
   UTextarea: inputComponent("UTextarea"),
   MapoDetailLangSwitch,
-  MapoMediaPreview: passthrough("MapoMediaPreview"),
+  MapoMediaPreview,
   MapoMediaFileChanger: passthrough("MapoMediaFileChanger"),
 };
 
@@ -284,6 +297,7 @@ async function openEditor(props: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  previewProps = undefined;
   runtimeConfig.public.mapoUikit.contentLanguages = [];
   pinia = createPinia();
   setActivePinia(pinia);
@@ -443,5 +457,20 @@ describe("MapoMediaEditor", () => {
 
     expect(crud.partialUpdate).toHaveBeenCalledWith(7, { folder: 3 });
     expect(store.editMedia).toBeNull();
+  });
+});
+
+describe("MapoMediaEditor thumbnails", () => {
+  it("hands `thumbnails` to the preview", async () => {
+    await mountEditor({ thumbnails: false });
+
+    expect(previewProps?.thumbnails).toBe(false);
+  });
+
+  it("leaves the choice to the app without the prop", async () => {
+    await mountEditor();
+
+    expect(previewProps).toBeDefined();
+    expect(previewProps?.thumbnails).toBeUndefined();
   });
 });

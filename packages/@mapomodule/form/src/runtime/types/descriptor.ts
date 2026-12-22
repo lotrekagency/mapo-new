@@ -536,7 +536,14 @@ export interface MediaDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.Media}`;
-  attrs?: { mime?: string };
+  attrs?: {
+    mime?: string;
+    /**
+     * Load the preview's image from the media's `thumbnail` (`true`) or its
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /** Descriptor for a multi-media picker field (`type: 'media-m2m'`). */
@@ -544,7 +551,15 @@ export interface MediaM2mDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.MediaM2m}`;
-  attrs?: { mime?: string; maxItems?: number };
+  attrs?: {
+    mime?: string;
+    maxItems?: number;
+    /**
+     * Load the previews' images from the media's `thumbnail` (`true`) or their
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /** Descriptor for a media picker with inline alt/caption metadata (`type: 'enhanced-media'`). */
@@ -552,7 +567,14 @@ export interface EnhancedMediaDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.EnhancedMedia}`;
-  attrs?: { mime?: string };
+  attrs?: {
+    mime?: string;
+    /**
+     * Load the preview's image from the media's `thumbnail` (`true`) or its
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /**

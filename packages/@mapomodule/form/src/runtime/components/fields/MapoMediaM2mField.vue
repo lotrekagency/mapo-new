@@ -83,7 +83,11 @@ function onDragEnd() {
           @dragover.prevent="onDragOverItem(i)"
           @dragend="onDragEnd"
         >
-          <MapoMediaPreview :media="media" size="sm" />
+          <MapoMediaPreview
+            :media="media"
+            size="sm"
+            :thumbnails="descriptor.attrs?.thumbnails"
+          />
           <button
             v-if="!readonly && !disabled"
             class="absolute -right-1.5 -top-1.5 hidden size-4 items-center justify-center rounded-full bg-error text-inverted group-hover:flex"

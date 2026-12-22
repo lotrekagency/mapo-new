@@ -38,6 +38,12 @@ const props = withDefaults(
      * not own the URL, e.g. inside a modal (`MapoMediaManagerDialog` does).
      */
     syncUrl?: boolean;
+    /**
+     * Load the images of the previews, in the gallery and in the editor, from
+     * the media's `thumbnail` (`true`) or their whole `file` (`false`).
+     * Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
   }>(),
   {
     selectionMode: "none",
@@ -47,6 +53,7 @@ const props = withDefaults(
     defaultLang: undefined,
     initialSelection: null,
     syncUrl: true,
+    thumbnails: undefined,
   },
 );
 
@@ -205,6 +212,7 @@ onUnmounted(() => {
       <div class="flex-1 overflow-y-auto p-4">
         <MapoMediaGallery
           v-if="activeTab === 'gallery'"
+          :thumbnails="thumbnails"
           @upload="activeTab = 'upload'"
         />
         <MapoMediaUploader v-else @uploaded="activeTab = 'gallery'" />
@@ -224,6 +232,7 @@ onUnmounted(() => {
       v-if="activeTab === 'gallery'"
       :languages="languages"
       :default-lang="defaultLang"
+      :thumbnails="thumbnails"
     />
   </div>
 </template>

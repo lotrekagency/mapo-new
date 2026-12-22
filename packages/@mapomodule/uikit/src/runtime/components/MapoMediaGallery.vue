@@ -8,6 +8,18 @@ import { useMediaStore } from "../stores/media.js";
 import { startMediaDrag, type MediaDrag } from "../utils/mediaDrag.js";
 import type { MediaFolder, MediaItem } from "../types/media.js";
 
+withDefaults(
+  defineProps<{
+    /**
+     * Load the images of the previews from the media's `thumbnail` (`true`)
+     * or their whole `file` (`false`). Default: the app's
+     * `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  }>(),
+  { thumbnails: undefined },
+);
+
 const emit = defineEmits<{
   /**
    * Files were dropped on the gallery or picked with "Upload here", and wait
@@ -172,7 +184,11 @@ function isDragged(media: MediaItem): boolean {
             @dragend="onDragEnd"
             @click.stop="store.select(media)"
           >
-            <MapoMediaPreview :media="media" size="xs" />
+            <MapoMediaPreview
+              :media="media"
+              size="xs"
+              :thumbnails="thumbnails"
+            />
             <div
               class="absolute inset-0 hidden items-center justify-center rounded bg-black/50 text-white group-hover:flex"
             >
@@ -287,7 +303,12 @@ function isDragged(media: MediaItem): boolean {
           >
             <!-- Preview -->
             <div class="aspect-square">
-              <MapoMediaPreview :media="media" size="lg" class="size-full" />
+              <MapoMediaPreview
+                :media="media"
+                size="lg"
+                class="size-full"
+                :thumbnails="thumbnails"
+              />
             </div>
 
             <!-- Hover overlay with filename -->

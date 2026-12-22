@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRuntimeConfig } from "#app";
 import { mediaFileUrl, mediaPreviewUrl } from "../utils/mediaUrl.js";
 import type { MediaItem } from "../types/media.js";
 
@@ -21,6 +22,12 @@ const props = withDefaults(
     videoControls?: boolean;
     /** Play a video, muted, as soon as it loads. */
     videoAutoplay?: boolean;
+    /**
+     * Load an image from its `thumbnail` (`true`) or always from its whole
+     * `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`,
+     * `true` unless the app turns it off.
+     */
+    thumbnails?: boolean;
   }>(),
   {
     size: "md",
@@ -28,6 +35,7 @@ const props = withDefaults(
     showFilename: false,
     videoControls: false,
     videoAutoplay: false,
+    thumbnails: undefined,
   },
 );
 
@@ -36,9 +44,18 @@ const props = withDefaults(
 const fileUrl = computed(() => mediaFileUrl(props.media));
 
 // An image shows its thumbnail, the small copy the backend made, instead of
-// the whole file. A thumbnail that does not load (removed, or on a host the
-// browser cannot reach) gives way to the file.
-const previewUrl = computed(() => mediaPreviewUrl(props.media));
+// the whole file, unless the prop or the app turn thumbnails off. A thumbnail
+// that does not load (removed, or on a host the browser cannot reach) gives
+// way to the file.
+const appMedia = (useRuntimeConfig().public.mapoMedia ?? {}) as {
+  thumbnails?: boolean;
+};
+const usesThumbnails = computed(
+  () => props.thumbnails ?? appMedia.thumbnails ?? true,
+);
+const previewUrl = computed(() =>
+  usesThumbnails.value ? mediaPreviewUrl(props.media) : fileUrl.value,
+);
 const failedPreviewUrl = ref<string | null>(null);
 const imageUrl = computed(() =>
   previewUrl.value === failedPreviewUrl.value

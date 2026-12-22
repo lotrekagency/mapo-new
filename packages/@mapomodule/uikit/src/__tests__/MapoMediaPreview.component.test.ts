@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRenderer, h, nextTick, shallowRef } from "vue";
 import type { App, Component, SetupContext } from "vue";
 
@@ -6,7 +6,16 @@ import MapoMediaPreview from "../runtime/components/MapoMediaPreview.vue";
 import type { MediaItem } from "../runtime/types/media";
 
 // Which file a preview loads: the thumbnail of an image, the file otherwise or
-// when the thumbnail does not load.
+// when the thumbnail does not load, or when the app or the prop turn
+// thumbnails off.
+
+// The app's `mapo.uikit.media`, as the module forwards it.
+const appMedia = vi.hoisted(() => ({
+  thumbnails: undefined as boolean | undefined,
+}));
+vi.mock("#app", () => ({
+  useRuntimeConfig: () => ({ public: { mapoMedia: appMedia } }),
+}));
 
 // Tests run in Node without a DOM. A renderer whose nodes are plain objects
 // keeps each element's tag and props, so the tests can read `src` and call
@@ -88,11 +97,12 @@ let app: App<HeadlessNode> | undefined;
 let root: HeadlessNode;
 const shown = shallowRef<MediaItem>(media());
 
-function mountPreview(item: MediaItem) {
+function mountPreview(item: MediaItem, props: Record<string, unknown> = {}) {
   shown.value = item;
   root = headlessNode();
   app = createApp({
-    render: () => h(MapoMediaPreview as Component, { media: shown.value }),
+    render: () =>
+      h(MapoMediaPreview as Component, { media: shown.value, ...props }),
   });
   app.component("UIcon", iconStub);
   app.mount(root);
@@ -108,6 +118,7 @@ afterEach(() => {
   app?.unmount();
   app = undefined;
   brokenImages = false;
+  appMedia.thumbnails = undefined;
 });
 
 describe("MapoMediaPreview", () => {
@@ -151,6 +162,32 @@ describe("MapoMediaPreview", () => {
     await nextTick();
 
     expect(imageSrc()).toBe(`/media/thumbnails/other.jpg${version}`);
+  });
+
+  it("loads the file of an image when the prop turns thumbnails off", () => {
+    mountPreview(media(), { thumbnails: false });
+
+    expect(imageSrc()).toBe(`/media/photo.jpg${version}`);
+  });
+
+  it("loads the file of an image when the app turns thumbnails off", () => {
+    appMedia.thumbnails = false;
+    mountPreview(media());
+
+    expect(imageSrc()).toBe(`/media/photo.jpg${version}`);
+  });
+
+  it("follows the prop over the app", () => {
+    appMedia.thumbnails = false;
+    mountPreview(media(), { thumbnails: true });
+
+    expect(imageSrc()).toBe(`/media/thumbnails/photo_thumb.jpg${version}`);
+  });
+
+  it("follows the app when the prop is given no value", () => {
+    mountPreview(media(), { thumbnails: undefined });
+
+    expect(imageSrc()).toBe(`/media/thumbnails/photo_thumb.jpg${version}`);
   });
 
   it("loads the file of a video", () => {
