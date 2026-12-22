@@ -1,4 +1,5 @@
 import type { Component } from "vue";
+import type { MediaItem } from "./media.js";
 
 /** Lookup table for decrementing depth at compile time. */
 type Prev = [never, 0, 1, 2, 3, 4];
@@ -517,8 +518,12 @@ export interface RepeaterDescriptor<
     ) => {
       title: string;
       subtitle?: string;
-      /** URL or base64 string for a thumbnail image. */
-      thumbnail?: string;
+      /**
+       * Image of the card: a URL (a `data:` URL too), or a media, which shows
+       * like in the media fields, from its `thumbnail` rather than its whole
+       * `file`. A media needs `@mapomodule/uikit`, which draws its preview.
+       */
+      thumbnail?: string | MediaItem | null;
       statusColor?: "success" | "info" | "warning" | "error" | "neutral";
     };
     /** Minimum item count above which contextual scaling activates. Default: `3`. */
