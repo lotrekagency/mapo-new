@@ -57,6 +57,7 @@ export default tseslint.config(
         File: 'readonly',
         FileList: 'readonly',
         HTMLInputElement: 'readonly',
+        HTMLImageElement: 'readonly',
         HTMLElement: 'readonly',
         URL: 'readonly',
         NodeFilter: 'readonly',

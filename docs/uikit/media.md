@@ -124,6 +124,14 @@ Single-media CRUD:
 | `PATCH /api/media/:id/`        | Update metadata / replace file             |
 | `DELETE /api/media/:id/`       | Delete                                     |
 
+### Thumbnails
+
+A media may carry `thumbnail`, the URL of a small copy of an image made by the backend. Every image preview in the backoffice loads it instead of `file`: the gallery and its selection strip, the editor drawer, and the `media`, `media-m2m` and `enhanced-media` fields. An image without a thumbnail, or whose thumbnail does not load, shows `file`. The media of a field come with the record that holds them, so a backend that nests media in its records sends `thumbnail` there too.
+
+The editor's links still open `file`, and an image inserted in a rich text points at `file`: the text is what the site publishes.
+
+Camomilla makes a thumbnail for every image it can read and sends it with every media, the ones it nests in records included. Its thumbnail fits a box of 50×50 px by default, which the previews stretch to their size, so it looks blurry in the gallery. The box is set with `CAMOMILLA.MEDIA.THUMBNAIL` (`WIDTH`, `HEIGHT`) in the Django settings, and `python manage.py regenerate_thumbnails` makes the thumbnails again after a change.
+
 ---
 
 ## Configuration
@@ -261,6 +269,7 @@ import type {
 interface MediaItem {
   id: number;
   file: string; // file URL
+  thumbnail?: string | null; // small copy of an image, loaded by the previews
   mime_type: string;
   title: string;
   alt_text: string;
@@ -486,7 +495,11 @@ MIME-aware renderer: `image` → `<img>`, `video` → `<video>`, otherwise a fil
 />
 ```
 
-The file loads with `?v=<modified, else created>` appended, and so do the editor's links to it: a file replaced with **Keep current URL** has the same URL, and without the version the browser would keep showing the cached old one. A URL that already has a query string (a signed one) and `data:` or `blob:` URLs are left as they are, and the stored `file` never changes. Camomilla updates `created` on every save, a replacement included. Outside the backoffice, how long browsers keep the old file at that URL depends on the server's cache headers.
+`size` is the side of the square box: `xs` 40 px, `sm` 64 px, `md` 96 px, `lg` 160 px.
+
+An image loads the media's `thumbnail` ([Thumbnails](#thumbnails)), and `file` when it has none or the thumbnail does not load. A video or a sound loads `file`.
+
+The thumbnail and the file load with `?v=<modified, else created>` appended, and so do the editor's links to the file: a file replaced with **Keep current URL** has the same URL, Camomilla makes its thumbnail again at the same URL too, and without the version the browser would keep showing the cached old one. A URL that already has a query string (a signed one) and `data:` or `blob:` URLs are left as they are, and the stored `file` never changes. Camomilla updates `created` on every save, a replacement included. Outside the backoffice, how long browsers keep the old file at that URL depends on the server's cache headers.
 
 ---
 
@@ -518,13 +531,13 @@ Single picker with inline `alt` and `caption` fields. Value: `{ media: MediaItem
 { key: 'hero', type: 'enhanced-media', label: 'Hero Image', attrs: { mime: 'image/*' } }
 ```
 
-All media fields accept `attrs.mime` to filter the gallery by MIME type.
+All media fields accept `attrs.mime` to filter the gallery by MIME type. Their previews load the media's `thumbnail` ([Thumbnails](#thumbnails)).
 
 ---
 
 ## WYG Editor — image insertion
 
-The Tiptap editor's "Insert image" toolbar button is enabled when `@mapomodule/uikit` is installed. It uses `resolveComponent('MapoMediaManagerDialog')` at runtime (no direct import — this breaks the form → uikit cycle). Clicking it opens an `image/*`-filtered picker; the selection is inserted as an `<img>` node.
+The Tiptap editor's "Insert image" toolbar button is enabled when `@mapomodule/uikit` is installed. It uses `resolveComponent('MapoMediaManagerDialog')` at runtime (no direct import — this breaks the form → uikit cycle). Clicking it opens an `image/*`-filtered picker; the selection is inserted as an `<img>` node pointing at the media's `file`, not its thumbnail: the text is what the site publishes.
 
 ---
 
@@ -682,6 +695,7 @@ Two knobs, independent of each other:
 | Endpoints          | Hard-coded `api/media`, `api/media-folders` | Configurable via `mapo.uikit.media.endpoints`           |
 | Backend transforms | Inline in store (`fltr=mime_type=`)         | Pluggable `$mapoMediaAdapter` (Camomilla ships its own) |
 | Gallery layout     | v-masonry (external dep)                    | CSS Grid `auto-fill` — zero deps                        |
+| Image previews     | `file`, `thumbnail` as loading placeholder  | `thumbnail`, and `file` when there is none              |
 | Editor             | Tab switch inside gallery                   | `USlideover` side drawer                                |
 | Upload progress    | Two bars (buffer + process)                 | `XMLHttpRequest` upload progress, one bar per file      |
 | Upload destination | Folder `v-select`                           | Folder `USelect` (current folder + subfolders)          |

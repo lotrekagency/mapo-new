@@ -18,6 +18,13 @@ export interface MediaLink {
 export interface MediaItem {
   id: number;
   file: string;
+  /**
+   * URL of a small copy of an image, made by the backend. The backoffice
+   * previews of an image load it instead of `file`, and fall back to `file`
+   * when it is missing or fails to load. Camomilla makes one for every image
+   * it can read.
+   */
+  thumbnail?: string | null;
   mime_type: string;
   title: string;
   alt_text: string;

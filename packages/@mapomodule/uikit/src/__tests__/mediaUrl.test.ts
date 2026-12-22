@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mediaFileUrl } from "../runtime/utils/mediaUrl";
+import { mediaFileUrl, mediaPreviewUrl } from "../runtime/utils/mediaUrl";
 
 const modified = "2026-11-17T10:00:00Z";
 const encoded = encodeURIComponent(modified);
@@ -40,5 +40,53 @@ describe("mediaFileUrl", () => {
     expect(mediaFileUrl({ file: "/media/doc.pdf#page=2", modified })).toBe(
       `/media/doc.pdf?v=${encoded}#page=2`,
     );
+  });
+});
+
+describe("mediaPreviewUrl", () => {
+  // The bug it fixes: every preview loaded the whole file, even where the
+  // backend had made a small copy of it.
+  it("loads the thumbnail instead of the file", () => {
+    expect(
+      mediaPreviewUrl({
+        file: "/media/photo.jpg",
+        thumbnail: "/media/thumbnails/photo_thumb.jpg",
+      }),
+    ).toBe("/media/thumbnails/photo_thumb.jpg");
+  });
+
+  it("loads the file when there is no thumbnail", () => {
+    expect(mediaPreviewUrl({ file: "/media/photo.jpg", modified })).toBe(
+      `/media/photo.jpg?v=${encoded}`,
+    );
+    expect(
+      mediaPreviewUrl({ file: "/media/photo.jpg", thumbnail: null, modified }),
+    ).toBe(`/media/photo.jpg?v=${encoded}`);
+    expect(
+      mediaPreviewUrl({ file: "/media/photo.jpg", thumbnail: "", modified }),
+    ).toBe(`/media/photo.jpg?v=${encoded}`);
+  });
+
+  // Camomilla makes the thumbnail again at the same URL when the file is
+  // replaced with "Keep current URL".
+  it("versions the thumbnail like the file", () => {
+    expect(
+      mediaPreviewUrl({
+        file: "/media/photo.jpg",
+        thumbnail: "/media/thumbnails/photo_thumb.jpg",
+        modified,
+      }),
+    ).toBe(`/media/thumbnails/photo_thumb.jpg?v=${encoded}`);
+  });
+
+  it("leaves a signed thumbnail alone", () => {
+    const signed = "https://bucket.test/photo_thumb.jpg?X-Amz-Signature=abc";
+    expect(
+      mediaPreviewUrl({
+        file: "/media/photo.jpg",
+        thumbnail: signed,
+        modified,
+      }),
+    ).toBe(signed);
   });
 });

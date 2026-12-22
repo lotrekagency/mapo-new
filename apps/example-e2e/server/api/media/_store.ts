@@ -28,6 +28,8 @@ export const mediaLangInfo = {
 export interface MockMediaItem extends MockMetadata {
   id: number;
   file: string;
+  /** A small copy of an image, as Camomilla makes one (see `THUMBNAIL_BOX`). */
+  thumbnail: string | null;
   mime_type: string;
   size: number;
   created: string;
@@ -60,64 +62,105 @@ export const mockFolders: MockFolder[] = [
   },
 ];
 
+/** A picsum image: the same seed gives the same picture at any size. */
+const picsum = (seed: string, width: number, height: number) =>
+  `https://picsum.photos/seed/${seed}/${width}/${height}`;
+
+// Camomilla's thumbnail is the image shrunk to fit a box, never enlarged:
+// 50×50 px by default (`CAMOMILLA.MEDIA.THUMBNAIL`). The mock's box is larger,
+// so the demo previews stay sharp.
+const THUMBNAIL_BOX = 200;
+
+function picsumThumbnail(seed: string, width: number, height: number) {
+  const scale = Math.min(1, THUMBNAIL_BOX / width, THUMBNAIL_BOX / height);
+  return picsum(seed, Math.round(width * scale), Math.round(height * scale));
+}
+
 const DEMO_IMAGES = [
   {
-    url: "https://picsum.photos/seed/mapo1/400/300",
+    seed: "mapo1",
+    width: 400,
+    height: 300,
     mime: "image/jpeg",
     size: 45120,
   },
   {
-    url: "https://picsum.photos/seed/mapo2/600/400",
+    seed: "mapo2",
+    width: 600,
+    height: 400,
     mime: "image/jpeg",
     size: 78340,
   },
   {
-    url: "https://picsum.photos/seed/mapo3/800/600",
+    seed: "mapo3",
+    width: 800,
+    height: 600,
     mime: "image/jpeg",
     size: 124500,
   },
   {
-    url: "https://picsum.photos/seed/mapo4/300/400",
+    seed: "mapo4",
+    width: 300,
+    height: 400,
     mime: "image/jpeg",
     size: 38000,
   },
   {
-    url: "https://picsum.photos/seed/mapo5/500/500",
+    seed: "mapo5",
+    width: 500,
+    height: 500,
     mime: "image/jpeg",
     size: 65200,
   },
   {
-    url: "https://picsum.photos/seed/mapo6/900/600",
+    seed: "mapo6",
+    width: 900,
+    height: 600,
     mime: "image/jpeg",
     size: 156000,
   },
   {
-    url: "https://picsum.photos/seed/mapo7/400/600",
+    seed: "mapo7",
+    width: 400,
+    height: 600,
     mime: "image/jpeg",
     size: 89000,
   },
   {
-    url: "https://picsum.photos/seed/mapo8/700/400",
+    seed: "mapo8",
+    width: 700,
+    height: 400,
     mime: "image/jpeg",
     size: 110000,
   },
   {
-    url: "https://picsum.photos/seed/mapo9/500/300",
+    seed: "mapo9",
+    width: 500,
+    height: 300,
     mime: "image/jpeg",
     size: 55000,
   },
   {
-    url: "https://picsum.photos/seed/mapo10/600/600",
+    seed: "mapo10",
+    width: 600,
+    height: 600,
     mime: "image/jpeg",
     size: 93000,
   },
+  // Camomilla leaves an image it cannot read without a thumbnail (an SVG,
+  // say): the previews of this one load the file.
   {
-    url: "https://picsum.photos/seed/mapo11/300/300",
+    seed: "mapo11",
+    width: 300,
+    height: 300,
     mime: "image/png",
     size: 42000,
+    thumbnail: false,
   },
   {
-    url: "https://picsum.photos/seed/mapo12/800/400",
+    seed: "mapo12",
+    width: 800,
+    height: 400,
     mime: "image/jpeg",
     size: 135000,
   },
@@ -138,7 +181,11 @@ export const mockMediaItems: MockMediaItem[] = DEMO_IMAGES.map((img, i) => {
   };
   return {
     id: i + 1,
-    file: img.url,
+    file: picsum(img.seed, img.width, img.height),
+    thumbnail:
+      img.thumbnail === false
+        ? null
+        : picsumThumbnail(img.seed, img.width, img.height),
     mime_type: img.mime,
     ...translations[DEFAULT_LANGUAGE],
     translations,
@@ -330,8 +377,16 @@ export function getExplorer(opts: {
   };
 }
 
-// The mock stores no bytes: an upload is shown with a placeholder image.
-const placeholderUrl = () => `https://picsum.photos/seed/${Date.now()}/400/300`;
+// The mock stores no bytes: an upload is shown with a placeholder image, and
+// an image gets a thumbnail, as Camomilla makes one on upload.
+function placeholderFile(mime: string) {
+  const seed = String(Date.now());
+  const isImage = mime.startsWith("image/");
+  return {
+    file: picsum(seed, 400, 300),
+    thumbnail: isImage ? picsumThumbnail(seed, 400, 300) : null,
+  };
+}
 
 export function addMediaItem(
   data: Record<string, unknown>,
@@ -340,7 +395,7 @@ export function addMediaItem(
   const now = new Date().toISOString();
   const item: MockMediaItem = {
     id: ++mediaIdSeq,
-    file: placeholderUrl(),
+    ...placeholderFile(file?.type ?? "image/jpeg"),
     mime_type: file?.type ?? "image/jpeg",
     ...emptyMetadata(),
     translations: {},
@@ -366,8 +421,9 @@ export function updateMediaItem(
   if (file) {
     // A replacement keeps the URL only when asked to (`maintain_url` from the
     // default adapter, `same_url` from Camomilla's), like the real backends.
+    // Camomilla then makes the thumbnail again at its URL too.
     const keepUrl = Boolean(data.maintain_url ?? data.same_url);
-    if (!keepUrl) existing.file = placeholderUrl();
+    if (!keepUrl) Object.assign(existing, placeholderFile(file.type));
     existing.mime_type = file.type;
     existing.size = file.size;
   }
