@@ -191,6 +191,8 @@ const miniCard = computed(() =>
 // the media's thumbnail rather than its whole file. Only a repeater with a
 // mini-card looks it up, so a form without uikit warns nowhere else.
 // resolveComponent() returns the name unchanged when nothing is registered.
+// The lookup runs once, in setup: a descriptor that gains `miniCard` later is
+// a new descriptor object, which remounts the field (MapoFormField).
 const MediaPreview = miniCardAttrs.value?.miniCard
   ? resolveComponent("MapoMediaPreview")
   : "MapoMediaPreview";
@@ -298,7 +300,8 @@ function enterFocusMode() {
         @click.stop
       />
 
-      <!-- Optional thumbnail: a media, shown from its thumbnail, or a URL -->
+      <!-- Optional thumbnail: a media, shown from its thumbnail, or a URL,
+           both in a 40 px box so the rows keep one height -->
       <component
         :is="MediaPreview"
         v-if="hasMediaPreview && miniCardMedia"
@@ -309,7 +312,7 @@ function enterFocusMode() {
       <img
         v-else-if="miniCardImageUrl"
         :src="miniCardImageUrl"
-        class="h-9 w-9 rounded object-cover"
+        class="size-10 shrink-0 rounded object-cover"
         alt=""
       />
 

@@ -19,11 +19,11 @@ const thumbnails = ref(true);
 <template>
   <div class="flex h-[calc(100vh-var(--mapo-topbar-height,56px))] flex-col">
     <div
-      class="flex items-start justify-between gap-4 border-b bg-white px-6 py-4 dark:bg-gray-900"
+      class="flex items-start justify-between gap-4 border-b border-default bg-default px-6 py-4"
     >
       <div>
-        <h1 class="text-xl font-semibold">Media Gallery</h1>
-        <p class="mt-0.5 text-sm text-gray-500">
+        <h1 class="text-xl font-semibold text-highlighted">Media Gallery</h1>
+        <p class="mt-0.5 text-sm text-muted">
           Gestione completa dei media — cartelle, ricerca, metadati, bulk delete
         </p>
       </div>

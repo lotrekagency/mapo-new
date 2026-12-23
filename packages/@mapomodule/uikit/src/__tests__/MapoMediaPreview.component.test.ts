@@ -184,10 +184,12 @@ describe("MapoMediaPreview", () => {
     expect(imageSrc()).toBe(`/media/thumbnails/photo_thumb.jpg${version}`);
   });
 
+  // A media field without `attrs.thumbnails` passes the prop with no value.
   it("follows the app when the prop is given no value", () => {
+    appMedia.thumbnails = false;
     mountPreview(media(), { thumbnails: undefined });
 
-    expect(imageSrc()).toBe(`/media/thumbnails/photo_thumb.jpg${version}`);
+    expect(imageSrc()).toBe(`/media/photo.jpg${version}`);
   });
 
   it("loads the file of a video", () => {
