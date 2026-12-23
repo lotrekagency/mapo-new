@@ -14,6 +14,12 @@ const props = withDefaults(
     defaultLang?: string;
     /** Current value of the host field — pre-seeds the picker selection. */
     selected?: MediaItem | MediaItem[] | null;
+    /**
+     * Load the images of the previews from the media's `thumbnail` (`true`)
+     * or their whole `file` (`false`). Default: the app's
+     * `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
   }>(),
   {
     modelValue: false,
@@ -23,6 +29,7 @@ const props = withDefaults(
     languages: undefined,
     defaultLang: undefined,
     selected: null,
+    thumbnails: undefined,
   },
 );
 
@@ -116,6 +123,7 @@ watch(
             :default-lang="defaultLang"
             :initial-selection="selected"
             :sync-url="false"
+            :thumbnails="thumbnails"
           />
         </div>
 

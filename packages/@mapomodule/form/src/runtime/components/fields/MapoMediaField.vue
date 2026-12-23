@@ -55,7 +55,11 @@ function clear() {
         v-if="current"
         class="flex items-center gap-3 rounded-lg border border-default bg-default p-2"
       >
-        <MapoMediaPreview :media="current" size="sm" />
+        <MapoMediaPreview
+          :media="current"
+          size="sm"
+          :thumbnails="descriptor.attrs?.thumbnails"
+        />
         <div class="flex-1 min-w-0">
           <p class="truncate text-xs font-medium">
             {{ current.title || current.file?.split("/").pop() }}

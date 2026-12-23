@@ -96,11 +96,18 @@ const stubs: Record<string, Component> = {
       "USkeleton",
       "UPagination",
       "UIcon",
-      "MapoMediaPreview",
       "MapoMediaFolderPicker",
     ].map((name) => [name, passthrough(name)]),
   ),
   USelect: selectStub,
+  // Keeps its props on its node, so the tests can read what each preview got.
+  MapoMediaPreview: {
+    name: "MapoMediaPreview",
+    inheritAttrs: false,
+    setup(_props: unknown, { attrs }: SetupContext) {
+      return () => h("div", { ...attrs, "data-stub": "MapoMediaPreview" });
+    },
+  },
 };
 
 const media = (id: number): MediaItem => ({
@@ -135,6 +142,8 @@ const all = (node: HeadlessNode): HeadlessNode[] => [
 ];
 // The cards, in the order of `store.medias`: the elements a drag starts from.
 const cards = () => all(root).filter((node) => "onDragstart" in node.props);
+const previews = () =>
+  all(root).filter((node) => node.props["data-stub"] === "MapoMediaPreview");
 const pageSizeSelect = () =>
   all(root).find((node) => node.props["data-stub"] === "USelect");
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -143,9 +152,9 @@ let app: App<HeadlessNode> | undefined;
 let pinia: Pinia;
 let root: HeadlessNode;
 
-async function mountGallery() {
+async function mountGallery(props: Record<string, unknown> = {}) {
   root = headlessNode();
-  app = createApp({ render: () => h(MapoMediaGallery as Component) });
+  app = createApp({ render: () => h(MapoMediaGallery as Component, props) });
   app.use(pinia);
   for (const [name, stub] of Object.entries(stubs)) app.component(name, stub);
   app.mount(root);
@@ -253,5 +262,38 @@ describe("MapoMediaGallery page size", () => {
     await mountGallery();
 
     expect(pageSizeSelect()).toBeUndefined();
+  });
+});
+
+describe("MapoMediaGallery thumbnails", () => {
+  it("hands `thumbnails` to the preview of every card", async () => {
+    await mountGallery({ thumbnails: false });
+
+    expect(previews().map((node) => node.props.thumbnails)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("hands it to the previews of the picker's selection too", async () => {
+    const store = useMediaStore();
+    store.selectMode = "multi";
+    store.selection = [media(8)];
+    await mountGallery({ thumbnails: false });
+
+    expect(previews()).toHaveLength(4);
+    expect(previews().every((node) => node.props.thumbnails === false)).toBe(
+      true,
+    );
+  });
+
+  it("leaves the choice to the app without the prop", async () => {
+    await mountGallery();
+
+    expect(previews()).toHaveLength(3);
+    expect(
+      previews().every((node) => node.props.thumbnails === undefined),
+    ).toBe(true);
   });
 });

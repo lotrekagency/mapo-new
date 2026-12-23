@@ -1,4 +1,5 @@
 import type { Component } from "vue";
+import type { MediaItem } from "./media.js";
 
 /** Lookup table for decrementing depth at compile time. */
 type Prev = [never, 0, 1, 2, 3, 4];
@@ -517,8 +518,12 @@ export interface RepeaterDescriptor<
     ) => {
       title: string;
       subtitle?: string;
-      /** URL or base64 string for a thumbnail image. */
-      thumbnail?: string;
+      /**
+       * Image of the card: a URL (a `data:` URL too), or a media, which shows
+       * like in the media fields, from its `thumbnail` rather than its whole
+       * `file`. A media needs `@mapomodule/uikit`, which draws its preview.
+       */
+      thumbnail?: string | MediaItem | null;
       statusColor?: "success" | "info" | "warning" | "error" | "neutral";
     };
     /** Minimum item count above which contextual scaling activates. Default: `3`. */
@@ -531,7 +536,14 @@ export interface MediaDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.Media}`;
-  attrs?: { mime?: string };
+  attrs?: {
+    mime?: string;
+    /**
+     * Load the preview's image from the media's `thumbnail` (`true`) or its
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /** Descriptor for a multi-media picker field (`type: 'media-m2m'`). */
@@ -539,7 +551,15 @@ export interface MediaM2mDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.MediaM2m}`;
-  attrs?: { mime?: string; maxItems?: number };
+  attrs?: {
+    mime?: string;
+    maxItems?: number;
+    /**
+     * Load the previews' images from the media's `thumbnail` (`true`) or their
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /** Descriptor for a media picker with inline alt/caption metadata (`type: 'enhanced-media'`). */
@@ -547,7 +567,14 @@ export interface EnhancedMediaDescriptor<
   T = Record<string, unknown>,
 > extends FieldBase<T> {
   type: `${KnownFieldType.EnhancedMedia}`;
-  attrs?: { mime?: string };
+  attrs?: {
+    mime?: string;
+    /**
+     * Load the preview's image from the media's `thumbnail` (`true`) or its
+     * whole `file` (`false`). Default: the app's `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  };
 }
 
 /**

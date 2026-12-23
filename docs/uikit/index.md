@@ -41,7 +41,7 @@
 | `MapoMediaUploader`      | ✅            | Multi-file upload queue with per-file progress   |
 | `MapoMediaEditor`        | ✅            | Media metadata editor, permission gated          |
 | `MapoMediaFileChanger`   | ✅            | Replaces the file behind an existing media       |
-| `MapoMediaPreview`       | ✅            | MIME-aware preview: image, video or file icon    |
+| `MapoMediaPreview`       | ✅            | MIME-aware preview: thumbnail, video or icon     |
 | `MapoDropArea`           | ✅            | Standalone drag & drop file area                 |
 | `MapoMenuManager`        | ✅            | Split-pane menu editor: tree + node form         |
 | `MapoMenuTreeview`       | ✅            | Drag & drop tree of menu nodes                   |

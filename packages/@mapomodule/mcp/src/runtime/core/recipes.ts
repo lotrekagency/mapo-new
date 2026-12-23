@@ -254,11 +254,12 @@ export const RECIPES: Recipe[] = [
       "MapoMediaManager",
       "enhanced-media",
       "MapoDropArea",
+      "thumbnail",
     ],
     doc: "howto/media-manager.md",
     seeAlso: ["uikit/media.md"],
     summary:
-      "Media endpoints configuration, media fields and the picker dialog.",
+      "Media endpoints configuration, media fields, the picker dialog, and previews from the thumbnail or the whole file.",
   },
   {
     id: "menu-manager",

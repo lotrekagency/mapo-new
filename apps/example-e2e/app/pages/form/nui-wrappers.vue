@@ -5,7 +5,8 @@
 // backend returns it (a TimeField as `HH:MM:SS`, a DateTimeField with its UTC
 // offset), so each field is checked reading a value as well as empty.
 // The readonly copy shows every type read-only; the last card injects server
-// errors. Media fields start empty: pick from the mock media library.
+// errors. Media fields start empty: pick from the mock media library. The hero
+// field turns thumbnails off: its preview loads the whole file.
 // E2E plan: e2e/form/fields/nui-wrappers.md
 import type { FieldDescriptor } from "@mapomodule/form/types";
 import type { MediaItem } from "@mapomodule/uikit/types";
@@ -353,9 +354,9 @@ const fields: FieldDescriptor<Model>[] = [
   {
     key: "hero",
     type: "enhanced-media",
-    label: "Hero (enhanced-media)",
+    label: "Hero (enhanced-media, thumbnails off)",
     group: "Media and files",
-    attrs: { mime: "image/*" },
+    attrs: { mime: "image/*", thumbnails: false },
   },
 ];
 

@@ -60,11 +60,17 @@ const { createApp } = createRenderer<HeadlessNode, HeadlessNode>({
     node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
 });
 
+// What each stub got from the manager on its last render, by name.
+const received: Record<string, Record<string, unknown>> = {};
+
 const passthrough = (name: string): Component => ({
   name,
   inheritAttrs: false,
-  setup(_props: unknown, { slots }: SetupContext) {
-    return () => h("div", null, slots.default?.());
+  setup(_props: unknown, { slots, attrs }: SetupContext) {
+    return () => {
+      received[name] = { ...attrs };
+      return h("div", null, slots.default?.());
+    };
   },
 });
 
@@ -93,6 +99,7 @@ async function mountManager(props: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  for (const name of Object.keys(received)) delete received[name];
   pinia = createPinia();
   setActivePinia(pinia);
   route.query = {};
@@ -168,5 +175,22 @@ describe("MapoMediaManager page size in the URL", () => {
 
     expect(store.pageSize).toBe(20);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("MapoMediaManager thumbnails", () => {
+  it("hands `thumbnails` to the gallery and the editor", async () => {
+    await mountManager({ thumbnails: false });
+
+    expect(received.MapoMediaGallery?.thumbnails).toBe(false);
+    expect(received.MapoMediaEditor?.thumbnails).toBe(false);
+  });
+
+  it("leaves the choice to the app without the prop", async () => {
+    await mountManager();
+
+    expect(received.MapoMediaGallery).toBeDefined();
+    expect(received.MapoMediaGallery?.thumbnails).toBeUndefined();
+    expect(received.MapoMediaEditor?.thumbnails).toBeUndefined();
   });
 });

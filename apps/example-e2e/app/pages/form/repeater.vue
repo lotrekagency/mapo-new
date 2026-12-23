@@ -4,10 +4,12 @@
 // expand/collapse all, undo stack, minItems/maxItems guards, confirmDelete dialog,
 // readonly mode, integration with form isDirty/getPatch, item fields with
 // `visible`/`show` that read the item (fixture F), long titles and template
-// names cut to one line with a tooltip (fixture G).
+// names cut to one line with a tooltip (fixture G), mini-cards that show a
+// media from its thumbnail (fixture H).
 // E2E plan: e2e/form/fields/repeater.md (sections 1–19)
 import type {
   FieldDescriptor,
+  MediaItem,
   RepeaterDescriptor,
 } from "@mapomodule/form/types";
 
@@ -296,6 +298,67 @@ const repeaterG: RepeaterDescriptor<SectionModel> = {
   },
 };
 
+// ── Fixture H: miniCard with a media ──────────────────────────────────────────
+// The mini-card's thumbnail is the item's media: it shows as in the media
+// field, from the media's `thumbnail` rather than its whole `file`, and from
+// the file when the backend made no thumbnail.
+interface SlideModel {
+  slides: Array<{ image: MediaItem | null; caption: string }>;
+}
+const slideImage = (
+  id: number,
+  title: string,
+  options: { thumbnail: boolean },
+): MediaItem => ({
+  id,
+  title,
+  file: `https://picsum.photos/seed/slide${id}/1600/900`,
+  thumbnail: options.thumbnail
+    ? `https://picsum.photos/seed/slide${id}/200/113`
+    : null,
+  mime_type: "image/jpeg",
+  alt_text: "",
+  description: "",
+  size: 412_000,
+  created: "2026-01-12T09:30:00Z",
+  modified: "2026-01-12T09:30:00Z",
+});
+const modelH = ref<SlideModel>({
+  slides: [
+    {
+      image: slideImage(1, "Harbour", { thumbnail: true }),
+      caption: "Harbour at dawn",
+    },
+    {
+      image: slideImage(2, "Old town", { thumbnail: false }),
+      caption: "Old town (no thumbnail: the file shows)",
+    },
+    { image: null, caption: "Slide without an image" },
+  ],
+});
+const repeaterH: RepeaterDescriptor<SlideModel> = {
+  key: "slides",
+  type: "repeater",
+  label: "Slides (miniCard with a media, compressThreshold: 2)",
+  fields: [
+    { key: "image", type: "media", label: "Image", cols: 6 },
+    { key: "caption", type: "text", label: "Caption", cols: 6 },
+  ],
+  attrs: {
+    compressThreshold: 2,
+    miniCard: (item: unknown, idx: number) => {
+      const slide = item as SlideModel["slides"][number];
+      return {
+        title: slide.caption || `Slide ${idx + 1}`,
+        subtitle: slide.image?.title,
+        thumbnail: slide.image,
+        statusColor: slide.image ? "success" : "warning",
+      };
+    },
+    confirmDelete: false,
+  },
+};
+
 // ── Dirty tracking integration ────────────────────────────────────────────────
 const formA = useMapoForm({
   model: modelA,
@@ -460,6 +523,27 @@ const formA = useMapoForm({
       <MapoForm
         v-model="modelG"
         :fields="[repeaterG]"
+        :errors="{}"
+        :registry="$mapoFormRegistry"
+      />
+    </UCard>
+
+    <!-- Fixture H: miniCard with a media -->
+    <UCard>
+      <template #header>
+        <span class="font-semibold text-sm text-highlighted"
+          >H — MiniCard with a media</span
+        >
+      </template>
+      <p class="text-xs text-muted mb-3">
+        The mini-card's thumbnail is the slide's media: it loads the media's
+        <code>thumbnail</code>, not its whole <code>file</code>, and the file
+        when the backend made no thumbnail (second slide). A slide without an
+        image shows none.
+      </p>
+      <MapoForm
+        v-model="modelH"
+        :fields="[repeaterH]"
         :errors="{}"
         :registry="$mapoFormRegistry"
       />

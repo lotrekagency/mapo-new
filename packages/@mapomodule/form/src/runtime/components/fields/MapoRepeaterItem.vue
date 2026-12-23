@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, inject, watch, watchEffect } from "vue";
+import {
+  ref,
+  computed,
+  inject,
+  resolveComponent,
+  watch,
+  watchEffect,
+} from "vue";
 import { useI18n } from "vue-i18n";
 import type {
   AnyFieldDescriptor,
@@ -179,6 +186,26 @@ const miniCard = computed(() =>
   miniCardAttrs.value?.miniCard?.(localModel.value, props.index),
 );
 
+// A media given as the thumbnail shows as in the media fields: through
+// MapoMediaPreview, which @mapomodule/uikit registers globally and which loads
+// the media's thumbnail rather than its whole file. Only a repeater with a
+// mini-card looks it up, so a form without uikit warns nowhere else.
+// resolveComponent() returns the name unchanged when nothing is registered.
+// The lookup runs once, in setup: a descriptor that gains `miniCard` later is
+// a new descriptor object, which remounts the field (MapoFormField).
+const MediaPreview = miniCardAttrs.value?.miniCard
+  ? resolveComponent("MapoMediaPreview")
+  : "MapoMediaPreview";
+const hasMediaPreview = typeof MediaPreview !== "string";
+
+const miniCardThumbnail = computed(() => miniCard.value?.thumbnail ?? null);
+const miniCardImageUrl = computed(() =>
+  typeof miniCardThumbnail.value === "string" ? miniCardThumbnail.value : null,
+);
+const miniCardMedia = computed(() =>
+  typeof miniCardThumbnail.value === "object" ? miniCardThumbnail.value : null,
+);
+
 // ─── Long texts ──────────────────────────────────────────────────────────────
 
 // The header's texts (template name, title) and the mini-card's (title,
@@ -273,11 +300,19 @@ function enterFocusMode() {
         @click.stop
       />
 
-      <!-- Optional thumbnail -->
+      <!-- Optional thumbnail: a media, shown from its thumbnail, or a URL,
+           both in a 40 px box so the rows keep one height -->
+      <component
+        :is="MediaPreview"
+        v-if="hasMediaPreview && miniCardMedia"
+        :media="miniCardMedia"
+        size="xs"
+        class="shrink-0"
+      />
       <img
-        v-if="miniCard.thumbnail"
-        :src="miniCard.thumbnail"
-        class="h-9 w-9 rounded object-cover"
+        v-else-if="miniCardImageUrl"
+        :src="miniCardImageUrl"
+        class="size-10 shrink-0 rounded object-cover"
         alt=""
       />
 

@@ -83,7 +83,12 @@ function clear() {
             "
             @click="!readonly && !disabled && (dialogOpen = true)"
           >
-            <MapoMediaPreview v-if="current" :media="current" size="md" />
+            <MapoMediaPreview
+              v-if="current"
+              :media="current"
+              size="md"
+              :thumbnails="descriptor.attrs?.thumbnails"
+            />
             <div v-else class="flex flex-col items-center gap-1 text-dimmed">
               <UIcon name="i-lucide-image-plus" class="size-7" />
               <span class="text-[10px]">{{ t("mapo.select") }}</span>

@@ -317,6 +317,8 @@ Dynamic list field with drag-and-drop reordering, bulk selection, duplication, a
 
 Each item's header holds its template's name and its `previewLabel` on one line, and so do the mini-card's title and subtitle. A text too long for the line is cut with an ellipsis, and an info icon beside it shows it whole in a tooltip.
 
+The mini-card's `thumbnail` is an image URL (a `data:` URL too) or a media (`MediaItem`). A media shows as in the media fields, through `MapoMediaPreview` from `@mapomodule/uikit`: an image loads its `thumbnail`, and its `file` when it has none ([Thumbnails](../media.md#thumbnails)). Without `@mapomodule/uikit` a media shows no image.
+
 | Prop         | Type                 | Description            |
 | ------------ | -------------------- | ---------------------- |
 | `modelValue` | `unknown`            | Array of item objects. |
@@ -336,7 +338,7 @@ Each item's header holds its template's name and its `previewLabel` on one line,
 | `minItems`          | `number`                                                     | —           | Minimum number of items (validated on submit).                                                                                 |
 | `maxItems`          | `number`                                                     | —           | Maximum number of items (Add button hidden when reached).                                                                      |
 | `confirmDelete`     | `boolean`                                                    | `true`      | Show a confirmation dialog before deleting an item.                                                                            |
-| `miniCard`          | `(item, idx) => { title, subtitle, thumbnail, statusColor }` | —           | Config for the compressed mini-card view.                                                                                      |
+| `miniCard`          | `(item, idx) => { title, subtitle, thumbnail, statusColor }` | —           | Config for the compressed mini-card view. `thumbnail` is an image URL, or a media shown like in the media fields.              |
 | `compressThreshold` | `number`                                                     | `3`         | Number of items above which the list switches to mini-card view.                                                               |
 
 #### `RepeaterTemplate`

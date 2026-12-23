@@ -18,15 +18,24 @@ import { describeMediaErrors, pickMetadata } from "../utils/mediaMetadata.js";
 import { mediaFileUrl } from "../utils/mediaUrl.js";
 import type { MediaFolder, MediaItem } from "../types/media.js";
 
-const props = defineProps<{
-  /** Overrides the languages read from the endpoint. Rarely needed. */
-  languages?: string[];
-  /**
-   * Language the editor opens on, when it is among the languages. Default: the
-   * first one. A `?lang=` in the page URL wins, as in `MapoDetail`.
-   */
-  defaultLang?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** Overrides the languages read from the endpoint. Rarely needed. */
+    languages?: string[];
+    /**
+     * Language the editor opens on, when it is among the languages. Default: the
+     * first one. A `?lang=` in the page URL wins, as in `MapoDetail`.
+     */
+    defaultLang?: string;
+    /**
+     * Load the image of the preview from the media's `thumbnail` (`true`) or
+     * its whole `file` (`false`). Default: the app's
+     * `mapo.uikit.media.thumbnails`.
+     */
+    thumbnails?: boolean;
+  }>(),
+  { languages: undefined, defaultLang: undefined, thumbnails: undefined },
+);
 
 const { t } = useI18n();
 const store = useMediaStore();
@@ -289,7 +298,12 @@ function formatDate(dateStr: string): string {
         <div class="flex-1 overflow-y-auto">
           <!-- Preview -->
           <div class="flex justify-center bg-elevated p-4">
-            <MapoMediaPreview :media="media" size="lg" contain />
+            <MapoMediaPreview
+              :media="media"
+              size="lg"
+              contain
+              :thumbnails="thumbnails"
+            />
           </div>
 
           <!-- Metadata table -->

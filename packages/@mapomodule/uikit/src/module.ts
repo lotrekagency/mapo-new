@@ -112,6 +112,16 @@ export interface MapoMediaOptions {
    * added when missing. Default `[20, 50, 100]`.
    */
   pageSizeOptions?: number[];
+  /**
+   * Load the images of the previews (library, media editor, media fields,
+   * repeater mini-cards) from the media's `thumbnail`, the small copy the
+   * backend makes; `false` loads the whole `file` instead, for a backend whose
+   * thumbnails are too small for the previews. A `thumbnails` prop on
+   * `MapoMediaManager`, `MapoMediaManagerDialog`, `MapoMediaGallery`,
+   * `MapoMediaEditor` and `MapoMediaPreview`, and `attrs.thumbnails` on a
+   * media field, override it there. Default `true`.
+   */
+  thumbnails?: boolean;
 }
 
 const MAPO_MEDIA_DEFAULTS = {
@@ -125,6 +135,7 @@ const MAPO_MEDIA_DEFAULTS = {
   permissionsModel: "media",
   pageSize: 20,
   pageSizeOptions: [20, 50, 100],
+  thumbnails: true,
 } satisfies Required<MapoMediaOptions>;
 
 export default defineNuxtModule<MapoUikitOptions>({
@@ -223,6 +234,7 @@ export default defineNuxtModule<MapoUikitOptions>({
       pageSize: media.pageSize ?? MAPO_MEDIA_DEFAULTS.pageSize,
       pageSizeOptions:
         media.pageSizeOptions ?? MAPO_MEDIA_DEFAULTS.pageSizeOptions,
+      thumbnails: media.thumbnails ?? MAPO_MEDIA_DEFAULTS.thumbnails,
     };
 
     const components = [
